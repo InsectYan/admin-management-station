@@ -102,11 +102,12 @@ class RefmodService extends Service {
         continue;
       }
       const scene = Boolean(entry.scene);
-      const who = `${scene ? '场景' : '角色'}「${name}」`;
+      const prop = Boolean(entry.prop);
+      const who = prop ? `道具「${name}」` : `${scene ? '场景' : '角色'}「${name}」`;
       const batch = [];
       while (index < list.length) {
         const next = list[index] || {};
-        if (String(next.name || '').trim() !== name || Boolean(next.scene) !== scene) break;
+        if (String(next.name || '').trim() !== name || Boolean(next.scene) !== scene || Boolean(next.prop) !== prop) break;
         batch.push(next);
         index += 1;
       }
@@ -413,7 +414,7 @@ class RefmodService extends Service {
       const filename = `${index}${safeExt}`;
       fs.writeFileSync(path.join(dir, filename), file.bytes);
       saved.push(filename);
-      const note = noteText(file.note);
+      const note = noteText(file.label || file.note);
       if (note) notes[filename] = note;
     });
     await row.update({ images: JSON.stringify(saved), image_notes: JSON.stringify(notes) });

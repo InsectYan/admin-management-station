@@ -317,6 +317,7 @@ class GenerateService extends Service {
   async start(projectId, shotId, payload, kind = 'image') {
     const shot = await this.ctx.model.Shot.findByPk(shotId);
     if (!shot || String(shot.project_id) !== String(projectId)) this.ctx.throw(404, '分镜不存在');
+    if (shot.disabled) this.ctx.throw(400, `${shot.shot_code || shot.id} 已停用`);
     const claim = begin(this.app, { projectId, kind: 'generate', targetId: shot.id });
     if (claim.joined) return claim.done;
     const stop = {
@@ -348,6 +349,8 @@ class GenerateService extends Service {
         description: shot.description,
         dialogue: shot.dialogue,
         positive_zh: text,
+        frame_start_zh: payload.frame_start_zh,
+        frame_end_zh: payload.frame_end_zh,
         negative_zh: payload.negative_zh != null ? payload.negative_zh : storedNegative,
       })
       : requestedIds;
@@ -381,11 +384,14 @@ class GenerateService extends Service {
       if (!pack || String(pack.project_id) !== String(projectId)) this.ctx.throw(400, '临时参考包不存在');
       const presented = this.ctx.service.refmod.present(pack);
       const entries = (presented.images || []).map(name => {
-        const note = presented.notes?.[name] || '设定总图';
-        const matched = String(note).match(/^(人物|角色|场景)「([^」]+)」/);
-        return matched
-          ? { name: matched[2], scene: matched[1] === '场景', note }
-          : { name: '', note };
+        const raw = String(presented.notes?.[name] || '').trim();
+        const matched = raw.match(/^(人物|角色|场景)「([^」]+)」\s*(.*)$/);
+        if (!matched) return { name: '', note: raw || '设定总图' };
+        return {
+          name: matched[2],
+          scene: matched[1] === '场景',
+          note: String(matched[3] || '').trim() || '设定总图',
+        };
       });
       pictureNote = this.ctx.service.refmod.lockLines(await this.withPictureFacts(projectId, entries));
     }
@@ -396,7 +402,14 @@ class GenerateService extends Service {
       await this.ctx.service.project.updateShot(shot.id, { stage_notes: payload.stage_notes });
     }
     const freshShot = await this.ctx.model.Shot.findByPk(shot.id);
-    const stageText = await this.ctx.service.project.stageSuffix(freshShot);
+    let stageText = await this.ctx.service.project.stageSuffix(freshShot);
+    if (!videoKind) {
+      const source = String(text || '');
+      stageText = String(stageText || '').split('\n').filter(line => {
+        const named = String(line || '').match(/「([^」]+)」/);
+        return Boolean(named) && source.includes(named[1]);
+      }).join('\n');
+    }
     let positive = pictureNote ? `${pictureNote}\n${composed.positive}` : composed.positive;
     const lead = String(payload.lead_zh || '').trim();
     const tail = String(payload.tail_zh || '').trim();
@@ -1241,12 +1254,13 @@ class GenerateService extends Service {
     const visit = file => {
       const label = String(file?.label || '').trim();
       if (!label || /帧$/.test(label)) return;
-      const matched = label.match(/^(人物|角色|场景)「([^」]+)」\s*(.*)$/);
+      const matched = label.match(/^(人物|角色|场景|道具)「([^」]+)」\s*(.*)$/);
       if (!matched) return;
       const extra = String(matched[3] || '').trim();
       entries.push({
         name: matched[2],
         scene: matched[1] === '场景',
+        prop: matched[1] === '道具',
         note: extra || `${matched[1]}「${matched[2]}」设定总图`,
       });
     };
@@ -1336,11 +1350,11 @@ class GenerateService extends Service {
     const files = [];
     ids.forEach(id => {
       const asset = byId.get(id);
-      if (!asset || (asset.kind !== 'character' && asset.kind !== 'scene')) return;
+      if (!asset || ![ 'character', 'scene', 'prop' ].includes(asset.kind)) return;
       const absolute = this.assetAbsolute(projectId, asset.reference_path);
       if (!absolute) return;
       const ext = path.extname(absolute) || '.png';
-      const kind = asset.kind === 'scene' ? '场景' : '人物';
+      const kind = asset.kind === 'scene' ? '场景' : (asset.kind === 'prop' ? '道具' : '人物');
       files.push({
         filename: `ref-${files.length + 1}${ext}`,
         data_base64: fs.readFileSync(absolute).toString('base64'),

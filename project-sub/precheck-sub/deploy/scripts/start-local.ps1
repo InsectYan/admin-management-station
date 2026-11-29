@@ -38,10 +38,10 @@ function Install-ComfyBridgeShortcut {
 function Register-ComfyBridgeTask {
   $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$BridgeScript`""
   $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arg
-  $logon = New-ScheduledTaskTrigger -AtLogOn
-  $repeat = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 1) -RepetitionDuration (New-TimeSpan -Days 9999)
+  $logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+  $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
   $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero)
-  Register-ScheduledTask -TaskName $BridgeTaskName -Action $action -Trigger $logon, $repeat -Settings $settings -Force | Out-Null
+  Register-ScheduledTask -TaskName $BridgeTaskName -Action $action -Trigger $logon -Principal $principal -Settings $settings -Force | Out-Null
   Write-Host "ComfyUI start bridge task: $BridgeTaskName"
 }
 

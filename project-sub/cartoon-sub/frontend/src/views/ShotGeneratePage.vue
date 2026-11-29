@@ -187,26 +187,17 @@
             <el-input v-model="framePrompt" type="textarea" :rows="8" />
           </el-form-item>
           <el-form-item label="关联资产">
-            <el-select v-model="assetIds" multiple filterable :disabled="readOnly" placeholder="可多选角色、场景、道具" style="width: 100%">
-              <el-option-group v-for="group in assetGroups" :key="`frame-${group.kind}`" :label="group.label">
-                <el-option v-for="item in group.items" :key="item.id" :label="item.name" :value="item.id" />
-              </el-option-group>
-            </el-select>
-            <div v-if="assetMarks.length" class="cartoon-asset-marks">
-              <span
-                v-for="item in assetMarks"
-                :key="`frame-${item.asset_id || 'x'}-${item.name}`"
-                class="cartoon-asset-mark"
-                :class="item.state === 'have' ? 'is-have' : 'is-miss'"
-              >{{ item.name }}</span>
+            <p v-if="!frameUsedAssets.length" class="cartoon-module__hint">当前{{ imageFrame === 'end' ? '尾帧' : '首帧' }}提示词里没有点到角色、场景或道具。</p>
+            <div v-else class="cartoon-asset-marks">
+              <span v-for="item in frameUsedAssets" :key="`frame-used-${item.id}`" class="cartoon-asset-mark is-have">{{ item.name }}</span>
             </div>
-            <p class="cartoon-module__hint">绿色是已经关联的资产。红色是当前剧情或提示词里还没有关联上的，没有资产记录的名字也不能选。打开时默认选中这一镜已经配套的资产。</p>
-            <div v-if="linkedSheets.length" class="cartoon-linked-sheets">
-              <figure v-for="(item, index) in linkedSheets" :key="`frame-sheet-${item.key}`">
+            <p class="cartoon-module__hint">只关联这段提示词里点到的名字，不带视频提示词里的其他资产。</p>
+            <div v-if="frameLinkedSheets.length" class="cartoon-linked-sheets">
+              <figure v-for="(item, index) in frameLinkedSheets" :key="`frame-sheet-${item.key}`">
                 <el-image
                   :src="item.url"
                   fit="cover"
-                  :preview-src-list="linkedPreview"
+                  :preview-src-list="frameLinkedPreview"
                   :initial-index="index"
                   preview-teleported
                   hide-on-click-modal
@@ -224,7 +215,7 @@
                 <el-option v-for="item in frameEditWorkflows" :key="`frame-edit-${item.id}`" :label="workflowLabel(item)" :value="item.id" />
               </el-option-group>
             </el-select>
-            <p v-if="frameWorkflowIsEdit" class="cartoon-module__hint">图生图按上面选中的资产送设定图，顺序和选择一致。{{ frameRefCapText }}</p>
+            <p v-if="frameWorkflowIsEdit" class="cartoon-module__hint">图生图只送这段提示词里点到的角色和场景设定图。{{ frameRefCapText }}</p>
             <p v-else-if="frameWorkflowId" class="cartoon-module__hint">文生图只按提示词生成，不使用参考图。</p>
           </el-form-item>
           <el-form-item label="宽高">
@@ -250,7 +241,7 @@
           <el-form-item label="准备提交的提示词">
             <el-input :model-value="frameSubmitPreview" type="textarea" :rows="8" readonly />
           </el-form-item>
-          <el-button type="primary" :disabled="!canMake()" :loading="generating" @click="generateFrame">
+          <el-button type="primary" :disabled="!canMake() || shot?.disabled" :loading="generating" @click="generateFrame">
             {{ imageFrame === 'end' ? '生成尾帧' : '生成首帧' }}
           </el-button>
         </el-tab-pane>
@@ -396,9 +387,10 @@ const assetsLocked = computed(() => {
   const fields = shot.value?.overridden_fields;
   return Array.isArray(fields) && fields.includes('assets');
 });
-function mentionedVisualIds(text, assets) {
+function mentionedVisualIds(text, assets, kinds = [ 'character', 'scene' ]) {
+  const allow = new Set(kinds);
   const catalog = assets
-    .filter(asset => (asset.kind === 'character' || asset.kind === 'scene') && String(asset.name || '').trim())
+    .filter(asset => allow.has(asset.kind) && String(asset.name || '').trim())
     .slice()
     .sort((a, b) => b.name.length - a.name.length);
   const source = String(text || '');
@@ -437,7 +429,26 @@ const lockVisuals = computed(() => {
   }
   return ids.map(id => visualAssets.value.find(item => item.id === id)).filter(Boolean);
 });
-const conditionAssets = computed(() => (media.value === 'video' ? lockVisuals.value : selectedAssets.value));
+const frameUsedAssets = computed(() => {
+  const ids = mentionedVisualIds(framePrompt.value, visualAssets.value, [ 'character', 'scene', 'prop' ]);
+  return ids.map(id => visualAssets.value.find(item => item.id === id)).filter(Boolean);
+});
+const frameLinkedSheets = computed(() => {
+  const rows = [];
+  frameUsedAssets.value.forEach(asset => {
+    storedAssetUrls(asset).forEach(item => {
+      rows.push({
+        key: `${asset.id}-${item}`,
+        name: asset.name,
+        kind: asset.kind,
+        url: `${resolveApiBase()}${item}`,
+      });
+    });
+  });
+  return rows;
+});
+const frameLinkedPreview = computed(() => frameLinkedSheets.value.map(item => item.url));
+const conditionAssets = computed(() => (media.value === 'video' ? lockVisuals.value : frameUsedAssets.value));
 function packOf(assetId) {
   return packs.value.find(item => item.asset_id === assetId) || null;
 }
@@ -687,11 +698,12 @@ function pictureLock(entries) {
       continue;
     }
     const scene = Boolean(entry.scene);
-    const who = `${scene ? '场景' : '角色'}「${name}」`;
+    const prop = Boolean(entry.prop);
+    const who = prop ? `道具「${name}」` : `${scene ? '场景' : '角色'}「${name}」`;
     const batch = [];
     while (index < list.length) {
       const next = list[index] || {};
-      if (String(next.name || '').trim() !== name || Boolean(next.scene) !== scene) break;
+      if (String(next.name || '').trim() !== name || Boolean(next.scene) !== scene || Boolean(next.prop) !== prop) break;
       batch.push(next);
       index += 1;
     }
@@ -1119,23 +1131,24 @@ function frameAssetLabel(asset) {
   const kind = asset.kind === 'scene' ? '场景' : (asset.kind === 'prop' ? '道具' : '人物');
   return `${kind}「${asset.name}」`;
 }
-const frameRefAssets = computed(() => {
-  if (!frameWorkflowIsEdit.value) return [];
-  const cap = frameRefCap(frameWorkflow.value);
+function frameRefsFor(workflow) {
+  if (!String(workflow?.name || '').includes('图生图')) return [];
+  const cap = frameRefCap(workflow);
   if (!cap) return [];
-  return selectedAssets.value
-    .filter(asset => String(asset.reference_path || '').trim())
+  return frameUsedAssets.value
+    .filter(asset => (asset.kind === 'character' || asset.kind === 'scene' || asset.kind === 'prop') && String(asset.reference_path || '').trim())
     .slice(0, cap)
     .map(asset => ({
       id: asset.id,
       label: frameAssetLabel(asset),
       url: `${resolveApiBase()}${asset.reference_path}`,
     }));
-});
+}
+const frameRefAssets = computed(() => frameRefsFor(frameWorkflow.value));
 const frameRefCapText = computed(() => {
   const cap = frameRefCap(frameWorkflow.value);
   if (!cap) return '';
-  const ready = selectedAssets.value.filter(asset => String(asset.reference_path || '').trim()).length;
+  const ready = frameUsedAssets.value.filter(asset => String(asset.reference_path || '').trim()).length;
   if (ready > cap) return `这一条最多 ${cap} 张，多出来的不会送。`;
   return `这一条最多 ${cap} 张。没有设定图的资产不会送。`;
 });
@@ -1144,12 +1157,15 @@ const frameSubmitPreview = computed(() => {
   const entries = frameRefAssets.value.map(item => {
     const matched = String(item.label || '').match(/^(人物|角色|场景|道具)「([^」]+)」/);
     if (!matched) return null;
-    const asset = projectAssets.value.find(row => row.name === matched[2] && (matched[1] === '场景' ? row.kind === 'scene' : row.kind === 'character'));
+    const asset = projectAssets.value.find(row => row.name === matched[2] && (
+      matched[1] === '场景' ? row.kind === 'scene' : (matched[1] === '道具' ? row.kind === 'prop' : row.kind === 'character')
+    ));
     return {
       name: matched[2],
       scene: matched[1] === '场景',
+      prop: matched[1] === '道具',
       note: `${matched[1]}「${matched[2]}」设定总图`,
-      fact: matched[1] === '场景' ? '' : cardFact(asset),
+      fact: matched[1] === '人物' || matched[1] === '角色' ? cardFact(asset) : '',
     };
   }).filter(Boolean);
   const lock = pictureLock(entries);
@@ -1174,6 +1190,10 @@ function ensureFrameWorkflow() {
   syncFrameSize();
 }
 async function generateFrame() {
+  if (shot.value?.disabled) {
+    ElMessage.warning('这一镜已停用');
+    return;
+  }
   if (!frameWorkflowId.value) {
     ElMessage.error('请选择工作流');
     return;
@@ -1255,6 +1275,10 @@ async function generateFrame() {
   }
 }
 async function generate() {
+  if (shot.value?.disabled) {
+    ElMessage.warning('这一镜已停用');
+    return;
+  }
   if (jobLive.value) return;
   if (formTab.value === 'frames') {
     await generateFrame();
@@ -1334,7 +1358,8 @@ async function generate() {
         })),
         workflow_id: workflowId.value,
         stage_notes: stagePayload(),
-        asset_ids: assetIds.value,
+        asset_ids: media.value === 'image' ? frameUsedAssets.value.map(item => item.id) : assetIds.value,
+        reference_asset_ids: media.value === 'image' ? frameRefsFor(selected.value).map(item => item.id) : undefined,
         voice_inserts: audioSlots.value
           .filter(slot => voicePicks[slot.id])
           .map(slot => ({ slot_id: slot.id, asset_id: voicePicks[slot.id] })),

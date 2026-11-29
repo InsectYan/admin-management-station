@@ -33,5 +33,6 @@ module.exports = app => {
     scene_label: { type: STRING(200), allowNull: true },
     source_excerpt: { type: TEXT, allowNull: true },
     wardrobe_state: { type: TEXT, allowNull: true },
+    disabled: { type: BOOLEAN, allowNull: false, defaultValue: false },
   }, { tableName: 'cartoon_shots' });
 };

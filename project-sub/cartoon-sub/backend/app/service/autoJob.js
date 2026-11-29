@@ -135,27 +135,12 @@ class AutoJobService extends Service {
   }
 
   async videoPayload(job, shot) {
-    const projectId = job.project_id;
     const prompt = await this.ctx.model.Prompt.findOne({ where: { shot_id: shot.id } });
     const positive = String(prompt?.positive_zh || '').trim();
     if (!positive) throw skipped(`${shot.shot_code || shot.id} 没有视频提示词`);
-    const workflows = await this.ctx.service.generate.choices();
-    const savedWorkflow = workflows.find(entry => entry.id === Number(shot.workflow_id) && entry.media === 'video');
+    const workflow = await this.ctx.service.fullAuto.shotVideoChoice(shot);
     const bindings = await this.ctx.model.ShotBinding.findAll({ where: { shot_id: shot.id } });
     const bound = bindings.map(item => Number(item.asset_id)).filter(id => id > 0);
-    let hasRef = false;
-    if (!savedWorkflow && bound.length) {
-      const packs = await this.ctx.service.refmod.list(projectId);
-      const packAssets = new Set((Array.isArray(packs) ? packs : []).map(entry => Number(entry.asset_id)));
-      hasRef = bound.some(id => packAssets.has(id));
-    }
-    const workflow = savedWorkflow
-      || workflows.find(entry => entry.media === 'video' && /满血-h3-首尾帧/i.test(entry.name) && /\[refmod\]/i.test(entry.name))
-      || workflows.find(entry => entry.media === 'video' && String(entry.name).includes('首尾帧') && /\[refmod\]/i.test(entry.name));
-    if (!workflow) throw new Error('没有找到满血 H3 首尾帧 RefMod 工作流');
-    if (hasRef && !/\[refmod\]/i.test(workflow.name)) {
-      throw new Error('这条镜头绑了 RefMod 参考图，但没有找到能引用这些图的 [RefMod] 工作流');
-    }
     const kind = /\[refmod\]/i.test(workflow.name) ? 'refmod' : 't2v';
     return {
       kind,
@@ -174,17 +159,8 @@ class AutoJobService extends Service {
     };
   }
 
-  async mediaPlan(project, generateEnd, video) {
+  async mediaPlan(project) {
     const workflows = await this.ctx.service.generate.choices();
-    if (!video) {
-      video = workflows.find(entry => entry.media === 'video'
-        && /满血-h3-首尾帧/i.test(entry.name)
-        && /\[refmod\]/i.test(entry.name));
-    }
-    if (!video) this.ctx.throw(400, '没有找到满血 H3 首尾帧 RefMod 工作流');
-    if (generateEnd && !(video.images || []).some(slot => slot.role === 'end')) {
-      this.ctx.throw(400, `「${video.name}」没有尾帧入口`);
-    }
     const images = workflows.filter(entry => entry.media === 'image' && !/反推|改图/.test(entry.name || ''));
     const runs = await this.ctx.model.FullRun.findAll({
       where: { project_id: project.id },
@@ -207,7 +183,7 @@ class AutoJobService extends Service {
     const assetSize = asset
       ? alignedSize(lastAsset.asset_width, lastAsset.asset_height)
       : alignedSize(0, 0);
-    return { video, frame, frameSize, assetId: asset ? asset.id : 0, assetSize };
+    return { frame, frameSize, assetId: asset ? asset.id : 0, assetSize };
   }
 
   lastTracked(job) {
@@ -220,7 +196,7 @@ class AutoJobService extends Service {
     }
   }
 
-  async start(projectId, shotIds, videoCountValue, generateEnd, fresh, workflowId) {
+  async start(projectId, shotIds, videoCountValue, generateEnd, fresh) {
     const project = await this.ctx.model.Project.findByPk(projectId);
     if (!project) this.ctx.throw(404, '项目不存在');
     const ids = [ ...new Set((Array.isArray(shotIds) ? shotIds : []).map(id => Number(id)).filter(id => id > 0)) ];
@@ -242,21 +218,17 @@ class AutoJobService extends Service {
     const ordered = ids.map(id => byId.get(id));
     if (ordered.some(shot => !shot)) this.ctx.throw(400, '有镜头不在当前项目里');
     ordered.sort(compareShots);
-    const workflows = await this.ctx.service.generate.choices();
-    const requested = Number(workflowId) || 0;
-    const video = requested
-      ? workflows.find(entry => entry.id === requested && entry.media === 'video')
-      : null;
-    if (requested && !video) this.ctx.throw(400, '选中的工作流不是生视频工作流');
-    const plan = await this.mediaPlan(project, generateEnd !== false, video);
+    const runnable = ordered.filter(shot => !shot.disabled);
+    if (!runnable.length) this.ctx.throw(400, '选中的镜头都已停用');
+    const plan = await this.mediaPlan(project);
     const job = await this.ctx.model.AutoJob.create({
       project_id: project.id,
       status: 'running',
-      total: ordered.length,
+      total: runnable.length,
       frame_workflow_id: plan.frame.id,
       frame_width: plan.frameSize.width,
       frame_height: plan.frameSize.height,
-      video_workflow_id: plan.video.id,
+      video_workflow_id: 0,
       asset_workflow_id: plan.assetId,
       asset_width: plan.assetSize.width,
       asset_height: plan.assetSize.height,
@@ -265,7 +237,7 @@ class AutoJobService extends Service {
       fresh: fresh === true || fresh === 1 || fresh === '1' || fresh === 'true',
       ...this.ctx.service.fullAuto.llmColumns(),
     });
-    await this.ctx.model.AutoJobItem.bulkCreate(ordered.map((shot, index) => ({
+    await this.ctx.model.AutoJobItem.bulkCreate(runnable.map((shot, index) => ({
       job_id: job.id,
       sort_order: index,
       shot_id: shot.id,
@@ -411,96 +383,133 @@ class AutoJobService extends Service {
     return 'next';
   }
 
+  async madeThisJob(job, shotId) {
+    const startedAt = job.created_at || job.createdAt || null;
+    if (!startedAt) return 0;
+    const counts = await this.ctx.service.fullAuto.videoShotCounts(job.project_id, [ shotId ], { since: startedAt });
+    return counts.get(Number(shotId)) || 0;
+  }
+
   async walk(jobId) {
     const job = await this.ctx.model.AutoJob.findByPk(jobId);
     if (!job || job.status !== 'running') return;
     this.ctx.service.fullAuto.bindRunLlm(job);
-    const items = await this.itemsOf(job.id);
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index];
-      if (!await this.stillRunning(job)) {
-        await this.ctx.model.AutoJobItem.update(
-          { status: 'stopped', reason: '已停止' },
-          { where: { job_id: job.id, status: 'pending' } },
-        );
-        await this.recount(job);
-        return;
-      }
-      if (item.status !== 'pending') continue;
-      await item.update({ status: 'running', reason: '等待上一条生成结束' });
-      await this.recount(job);
-      try {
-        const idle = await this.waitForIdleVideo(job);
-        if (!idle) {
-          await this.finishStopped(job, item, null);
+    const perShot = Math.max(1, Math.min(8, Math.round(Number(job.video_count) || 1)));
+    for (let round = 0; round < perShot; round += 1) {
+      const items = await this.itemsOf(job.id);
+      for (let index = 0; index < items.length; index += 1) {
+        const item = items[index];
+        if (!await this.stillRunning(job)) {
+          await this.ctx.model.AutoJobItem.update(
+            { status: 'stopped', reason: '已停止' },
+            { where: { job_id: job.id, status: 'pending' } },
+          );
+          await this.recount(job);
           return;
         }
-        const shot = await this.ctx.model.Shot.findByPk(item.shot_id);
-        if (!shot || String(shot.project_id) !== String(job.project_id)) {
-          throw new Error('镜头已不在项目里');
+        if ([ 'failed', 'skipped', 'stopped', 'success' ].includes(item.status)) continue;
+        const made = await this.madeThisJob(job, item.shot_id);
+        if (made >= perShot) {
+          await item.update({
+            status: 'success',
+            reason: perShot > 1 ? `已生成 ${perShot} 条视频` : '视频已生成',
+            task_id: item.task_id,
+          });
+          item.status = 'success';
+          await this.recount(job);
+          continue;
         }
-        job.signal_key = `job:${job.id}`;
-        if (Number(job.import_id) !== Number(shot.import_id || 0)) {
-          await job.update({ import_id: shot.import_id || null });
-          job.import_id = shot.import_id || null;
-          job.signal_key = `job:${job.id}`;
-        }
-        const chapter = shot.import_id ? await this.ctx.model.Import.findByPk(shot.import_id) : null;
-        const scene = this.ctx.service.fullAuto.sceneLabel(chapter?.script_data || {}, shot);
-        const prev = await this.ctx.service.fullAuto.previousShot(shot);
-        const same = Boolean(prev) && this.ctx.service.fullAuto.sharesScene(shot, prev);
-        const videoChoice = await this.ctx.service.generate.choiceById(job.video_workflow_id);
-        const endSlot = (videoChoice?.images || []).find(slot => slot.role === 'end') || null;
-        const startSlot = (videoChoice?.images || []).find(slot => slot.role === 'start') || null;
-        const perShot = Math.max(1, Math.min(8, Math.round(Number(job.video_count) || 1)));
-        const wantEnd = job.generate_end !== false;
-        let lastTaskId = null;
-        for (let nth = 0; nth < perShot; nth += 1) {
+        if (made !== round) continue;
+        await item.update({
+          status: 'running',
+          reason: perShot > 1 ? `第 ${round + 1}/${perShot} 轮，等待上一条生成结束` : '等待上一条生成结束',
+        });
+        await this.recount(job);
+        try {
           const idle = await this.waitForIdleVideo(job);
           if (!idle) {
             await this.finishStopped(job, item, null);
             return;
           }
+          const shot = await this.ctx.model.Shot.findByPk(item.shot_id);
+          if (!shot || String(shot.project_id) !== String(job.project_id)) {
+            throw new Error('镜头已不在项目里');
+          }
+          if (shot.disabled) {
+            const off = new Error(`${shot.shot_code || shot.id} 已停用`);
+            off.skip = true;
+            throw off;
+          }
+          job.signal_key = `job:${job.id}`;
+          if (Number(job.import_id) !== Number(shot.import_id || 0)) {
+            await job.update({ import_id: shot.import_id || null });
+            job.import_id = shot.import_id || null;
+            job.signal_key = `job:${job.id}`;
+          }
+          const chapter = shot.import_id ? await this.ctx.model.Import.findByPk(shot.import_id) : null;
+          const scene = this.ctx.service.fullAuto.sceneLabel(chapter?.script_data || {}, shot);
+          const prev = await this.ctx.service.fullAuto.previousShot(shot);
+          const chainPrev = prev && !prev.disabled ? prev : null;
+          const same = Boolean(chainPrev) && this.ctx.service.fullAuto.sharesScene(shot, chainPrev);
+          const videoChoice = await this.ctx.service.fullAuto.shotVideoChoice(shot);
+          const endSlot = (videoChoice.images || []).find(slot => slot.role === 'end') || null;
+          const startSlot = (videoChoice.images || []).find(slot => slot.role === 'start') || null;
+          const wantEnd = job.generate_end !== false;
+          if (wantEnd && !endSlot) throw new Error(`「${videoChoice.name}」没有尾帧入口`);
+          const idleAgain = await this.waitForIdleVideo(job);
+          if (!idleAgain) {
+            await this.finishStopped(job, item, null);
+            return;
+          }
           await item.update({
-            reason: perShot > 1 ? `正在生成第 ${nth + 1}/${perShot} 条的首帧和视频` : '正在生成首帧和视频',
+            reason: perShot > 1 ? `正在生成第 ${round + 1}/${perShot} 轮的首帧和视频` : '正在生成首帧和视频',
           });
           job.signal_key = `job:${job.id}`;
           const startedAt = job.created_at || job.createdAt || null;
           const chain = job.fresh
-            ? await this.ctx.service.fullAuto.taskChainIndex(job.project_id, shot, prev, startedAt, nth)
-            : { plantIndex: nth, tailIndex: nth };
+            ? await this.ctx.service.fullAuto.taskChainIndex(job.project_id, shot, chainPrev, startedAt, round)
+            : { plantIndex: round, tailIndex: round };
           await this.ctx.service.fullAuto.shoot(job, shot, endSlot, same, scene, {
             batchIndex: chain.plantIndex,
             tailIndex: chain.tailIndex,
             wantEnd,
             startSlot,
+            workflow: videoChoice,
           });
-          lastTaskId = this.lastTracked(job);
-          await item.update({
-            task_id: lastTaskId,
-            reason: perShot > 1 ? `第 ${nth + 1}/${perShot} 条已生成` : '视频已生成',
-          });
+          const lastTaskId = this.lastTracked(job);
+          const madeAfter = await this.madeThisJob(job, item.shot_id);
+          if (madeAfter <= made) {
+            await this.failOrRetry(job, item, `第 ${round + 1} 轮没有新增视频`, lastTaskId);
+          } else if (madeAfter >= perShot) {
+            await item.update({
+              status: 'success',
+              reason: perShot > 1 ? `已生成 ${perShot} 条视频` : '视频已生成',
+              task_id: lastTaskId,
+            });
+            item.status = 'success';
+            await this.ctx.service.fullAuto.pulse(job, 'video');
+          } else {
+            await item.update({
+              status: 'pending',
+              reason: `第 ${round + 1}/${perShot} 轮已生成`,
+              task_id: lastTaskId,
+            });
+            item.status = 'pending';
+          }
+        } catch (err) {
+          if (stopped(err)) {
+            await this.finishStopped(job, item, null);
+            return;
+          }
+          if (err?.skip || missingPrompt(err?.message)) {
+            await item.update({ status: 'skipped', reason: err?.message || '跳过', task_id: this.lastTracked(job) });
+            item.status = 'skipped';
+          } else {
+            await this.failOrRetry(job, item, err?.message || '失败', this.lastTracked(job));
+          }
         }
-        await item.update({
-          status: 'success',
-          reason: perShot > 1 ? `已生成 ${perShot} 条视频` : '视频已生成',
-          task_id: lastTaskId,
-        });
-        item.status = 'success';
-        await this.ctx.service.fullAuto.pulse(job, 'video');
-      } catch (err) {
-        if (stopped(err)) {
-          await this.finishStopped(job, item, null);
-          return;
-        }
-        if (err?.skip || missingPrompt(err?.message)) {
-          await item.update({ status: 'skipped', reason: err?.message || '跳过', task_id: this.lastTracked(job) });
-          item.status = 'skipped';
-        } else {
-          await this.failOrRetry(job, item, err?.message || '失败', this.lastTracked(job));
-        }
+        await this.recount(job);
       }
-      await this.recount(job);
     }
     const latest = await job.reload();
     if (latest.status === 'running') await latest.update({ status: 'done' });

@@ -14,7 +14,7 @@
         · {{ modelText(run) }}
       </p>
       <p v-if="run?.run_kind === 'full'" class="cartoon-module__hint">
-        资产图：{{ run.asset_workflow_name || '—' }} · 首尾帧：{{ run.frame_workflow_name || '—' }} · 视频：{{ run.video_workflow_name || '—' }}
+        资产图：{{ run.asset_workflow_name || '—' }} · 首尾帧：{{ run.frame_workflow_name || '—' }} · 视频：{{ run.video_workflow_name || '按各镜头已挂的工作流' }}
       </p>
       <div class="cartoon-flow__canvas">
         <PipelineFlowGraph

@@ -880,6 +880,7 @@ class DraftService extends Service {
       where: { id: shotId, project_id: project.id, import_id: chapter.id },
     });
     if (!existing) this.ctx.throw(404, '镜头不存在');
+    if (existing.disabled) this.ctx.throw(400, `${existing.shot_code || existing.id} 已停用`);
     const claim = begin(this.app, { projectId: project.id, kind: 'prompt', targetId: existing.id });
     if (claim.joined) return claim.done;
     this.paceRow = claim.row;

@@ -2169,6 +2169,17 @@ class ProjectService extends Service {
     return next;
   }
 
+  async setShotDisabled(id, payload) {
+    const shot = await this.ctx.model.Shot.findByPk(id);
+    if (!shot) this.ctx.throw(404, '镜头不存在');
+    const raw = payload.disabled;
+    const disabled = raw === true || raw === 1 || raw === '1' || raw === 'true';
+    const enabled = raw === false || raw === 0 || raw === '0' || raw === 'false';
+    if (!disabled && !enabled) this.ctx.throw(400, '需要说明停用还是启用');
+    await shot.update({ disabled });
+    return { id: Number(shot.id), shot_code: shot.shot_code || '', disabled: Boolean(shot.disabled) };
+  }
+
   async updateShot(id, payload) {
     const shot = await this.ctx.model.Shot.findByPk(id);
     if (!shot) this.ctx.throw(404, '分镜不存在');

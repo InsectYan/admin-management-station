@@ -330,15 +330,28 @@
               <el-table-column label="首尾帧提示词" width="420">
                 <template #default="{ row }"><ClampText title="首尾帧提示词" :text="framePromptText(row.prompt)" /></template>
               </el-table-column>
+              <el-table-column label="停用" width="132" fixed="right">
+                <template #default="{ row }">
+                  <el-switch
+                    :model-value="!row.disabled"
+                    inline-prompt
+                    active-text="启用"
+                    inactive-text="停用"
+                    :loading="shotSwitchingId === row.id"
+                    :disabled="!canMake() || autoRunning || flowBusy || shotSwitchingId === row.id"
+                    @change="value => toggleShotEnabled(row, value)"
+                  />
+                </template>
+              </el-table-column>
               <el-table-column label="操作" width="300" fixed="right" class-name="cartoon-ops-cell">
                 <template #default="{ row }">
                   <el-button
                     link
                     type="primary"
-                    :disabled="!canMake() || flowBusy || promptBusy(row.id)"
+                    :disabled="!canMake() || flowBusy || promptBusy(row.id) || row.disabled"
                     @click="expandOutlineRow(row)"
                   >生成分镜提示词</el-button>
-                  <el-button link type="danger" :disabled="!canMake()" @click="removeShot(row)">删除</el-button>
+                  <el-button link type="danger" :disabled="!canMake() || row.disabled" @click="removeShot(row)">删除</el-button>
                 </template>
               </el-table-column>
                 </el-table>
@@ -426,7 +439,7 @@
             </el-button-group>
             <el-button type="danger" plain :disabled="!canStop" @click="stopWork">停止</el-button>
           </div>
-          <p v-if="selectedBoard" class="cartoon-module__hint">自动生成视频按打开表单时回显的生视频工作流提交，不会改镜头上保存的生视频工作流。任务开始后再改镜头工作流，不会影响这一轮。全自动执行和对应重置仍用满血 H3 首尾帧 [RefMod]，同样不改镜头上的生视频工作流。这一镜有指定首帧就用指定首帧，否则用上镜尾帧；都没有才生成首帧。勾选尾帧时按工作流生成尾帧并交给下一镜；不勾选则截取成片最后一帧交给下一镜。</p>
+          <p v-if="selectedBoard" class="cartoon-module__hint">自动生成视频、全自动和对应重置都按每个镜头已经挂上的生视频工作流提交，不另选，也不改镜头上的工作流。重置只是这一轮视频从 0 条重新计。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。停用的镜头不参与全流程、自动和全自动，提示词、首尾帧和视频都会跳过。下一镜本来要用它的尾帧时，改为按首帧提示词生成首帧。任务开始后再改镜头工作流，不会影响这一轮。这一镜有指定首帧就用指定首帧，否则用上镜尾帧；都没有才生成首帧。勾选尾帧时按该镜头的工作流生成尾帧并交给下一镜；不勾选则截取成片最后一帧交给下一镜。</p>
           <el-table v-if="selectedBoard" class="cartoon-shot-table" :data="boardPageRows" style="margin-top: 12px">
             <el-table-column label="镜头ID" width="168" fixed="left">
               <template #default="{ row }">
@@ -525,12 +538,25 @@
                 <span v-else>—</span>
               </template>
             </el-table-column>
+            <el-table-column label="停用" width="132" fixed="right">
+              <template #default="{ row }">
+                <el-switch
+                  :model-value="!row.disabled"
+                  inline-prompt
+                  active-text="启用"
+                  inactive-text="停用"
+                  :loading="shotSwitchingId === row.id"
+                  :disabled="!canMake() || autoRunning || flowBusy || shotSwitchingId === row.id"
+                  @change="value => toggleShotEnabled(row, value)"
+                />
+              </template>
+            </el-table-column>
             <el-table-column label="操作" width="280" fixed="right">
               <template #default="{ row }">
-                <el-button link type="primary" :disabled="!canMake()" @click.stop="openPromote(row)">提升台词</el-button>
+                <el-button link type="primary" :disabled="!canMake() || row.disabled" @click.stop="openPromote(row)">提升台词</el-button>
                 <el-button link type="primary" @click.stop="openShotDrawer(row, 'detail')">查看</el-button>
-                <el-button link type="primary" :disabled="!canMake()" @click.stop="openShotDrawer(row, 'edit')">编辑</el-button>
-                <el-button link type="danger" :disabled="!canMake()" @click.stop="removeShot(row)">删除</el-button>
+                <el-button link type="primary" :disabled="!canMake() || row.disabled" @click.stop="openShotDrawer(row, 'edit')">编辑</el-button>
+                <el-button link type="danger" :disabled="!canMake() || row.disabled" @click.stop="removeShot(row)">删除</el-button>
               </template>
             </el-table-column>
             </el-table>
@@ -640,7 +666,7 @@
             <p v-if="shotPanel?.jobLive" class="cartoon-module__hint">{{ shotPanel.jobNote }}</p>
             <div class="cartoon-drawer-footer__actions">
               <el-button v-if="shotPanel?.jobLive || shotPanel?.generating" type="danger" plain @click="stopWork">停止</el-button>
-              <el-button type="primary" :disabled="!canMake() || flowBusy || shotPanel?.jobLive || shotPanel?.generating" :loading="shotPanel?.generating || shotPanel?.jobLive" @click="shotPanel?.generate()">生成</el-button>
+              <el-button type="primary" :disabled="!canMake() || flowBusy || shotPanel?.jobLive || shotPanel?.generating || viewedShot?.disabled" :loading="shotPanel?.generating || shotPanel?.jobLive" @click="shotPanel?.generate()">生成</el-button>
               <el-button @click="shotPanel?.openAssets()">查看资产</el-button>
               <el-button @click="openShotOutputs">查看产物</el-button>
             </div>
@@ -652,13 +678,8 @@
       </template>
     </el-drawer>
     <el-dialog v-model="videoAutoOpen" title="自动生成视频" width="480px" :close-on-click-modal="false">
-      <p class="cartoon-module__hint">本次只执行下拉框里勾选的镜头，并按镜头顺序排列。有指定首帧就用指定首帧，否则用上镜尾帧，都没有才生成首帧。生视频工作流用下面回显的这一条。任务开始后，再改镜头上的工作流，不会影响这一轮。</p>
+      <p class="cartoon-module__hint">本次只执行下拉框里勾选的镜头，并按镜头顺序排列。每个镜头用自己已经挂上的生视频工作流。有指定首帧就用指定首帧，否则用上镜尾帧，都没有才生成首帧。任务开始后，再改镜头上的工作流，不会影响这一轮。</p>
       <el-form label-position="top" @submit.prevent>
-        <el-form-item label="生视频工作流">
-          <el-select v-model="videoAutoWorkflowId" filterable placeholder="选择生视频工作流" style="width: 100%" :loading="videoAutoWorkflowLoading">
-            <el-option v-for="item in videoWorkflows" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>
-        </el-form-item>
         <el-form-item label="镜头ID">
           <el-select
             v-model="videoAutoIds"
@@ -672,7 +693,13 @@
             <template #header>
               <el-checkbox v-model="videoAutoAll" :indeterminate="videoAutoSome" @change="toggleVideoAutoAll">全选</el-checkbox>
             </template>
-            <el-option v-for="row in boardShots" :key="row.id" :label="row.shot_code || String(row.id)" :value="row.id" />
+            <el-option
+              v-for="row in boardShots"
+              :key="row.id"
+              :label="row.disabled ? `${row.shot_code || row.id}（已停用）` : (row.shot_code || String(row.id))"
+              :value="row.id"
+              :disabled="row.disabled"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="是否生成尾帧">
@@ -683,11 +710,11 @@
       <p class="cartoon-module__hint">{{ videoAutoHint }}</p>
       <template #footer>
         <el-button @click="videoAutoOpen = false">取消</el-button>
-        <el-button type="primary" :disabled="!videoAutoIds.length || !videoAutoWorkflowId" @click="confirmVideoAuto">开始生成</el-button>
+        <el-button type="primary" :disabled="!videoAutoIds.length" @click="confirmVideoAuto">开始生成</el-button>
       </template>
     </el-dialog>
     <el-dialog v-model="allResetOpen" class="cartoon-dialog" title="重置全自动" width="480px" append-to-body :close-on-click-modal="false">
-      <p class="cartoon-module__hint">会重写当前快照里每一条镜头的提示词，已经写好的也会覆盖。然后按下面的次数提交满血 H3 首尾帧 [RefMod]。有指定首帧就用指定首帧，否则用上镜尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
+          <p class="cartoon-module__hint">会重写当前快照里每一条镜头的提示词，已经写好的也会覆盖。然后按下面的次数，用每个镜头自己挂的生视频工作流重新生成。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。重置只是这一轮视频从 0 条重新计，不改工作流。有指定首帧就用指定首帧，否则用上镜尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="每个镜头的生成次数">
           <el-input-number v-model="allResetCount" :min="1" :max="8" :step="1" :precision="0" controls-position="right" />
@@ -703,7 +730,7 @@
       </template>
     </el-dialog>
     <el-dialog v-model="videoResetOpen" class="cartoon-dialog" title="重新生成视频" width="480px" append-to-body :close-on-click-modal="false">
-      <p class="cartoon-module__hint">会给当前快照里每一条镜头按次数再提交满血 H3 首尾帧 [RefMod]。有指定首帧就用指定首帧，否则用上镜尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
+          <p class="cartoon-module__hint">会给当前快照里每一条镜头按次数，用各自已经挂上的生视频工作流再生成。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。重置只是这一轮视频从 0 条重新计，不改工作流。有指定首帧就用指定首帧，否则用上镜尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="每个镜头的生成次数">
           <el-input-number v-model="videoResetCount" :min="1" :max="8" :step="1" :precision="0" controls-position="right" />
@@ -727,7 +754,7 @@
       </div>
     </el-dialog>
     <el-dialog v-model="fullAutoOpen" class="cartoon-dialog" title="全流程" width="560px" append-to-body :close-on-click-modal="false">
-      <p class="cartoon-module__hint">这次会按顺序做到视频。人物出两张参考图：面部特写和全身全景。场景出一张全景，不再出多视角。视频固定用满血 H3 首尾帧 RefMod。</p>
+      <p class="cartoon-module__hint">这次会按顺序做到视频。人物出两张参考图：面部特写和全身全景。场景出一张全景，不再出多视角。每个镜头用自己已经挂上的生视频工作流，这里不另选。</p>
       <el-checkbox v-model="fullAutoFresh">全新</el-checkbox>
       <p v-if="fullAutoFresh" class="cartoon-module__hint">勾选后会重新生成剧本、分镜、提示词、首尾帧和视频。已经有设定图的资产会保留，不会重画，也不会改已有说明。</p>
       <p v-else class="cartoon-module__hint">不勾选时，已经有的剧本、分镜、提示词和图片会跳过。每个镜头已有的视频少于下面的条数时，会补到这个条数。</p>
@@ -764,8 +791,8 @@
         </el-form-item>
         <el-form-item label="每个镜头的视频条数">
           <el-input-number v-model="fullAutoVideoCount" :min="1" :max="8" :step="1" :precision="0" controls-position="right" />
-          <p v-if="fullAutoFresh" class="cartoon-module__hint">每个镜头这一轮新生成这么多条，接在已有视频后面。下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。没有对应尾帧时再单独生成首帧。</p>
-          <p v-else class="cartoon-module__hint">每个镜头这一轮生成这么多条视频，默认 1 条，最多 8 条。没有指定首帧时，从已有视频的下一条开始接上一镜同序号尾帧。尾帧不够的那一条再单独生成首帧，不占用指定首帧。</p>
+          <p v-if="fullAutoFresh" class="cartoon-module__hint">每个镜头这一轮新生成这么多条，接在已有视频后面。条数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。没有对应尾帧时再单独生成首帧。</p>
+          <p v-else class="cartoon-module__hint">每个镜头这一轮生成这么多条视频，默认 1 条，最多 8 条。条数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。没有指定首帧时，从已有视频的下一条开始接上一镜同序号尾帧。尾帧不够的那一条再单独生成首帧，不占用指定首帧。</p>
         </el-form-item>
         <el-form-item label="是否生成尾帧">
           <el-checkbox v-model="fullAutoGenerateEnd">生成尾帧</el-checkbox>
@@ -826,7 +853,7 @@
     </el-dialog>
     <el-drawer v-model="scriptEditOpen" title="编辑概要" size="640px" append-to-body>
       <el-form label-position="top">
-        <p style="margin: 0 0 12px; color: #5c6b62; font-size: 13px">点保存时，镜头里空着的说明会补上；生图、生视频各自只补空着的那一种工作流。点重置时，这一剧本下全部镜头的说明改成当前表单。选了生图就改每镜的生图工作流，选了生视频就改每镜的生视频工作流，两种互不影响。自动任务改自己的工作流，不会改镜头上的生视频工作流。</p>
+        <p style="margin: 0 0 12px; color: #5c6b62; font-size: 13px">点保存时，镜头里空着的说明会补上；生图、生视频各自只补空着的那一种工作流。点重置时，这一剧本下全部镜头的说明改成当前表单。选了生图就改每镜的生图工作流，选了生视频就改每镜的生视频工作流，两种互不影响。自动任务和重置都不会改镜头上已经挂好的生视频工作流。</p>
         <el-form-item v-for="(person, index) in scriptDraft.characters" :key="`person-${person.name}-${index}`" :label="`角色说明·${person.name}`">
           <el-input v-model="person.stage_note" type="textarea" :rows="2" maxlength="500" placeholder="留空则使用该角色的资产说明。有需要再写这一章不一样的地方" />
         </el-form-item>
@@ -1041,6 +1068,10 @@ const chapterBodyText = ref('');
 const LIVE_TASK = new Set([ 'queued', 'running', 'saving' ]);
 const generateOpen = ref(false);
 const generateShotId = ref('');
+const shotSwitchingId = ref(0);
+const viewedShot = computed(() => (
+  (detail.value?.shots || []).find(item => String(item.id) === String(generateShotId.value)) || null
+));
 const runMark = autoRunMark(projectKey());
 const autoRunning = computed({
   get: () => runMark.running,
@@ -1049,8 +1080,6 @@ const autoRunning = computed({
 const shotTab = ref('table');
 const videoAutoOpen = ref(false);
 const videoAutoGenerateEnd = ref(true);
-const videoAutoWorkflowId = ref(null);
-const videoAutoWorkflowLoading = ref(false);
 const videoAutoIds = ref([]);
 const videoAutoAll = ref(false);
 const videoAutoSome = ref(false);
@@ -1176,10 +1205,13 @@ const autoProgressParts = computed(() => {
   const serverPrompts = props.pipelineRun?.status === 'running' && props.pipelineRun?.current_node === 'prompts';
   const pipelinePrompt = pipelineShotProgress('prompts', '生成提示词');
   const prompt = pipelinePrompt || (serverPrompts ? null : progressPart(autoPrompt, runMark.promptLive, '生成提示词', false));
-  const video = progressPart(
+  const videoRounds = Number(autoVideo.rounds) || 1;
+  const videoLabel = videoRounds > 1 ? `第${Number(autoVideo.round) || 1}轮视频` : '生成视频';
+  const pipelineVideo = autoVideo.active ? null : pipelineShotProgress('video', videoLabel);
+  const video = pipelineVideo || progressPart(
     autoVideo,
     runMark.videoLive,
-    '生成视频',
+    videoLabel,
     promptBusy && !runMark.videoLive && !autoVideo.active,
   );
   return [ prompt, video ].filter(Boolean);
@@ -1374,7 +1406,6 @@ const bulkMedia = ref('video');
 const bulkWorkflowId = ref(null);
 const workflowChoices = ref([]);
 const bulkWorkflows = computed(() => workflowChoices.value.filter(item => item.media === bulkMedia.value));
-const videoWorkflows = computed(() => workflowChoices.value.filter(item => item.media === 'video'));
 watch(bulkMedia, () => { bulkWorkflowId.value = null; });
 const rosterKind = ref('character');
 const rosterForm = reactive({ name: '', detail: '' });
@@ -1597,6 +1628,31 @@ function openShotDrawer(row, mode) {
   shotDrawerMode.value = mode === 'edit' ? 'edit' : 'detail';
   generateShotId.value = String(row.id);
   generateOpen.value = true;
+}
+function runnableShots(rows) {
+  return (rows || []).filter(row => row && !row.disabled);
+}
+async function toggleShotEnabled(row, enabled) {
+  if (!row?.id || shotSwitchingId.value) return;
+  shotSwitchingId.value = row.id;
+  const disabled = enabled !== true;
+  try {
+    await request(`/shots/${row.id}/disabled`, {
+      method: 'put',
+      data: { disabled },
+    });
+    row.disabled = disabled;
+    (detail.value?.shots || []).forEach(item => {
+      if (String(item.id) === String(row.id)) item.disabled = disabled;
+    });
+    scriptShotRows.value.forEach(item => {
+      if (String(item.id) === String(row.id)) item.disabled = disabled;
+    });
+  } catch (err) {
+    ElMessage.error(err.message || '没有改停用状态');
+  } finally {
+    shotSwitchingId.value = 0;
+  }
 }
 function pinnedSentence(row) {
   const chapter = (detail.value?.imports || []).find(item => String(item.id) === String(row.import_id));
@@ -2657,21 +2713,9 @@ async function runVideoShot(row, item, signal) {
   }
   const inputs = await request('/generate-inputs', { signal });
   const workflows = inputs.workflows || [];
-  const savedWorkflow = workflows.find(entry => entry.id === Number(saved?.workflow_id) && entry.media === 'video');
+  const workflow = workflows.find(entry => entry.id === Number(saved?.workflow_id) && entry.media === 'video');
+  if (!workflow) throw new Error(`${row.shot_code || row.id} 还没有生视频工作流`);
   const bound = (detail.value.bindings || []).filter(entry => String(entry.shot_id) === String(row.id)).map(entry => Number(entry.asset_id));
-  let hasRef = false;
-  if (!savedWorkflow && bound.length) {
-    const packs = await request(`/projects/${projectKey()}/refmods`, { signal });
-    const packAssets = new Set((Array.isArray(packs) ? packs : []).map(entry => Number(entry.asset_id)));
-    hasRef = bound.some(id => packAssets.has(id));
-  }
-  const workflow = savedWorkflow
-    || workflows.find(entry => entry.media === 'video' && /满血-h3-首尾帧/i.test(entry.name) && /\[refmod\]/i.test(entry.name))
-    || workflows.find(entry => entry.media === 'video' && String(entry.name).includes('首尾帧') && /\[refmod\]/i.test(entry.name));
-  if (!workflow) throw new Error('没有找到满血 H3 首尾帧 RefMod 工作流');
-  if (hasRef && !/\[refmod\]/i.test(workflow.name)) {
-    throw new Error('这条镜头绑了 RefMod 参考图，但没有找到能引用这些图的 [RefMod] 工作流');
-  }
   const kind = /\[refmod\]/i.test(workflow.name) ? 'refmod' : 't2v';
   const seed = rollSeed();
   writeNote(item, `种子 ${seed}`);
@@ -2701,39 +2745,19 @@ async function runVideoShot(row, item, signal) {
 }
 function toggleVideoAutoAll(checked) {
   videoAutoSome.value = false;
-  videoAutoIds.value = checked ? boardShots.value.map(row => row.id) : [];
-}
-function echoedVideoWorkflowId(shots) {
-  const saved = shots.map(row => Number(row.workflow_id) || 0).find(id => id > 0);
-  if (saved && videoWorkflows.value.some(item => item.id === saved)) return saved;
-  const fallback = videoWorkflows.value.find(item => /满血-h3-首尾帧/i.test(item.name) && /\[refmod\]/i.test(item.name));
-  return fallback?.id || videoWorkflows.value[0]?.id || null;
-}
-async function loadVideoWorkflows() {
-  if (workflowChoices.value.length) return;
-  videoAutoWorkflowLoading.value = true;
-  try {
-    const inputs = await request('/generate-inputs');
-    workflowChoices.value = inputs?.workflows || [];
-  } catch (err) {
-    ElMessage.error(err.message || '工作流没有加载出来');
-  } finally {
-    videoAutoWorkflowLoading.value = false;
-  }
+  videoAutoIds.value = checked ? runnableShots(boardShots.value).map(row => row.id) : [];
 }
 async function openVideoAuto() {
   if (autoRunning.value) return;
-  const shots = boardShots.value;
+  const shots = runnableShots(boardShots.value);
   if (!shots.length) {
-    ElMessage.error('当前快照没有镜头');
+    ElMessage.error(boardShots.value.length ? '这些镜头都已停用' : '当前快照没有镜头');
     return;
   }
   videoAutoIds.value = shots.map(row => row.id);
   videoAutoGenerateEnd.value = true;
   videoAutoAll.value = true;
   videoAutoSome.value = false;
-  await loadVideoWorkflows();
-  videoAutoWorkflowId.value = echoedVideoWorkflowId(shots);
   videoAutoOpen.value = true;
 }
 function jobClock(value) {
@@ -2753,11 +2777,22 @@ function jobRecords(job) {
     reason: item.reason || '',
   }));
 }
+function videoCursor(job) {
+  const items = Array.isArray(job?.items) ? job.items : [];
+  const runningAt = items.findIndex(item => item.status === 'running');
+  if (runningAt >= 0) return runningAt;
+  return items.filter(item => item.status !== 'pending' && item.status !== 'running').length;
+}
 function applyAutoJob(job) {
   if (!job || job.status !== 'running') return;
-  autoVideo.done = Number(job.done) || 0;
-  autoVideo.total = Number(job.total) || 0;
+  const items = Array.isArray(job.items) ? job.items : [];
+  const running = items.find(item => item.status === 'running');
+  const round = String(running?.reason || '').match(/第\s*(\d+)\s*\/\s*(\d+)/);
+  autoVideo.done = videoCursor(job);
+  autoVideo.total = Number(job.total) || items.length || 0;
   autoVideo.active = 1;
+  autoVideo.rounds = Math.max(1, Number(job.video_count) || (round ? Number(round[2]) : 1));
+  autoVideo.round = round ? Number(round[1]) : 1;
   runMark.videoLive = true;
   runMark.serverJobId = job.id;
   autoRecords.value = jobRecords(job);
@@ -2785,9 +2820,10 @@ function continuingBatch(liveTasks) {
     if (!prev || Number(task.id) > Number(prev.id)) latest.set(key, task);
   });
   const liveAt = new Date(latest.get(String(current.id))?.created_at || 0).getTime();
+  const runnable = board.filter(shot => !shot.disabled);
   let done = 0;
-  for (const shot of board) {
-    if (String(shot.id) === String(current.id)) return { done, total: board.length };
+  for (const shot of runnable) {
+    if (String(shot.id) === String(current.id)) return { done, total: runnable.length };
     const task = latest.get(String(shot.id));
     const at = new Date(task?.created_at || 0).getTime();
     if (!task || task.status !== 'success' || !liveAt || !at || at > liveAt || liveAt - at > 2 * 60 * 60 * 1000) return null;
@@ -2795,10 +2831,8 @@ function continuingBatch(liveTasks) {
   }
   return null;
 }
-async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fresh = false, workflowId = 0) {
+async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fresh = false) {
   const count = Math.min(8, Math.max(1, Math.round(Number(videoCount) || 1)));
-  const workflow = Number(workflowId) || 0;
-  const workflowName = videoWorkflows.value.find(item => item.id === workflow)?.name || '';
   try {
     const job = await request(`/projects/${projectKey()}/auto-jobs`, {
       method: 'post',
@@ -2807,15 +2841,13 @@ async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fre
         video_count: count,
         generate_end: generateEnd !== false,
         fresh: fresh === true,
-        ...(workflow ? { workflow_id: workflow } : {}),
       },
     });
     applyAutoJob(job);
     armServerPoll();
-    const used = workflowName || '满血 H3 首尾帧 [RefMod]';
     ElMessage.success(count > 1
-      ? `已提交 ${job?.total || shotIds.length} 个镜头，每个镜头 ${count} 条。使用 ${used}`
-      : `已提交 ${job?.total || shotIds.length} 条。使用 ${used}`);
+      ? `已提交 ${job?.total || shotIds.length} 个镜头，每个镜头 ${count} 条，按轮次生成。各用镜头上挂的生视频工作流`
+      : `已提交 ${job?.total || shotIds.length} 条。各用镜头上挂的生视频工作流`);
     return job;
   } catch (err) {
     ElMessage.error(err.message || '没有提交');
@@ -2829,14 +2861,9 @@ function confirmVideoAuto() {
     ElMessage.error('请选择镜头');
     return;
   }
-  if (!videoAutoWorkflowId.value) {
-    ElMessage.error('请选择生视频工作流');
-    return;
-  }
   videoAutoOpen.value = false;
   runAuto('video', chosen.map(row => row.id), false, {
     generateEnd: videoAutoGenerateEnd.value,
-    workflowId: videoAutoWorkflowId.value,
   });
 }
 function openVideoReset() {
@@ -2860,10 +2887,11 @@ function openAllReset() {
   allResetOpen.value = true;
 }
 async function confirmAllReset() {
-  const shots = boardShots.value.slice();
+  const shots = runnableShots(boardShots.value);
+  const skipped = boardShots.value.length - shots.length;
   const count = Math.round(Number(allResetCount.value));
   if (!shots.length) {
-    ElMessage.error('当前快照没有镜头');
+    ElMessage.error(skipped ? '这些镜头都已停用' : '当前快照没有镜头');
     return;
   }
   if (!Number.isInteger(count) || count < 1 || count > 8) {
@@ -2871,16 +2899,18 @@ async function confirmAllReset() {
     return;
   }
   allResetOpen.value = false;
+  if (skipped) ElMessage.info(`已跳过 ${skipped} 条停用镜头`);
   const outcome = await runAuto('prompt', null, true, { quiet: true });
   if (!outcome || outcome.stopped) return;
   if (outcome.failed) ElMessage.warning(`有 ${outcome.failed} 条提示词没写成，视频仍会按次数提交`);
   await startServerVideo(shots.map(row => row.id), count, allResetGenerateEnd.value, true);
 }
 async function confirmVideoReset() {
-  const shots = boardShots.value;
+  const shots = runnableShots(boardShots.value);
+  const skipped = boardShots.value.length - shots.length;
   const count = Math.round(Number(videoResetCount.value));
   if (!shots.length) {
-    ElMessage.error('当前快照没有镜头');
+    ElMessage.error(skipped ? '这些镜头都已停用' : '当前快照没有镜头');
     return;
   }
   if (!Number.isInteger(count) || count < 1 || count > 8) {
@@ -2888,6 +2918,7 @@ async function confirmVideoReset() {
     return;
   }
   videoResetOpen.value = false;
+  if (skipped) ElMessage.info(`已跳过 ${skipped} 条停用镜头`);
   await startServerVideo(shots.map(row => row.id), count, videoResetGenerateEnd.value, true);
 }
 async function resetAuto(mode) {
@@ -2932,8 +2963,15 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
       return { stopped: true, failed: 0, skipped: 0, succeeded: 0 };
     }
   }
+  const held = shots.filter(row => row.disabled).length;
+  shots = runnableShots(shots);
+  if (!shots.length) {
+    ElMessage.error(held ? '这些镜头都已停用' : '当前快照没有镜头');
+    return { stopped: true, failed: 0, skipped: 0, succeeded: 0 };
+  }
+  if (held && !options.quiet) ElMessage.info(`已跳过 ${held} 条停用镜头`);
   if (mode === 'video') {
-    await startServerVideo(shots.map(row => row.id), 1, options.generateEnd !== false, fresh, options.workflowId);
+    await startServerVideo(shots.map(row => row.id), 1, options.generateEnd !== false, fresh);
     return;
   }
   const jobToken = lockJob();
