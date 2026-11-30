@@ -1253,7 +1253,7 @@ class FullAutoService extends Service {
       ? ((await this.videoShotCounts(projectId, [ shot.id ], { before: startedAt })).get(Number(shot.id)) || 0)
       : 0;
     const plantIndex = ownPrior + step;
-    if (!prev || prev.disabled || !this.sharesScene(shot, prev)) return { plantIndex, tailIndex: plantIndex };
+    if (!prev || !this.sharesScene(shot, prev)) return { plantIndex, tailIndex: plantIndex };
     const prevPrior = startedAt
       ? ((await this.videoShotCounts(projectId, [ prev.id ], { before: startedAt })).get(Number(prev.id)) || 0)
       : 0;
@@ -1664,7 +1664,7 @@ class FullAutoService extends Service {
   async adoptPreviousEnd(shot, batchIndex) {
     if (!Number.isInteger(batchIndex) || batchIndex < 0) return false;
     const prev = await this.previousShot(shot);
-    if (!prev || prev.disabled) return false;
+    if (!prev) return false;
     if (!sceneKey(shot) || sceneKey(shot) !== sceneKey(prev)) return false;
     const planted = this.sceneTail(shot.project_id, prev.id, batchIndex);
     if (!planted) return false;
@@ -1705,13 +1705,8 @@ class FullAutoService extends Service {
       return { bytes: fs.readFileSync(manual), taskId: null, ephemeral: false };
     }
     const neighbor = await this.previousShot(fresh);
-    if (neighbor?.disabled && this.sharesScene(fresh, neighbor)) {
-      await this.pushLog(run, 'video', `${code} 上一镜已停用，按首帧提示词补首帧`);
-      const rendered = await this.renderFrame(run, shot, 'start', videoText, frameStart, frameEnd, negative);
-      return { ...rendered, ephemeral: true };
-    }
-    const prev = (sameScene || options.chain) ? neighbor : null;
-    const same = Boolean(prev) && sceneKey(fresh) && sceneKey(fresh) === sceneKey(prev);
+    const prev = neighbor && this.sharesScene(fresh, neighbor) ? neighbor : null;
+    const same = Boolean(prev);
     if (same) {
       const planted = this.sceneTail(run.project_id, prev.id, batchIndex);
       if (planted) {

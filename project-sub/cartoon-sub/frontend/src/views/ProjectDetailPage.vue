@@ -439,7 +439,7 @@
             </el-button-group>
             <el-button type="danger" plain :disabled="!canStop" @click="stopWork">停止</el-button>
           </div>
-          <p v-if="selectedBoard" class="cartoon-module__hint">自动生成视频、全自动和对应重置都按每个镜头已经挂上的生视频工作流提交，不另选，也不改镜头上的工作流。重置只是这一轮视频从 0 条重新计。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。停用的镜头不参与全流程、自动和全自动，提示词、首尾帧和视频都会跳过。下一镜本来要用它的尾帧时，改为按首帧提示词生成首帧。任务开始后再改镜头工作流，不会影响这一轮。这一镜有指定首帧就用指定首帧，否则用上镜尾帧；都没有才生成首帧。勾选尾帧时按该镜头的工作流生成尾帧并交给下一镜；不勾选则截取成片最后一帧交给下一镜。</p>
+          <p v-if="selectedBoard" class="cartoon-module__hint">自动生成视频、全自动和对应重置都按每个镜头已经挂上的生视频工作流提交，不另选，也不改镜头上的工作流。重置只是这一轮视频从 0 条重新计。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。停用的镜头不参与全流程、自动和全自动，提示词、首尾帧和视频都会跳过。已经生成的上镜尾帧仍给下一镜使用，只有这份尾帧不在时才按首帧提示词补首帧。任务开始后再改镜头工作流，不会影响这一轮。这一镜有指定首帧就用指定首帧，否则用上镜尾帧；都没有才生成首帧。勾选尾帧时按该镜头的工作流生成尾帧并交给下一镜；不勾选则截取成片最后一帧交给下一镜。</p>
           <el-table v-if="selectedBoard" class="cartoon-shot-table" :data="boardPageRows" style="margin-top: 12px">
             <el-table-column label="镜头ID" width="168" fixed="left">
               <template #default="{ row }">

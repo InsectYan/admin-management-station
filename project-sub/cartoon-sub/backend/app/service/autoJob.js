@@ -449,8 +449,7 @@ class AutoJobService extends Service {
           const chapter = shot.import_id ? await this.ctx.model.Import.findByPk(shot.import_id) : null;
           const scene = this.ctx.service.fullAuto.sceneLabel(chapter?.script_data || {}, shot);
           const prev = await this.ctx.service.fullAuto.previousShot(shot);
-          const chainPrev = prev && !prev.disabled ? prev : null;
-          const same = Boolean(chainPrev) && this.ctx.service.fullAuto.sharesScene(shot, chainPrev);
+          const same = Boolean(prev) && this.ctx.service.fullAuto.sharesScene(shot, prev);
           const videoChoice = await this.ctx.service.fullAuto.shotVideoChoice(shot);
           const endSlot = (videoChoice.images || []).find(slot => slot.role === 'end') || null;
           const startSlot = (videoChoice.images || []).find(slot => slot.role === 'start') || null;
@@ -467,7 +466,7 @@ class AutoJobService extends Service {
           job.signal_key = `job:${job.id}`;
           const startedAt = job.created_at || job.createdAt || null;
           const chain = job.fresh
-            ? await this.ctx.service.fullAuto.taskChainIndex(job.project_id, shot, chainPrev, startedAt, round)
+            ? await this.ctx.service.fullAuto.taskChainIndex(job.project_id, shot, same ? prev : null, startedAt, round)
             : { plantIndex: round, tailIndex: round };
           await this.ctx.service.fullAuto.shoot(job, shot, endSlot, same, scene, {
             batchIndex: chain.plantIndex,

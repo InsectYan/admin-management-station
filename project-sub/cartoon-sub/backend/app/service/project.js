@@ -2036,15 +2036,36 @@ class ProjectService extends Service {
   async saveManualFrame(projectId, shotId, payload) {
     const shot = await this.ctx.model.Shot.findByPk(shotId);
     if (!shot || String(shot.project_id) !== String(projectId)) this.ctx.throw(404, '分镜不存在');
-    const decoded = decodeAssetImage({ data_base64: payload?.data_base64 || payload?.data || '', filename: 'manual.png' });
-    if (decoded.bytes.length > 12 * 1024 * 1024) this.ctx.throw(400, '首帧图片过大');
-    const relative = `frames/${projectId}/${shot.id}/manual.png`;
+    const target = payload?.target === 'end' ? 'end' : 'start';
+    const outputId = Number(payload?.output_id) || 0;
+    let bytes = null;
+    if (outputId) {
+      const output = await this.ctx.model.Output.findByPk(outputId);
+      const task = output ? await this.ctx.model.Task.findByPk(output.task_id) : null;
+      if (!output?.file_path || !task || String(task.project_id) !== String(projectId) || String(task.shot_id) !== String(shot.id)) {
+        this.ctx.throw(404, '生成图不存在');
+      }
+      if (output.media_kind === 'video') this.ctx.throw(400, '视频不能当作首尾帧');
+      const source = resolveInside(outputRoot(this.app), output.file_path);
+      if (!source || !fs.existsSync(source)) this.ctx.throw(404, '生成图不在磁盘上');
+      bytes = await fs.promises.readFile(source);
+    } else {
+      const decoded = decodeAssetImage({ data_base64: payload?.data_base64 || payload?.data || '', filename: 'manual.png' });
+      bytes = decoded.bytes;
+    }
+    if (!bytes?.length) this.ctx.throw(400, '没有图片');
+    if (bytes.length > 12 * 1024 * 1024) this.ctx.throw(400, target === 'end' ? '尾帧图片过大' : '首帧图片过大');
+    const relative = target === 'end'
+      ? `frames/${projectId}/${shot.id}/end.png`
+      : `frames/${projectId}/${shot.id}/manual.png`;
     const absolute = resolveInside(outputRoot(this.app), relative);
-    if (!absolute) this.ctx.throw(400, '首帧路径无效');
+    if (!absolute) this.ctx.throw(400, '帧路径无效');
     await fs.promises.mkdir(path.dirname(absolute), { recursive: true });
-    await fs.promises.writeFile(absolute, decoded.bytes);
-    await shot.update({ manual_frame_path: relative });
-    return { manual_frame_path: relative };
+    await fs.promises.writeFile(absolute, bytes);
+    if (target === 'start') await shot.update({ manual_frame_path: relative });
+    return target === 'end'
+      ? { end_frame_path: relative }
+      : { manual_frame_path: relative };
   }
 
   async previousSceneShot(shot) {

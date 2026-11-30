@@ -244,6 +244,27 @@
           <el-button type="primary" :disabled="!canMake() || shot?.disabled" :loading="generating" @click="generateFrame">
             {{ imageFrame === 'end' ? '生成尾帧' : '生成首帧' }}
           </el-button>
+          <div v-if="frameJobLive" class="cartoon-job-progress">
+            <el-progress
+              :percentage="jobPercent"
+              :indeterminate="jobWaiting"
+              :stroke-width="8"
+              color="#2f8a5b"
+            />
+            <p class="cartoon-module__hint">{{ jobNote || '排队' }}</p>
+          </div>
+          <div v-if="shownFrameResult" class="cartoon-frame-result">
+            <el-image
+              :src="shownFrameResult.url"
+              fit="contain"
+              :preview-src-list="[shownFrameResult.url]"
+              preview-teleported
+              hide-on-click-modal
+            />
+            <el-button :disabled="frameJobLive || shot?.disabled" :loading="replacingFrame" @click="replaceDesignatedFrame">
+              {{ imageFrame === 'end' ? '替换指定尾帧' : '替换指定首帧' }}
+            </el-button>
+          </div>
         </el-tab-pane>
         </el-tabs>
       </el-form>
@@ -767,9 +788,14 @@ function workflowLabel(item) {
 }
 const jobLive = ref(false);
 const jobPercent = ref(0);
+const frameResults = reactive({ start: null, end: null });
+const replacingFrame = ref(false);
+const frameJobTarget = ref('');
 const jobMax = ref(0);
 const jobNote = ref('');
 const jobWaiting = computed(() => jobLive.value && jobPercent.value === 0 && jobMax.value === 0);
+const frameJobLive = computed(() => jobLive.value && (frameJobTarget.value === 'start' || frameJobTarget.value === 'end'));
+const shownFrameResult = computed(() => frameResults[imageFrame.value] || null);
 function progressText(task) {
   if (task.status === 'saving') return '正在保存产物';
   if (task.phase === 'queued') {
@@ -1045,7 +1071,10 @@ function beginPoll(task) {
       jobPercent.value = latest.status === 'success' ? 100 : 0;
       jobLive.value = false;
       publishRunning(false, taskId);
+      const frameTarget = frameJobTarget.value;
+      frameJobTarget.value = '';
       if (latest.status === 'success') {
+        if (frameTarget) await adoptFrameOutput(latest, frameTarget);
         ElMessage.success('生成成功');
         emit('saved');
       }
@@ -1057,16 +1086,68 @@ function beginPoll(task) {
       if (ticket !== pollToken) return;
       stopPoll();
       jobLive.value = false;
+      frameJobTarget.value = '';
       publishRunning(false, taskId);
       if (!haltQuiet && !isStop(err)) ElMessage.error(err.message);
     }
   }, 3000);
+}
+function frameOutputOf(task) {
+  const output = (task?.outputs || []).find(item => item?.id && item.media_kind !== 'video');
+  if (!output) return null;
+  return {
+    url: `${resolveApiBase()}/outputs/${output.id}/file?v=${output.id}`,
+    outputId: output.id,
+  };
+}
+async function adoptFrameOutput(task, target) {
+  if (target !== 'start' && target !== 'end') return;
+  let found = frameOutputOf(task);
+  if (!found) {
+    const detail = await request(`/projects/${projectKey()}`);
+    const latest = (detail.tasks || []).find(item => String(item.id) === String(task?.id));
+    found = frameOutputOf(latest);
+  }
+  if (found) frameResults[target] = found;
+}
+async function refreshShotFrames() {
+  const detail = await request(`/projects/${projectId.value}`);
+  const found = (detail.shots || []).find(item => String(item.id) === String(shotId.value));
+  if (!found || !shot.value) return;
+  shot.value.manual_frame_path = found.manual_frame_path;
+  shot.value.manual_frame_mtime = found.manual_frame_mtime;
+  shot.value.manual_frame_width = found.manual_frame_width;
+  shot.value.manual_frame_height = found.manual_frame_height;
+  shot.value.end_frame_mtime = found.end_frame_mtime;
+  shot.value.end_frame_width = found.end_frame_width;
+  shot.value.end_frame_height = found.end_frame_height;
+  primeStoredFrames();
+}
+async function replaceDesignatedFrame() {
+  const target = imageFrame.value === 'end' ? 'end' : 'start';
+  const result = frameResults[target];
+  if (!result?.outputId) return;
+  replacingFrame.value = true;
+  try {
+    await request(`/projects/${projectId.value}/shots/${shotId.value}/frame`, {
+      method: 'post',
+      data: { output_id: result.outputId, target },
+    });
+    await refreshShotFrames();
+    emit('saved');
+    ElMessage.success(target === 'end' ? '已替换指定尾帧' : '已替换指定首帧');
+  } catch (err) {
+    ElMessage.error(err.message || '没有替换');
+  } finally {
+    replacingFrame.value = false;
+  }
 }
 function haltJob() {
   haltQuiet = true;
   generateAbort?.abort();
   stopPoll();
   generating.value = false;
+  frameJobTarget.value = '';
   jobLive.value = false;
   jobNote.value = '已停止';
   publishRunning(false, activeTaskId);
@@ -1215,9 +1296,12 @@ async function generateFrame() {
     ElMessage.warning('请填写种子');
     return;
   }
+  const target = imageFrame.value === 'end' ? 'end' : 'start';
   haltQuiet = false;
   generateAbort = new AbortController();
   generating.value = true;
+  frameJobTarget.value = target;
+  frameResults[target] = null;
   jobLive.value = true;
   publishRunning(true);
   jobPercent.value = 0;
@@ -1226,6 +1310,7 @@ async function generateFrame() {
   const id = projectKey();
   if (!id) {
     generating.value = false;
+    frameJobTarget.value = '';
     jobLive.value = false;
     publishRunning(false);
     ElMessage.error('项目编号丢了');
@@ -1251,22 +1336,27 @@ async function generateFrame() {
       },
     });
     if (task.status === 'cancelled') {
+      frameJobTarget.value = '';
       jobLive.value = false;
       jobNote.value = '已停止';
       publishRunning(false);
       if (!haltQuiet) ElMessage.info(task.error_message || '已停止');
     } else if (task.status === 'failed') {
+      frameJobTarget.value = '';
       jobLive.value = false;
       publishRunning(false);
       ElMessage.error(task.error_message || '生成失败');
     } else if (task.status === 'success') {
+      frameJobTarget.value = '';
       jobLive.value = false;
       publishRunning(false);
+      await adoptFrameOutput(task, target);
       ElMessage.success('生成成功');
       emit('saved');
     }
     if ([ 'queued', 'running', 'saving' ].includes(task.status)) beginPoll(task);
   } catch (err) {
+    frameJobTarget.value = '';
     jobLive.value = false;
     publishRunning(false);
     if (!haltQuiet && !isStop(err)) ElMessage.error(err.message);
@@ -1458,6 +1548,19 @@ defineExpose({
 .cartoon-linked-sheets figcaption,
 .cartoon-frame-row figcaption { margin-top: 4px; font-size: 12px; color: #5c6b62; line-height: 1.4; }
 .cartoon-job-progress { max-width: 420px; margin-top: 12px; }
+.cartoon-frame-result {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+}
+.cartoon-frame-result :deep(.el-image) {
+  width: 160px;
+  height: 160px;
+  border-radius: 8px;
+  background: #eef3ef;
+  cursor: zoom-in;
+}
 .cartoon-refmod-pick,
 .cartoon-refmod-plan {
   flex: 1 0 100%;

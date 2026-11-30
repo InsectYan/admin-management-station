@@ -110,6 +110,15 @@ const AGENTRUN_LLM_PROFILES = [
     baseUrl: 'https://api.openai.com/v1',
     baseUrlEnv: 'OPENAI_BASE_URL',
   },
+  {
+    id: 'ark-deepseek-v4-flash-economy',
+    label: '火山方舟 · DeepSeek V4 Flash Economy',
+    provider: 'ark',
+    model: 'deepseek-v4-1-flash-economy-261017',
+    apiKeyEnv: 'ARK_API_KEY',
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    baseUrlEnv: 'ARK_BASE_URL',
+  },
 ];
 
 const DEFAULT_LLM_PROFILE_ID = 'deepseek-reasoner';
@@ -119,6 +128,7 @@ const PROVIDER_KEY_LABELS = {
   DASHSCOPE_API_KEY: '通义千问 / 百炼 API Key（DASHSCOPE_API_KEY）',
   ZHIPU_API_KEY: '智谱 API Key',
   OPENAI_API_KEY: 'OpenAI API Key',
+  ARK_API_KEY: '火山方舟 API Key',
 };
 
 function findLlmProfile(profileId) {

@@ -125,6 +125,7 @@ export const FALLBACK_LLM_PROFILES = [
   { id: 'zhipu-plus', label: '智谱 · glm-4-plus', provider: 'zhipu', model: 'glm-4-plus', apiKeyEnv: 'ZHIPU_API_KEY', apiKeyLabel: '智谱 API Key', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', baseUrlEnv: 'ZHIPU_BASE_URL' },
   { id: 'openai-mini', label: 'OpenAI · gpt-4o-mini', provider: 'openai', model: 'gpt-4o-mini', apiKeyEnv: 'OPENAI_API_KEY', apiKeyLabel: 'OpenAI API Key', baseUrl: 'https://api.openai.com/v1', baseUrlEnv: 'OPENAI_BASE_URL' },
   { id: 'openai-4o', label: 'OpenAI · gpt-4o', provider: 'openai', model: 'gpt-4o', apiKeyEnv: 'OPENAI_API_KEY', apiKeyLabel: 'OpenAI API Key', baseUrl: 'https://api.openai.com/v1', baseUrlEnv: 'OPENAI_BASE_URL' },
+  { id: 'ark-deepseek-v4-flash-economy', label: '火山方舟 · DeepSeek V4 Flash Economy', provider: 'ark', model: 'deepseek-v4-1-flash-economy-261017', apiKeyEnv: 'ARK_API_KEY', apiKeyLabel: '火山方舟 API Key', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', baseUrlEnv: 'ARK_BASE_URL' },
 ];
 
 export function llmProviderGroupLabel(provider) {
@@ -133,6 +134,7 @@ export function llmProviderGroupLabel(provider) {
     dashscope: '通义千问（百炼）',
     zhipu: '智谱',
     openai: 'OpenAI',
+    ark: '火山方舟',
   };
   return map[provider] || provider;
 }
@@ -160,7 +162,7 @@ export const AGENTRUN_FIELD_TIPS = {
   AGENT_DATABASE_URL: '可空。空则与 DATABASE_URL 相同。',
   INTERNAL_API_KEY: '套壳 Gateway 调用 Agent 内部接口（/v1/agent/*）的共享密钥，须与业务服务一致。禁止下发到前端。',
   LLM_DEFAULT_PROFILE: '写入 LLM_DEFAULT_PROFILE / LLM_PROVIDER / LLM_MODEL_NAME。与 fitness-agent 模型目录一致；同厂商多模型共用一把 API Key。',
-  LLM_API_KEY: '按所选模型厂商填写。DeepSeek 各模型共用 DEEPSEEK_API_KEY；通义千问共用 DASHSCOPE_API_KEY；智谱 / OpenAI 同理。切换同厂商模型不会要求重填。',
+  LLM_API_KEY: '按所选模型厂商填写。DeepSeek 各模型共用 DEEPSEEK_API_KEY；通义千问共用 DASHSCOPE_API_KEY；智谱 / OpenAI 同理；火山方舟用 ARK_API_KEY。切换同厂商模型不会要求重填。',
   DEEPSEEK_API_KEY: 'DeepSeek API Key（同厂商模型共用）。',
   DASHSCOPE_API_KEY: '阿里云百炼 / 通义千问 API Key（同厂商模型共用）。',
   CLOUD_DATA_OPS_TOKEN: '云端 wipe / 导出 NAS 的运维口令，仅 CLI 签名，不要给套壳。未配置则不挂载 ops 路由。',
