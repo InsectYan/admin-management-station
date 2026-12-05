@@ -66,9 +66,15 @@
       </el-form-item>
       <template v-for="field in fields" :key="field.id">
       <el-form-item
-        :label="field.label"
+        :label="field.tip ? undefined : field.label"
         :class="{ 'precheck-preview-duration': field.type === 'duration' || field.type === 'image' || field.type === 'video' || (batchable && isSeedField(field)) || promptRow(field) }"
       >
+        <template v-if="field.tip" #label>
+          <span>{{ field.label }}</span>
+          <el-tooltip :content="field.hint" placement="top">
+            <el-icon class="precheck-tip"><QuestionFilled /></el-icon>
+          </el-tooltip>
+        </template>
         <template v-if="field.type === 'duration'">
           <el-input-number
             v-model="field.value"
@@ -127,7 +133,7 @@
           @change="batchable && isSeedField(field) ? clearShownSeeds() : undefined"
         />
         <el-input v-else v-model="field.value" />
-        <p v-if="field.hint && field.type !== 'note'" class="precheck-preview-hint">{{ field.hint }}</p>
+        <p v-if="field.hint && !field.tip && field.type !== 'note'" class="precheck-preview-hint">{{ field.hint }}</p>
         <p v-if="field.class_type === 'TextEncodeQwenImage21' && field.key === 'height'" class="precheck-preview-hint">宽度和高度都填了才按这个尺寸出图。都留 0 时，出图跟着分辨率和参考图比例。</p>
         <div v-if="batchable && field.id === primarySeedId && shownSeeds.length" class="precheck-preview-seeds">
           <span v-for="(code, index) in shownSeeds" :key="`${code}-${index}`" class="precheck-preview-seed">{{ shownSeeds.length > 1 ? `第 ${index + 1} ${batchUnit} ` : '' }}{{ code }}</span>
@@ -225,7 +231,15 @@
           :stroke-width="8"
           color="#2f8a5b"
         />
-        <p v-if="item.status === 'running'" class="precheck-preview-hint">{{ runProgress(item) }}</p>
+        <p v-if="item.status === 'running'" class="precheck-preview-hint">
+          <template v-if="directorWorkflow">
+            {{ shortProgress(item) }}
+            <el-tooltip :content="runProgress(item)" placement="top">
+              <el-icon class="precheck-tip"><QuestionFilled /></el-icon>
+            </el-tooltip>
+          </template>
+          <template v-else>{{ runProgress(item) }}</template>
+        </p>
         <p v-if="item.status === 'cancelled'" class="precheck-preview-status">
           <span class="precheck-preview-note">已停止</span>
           <el-button link type="danger" @click="removeRun(item)">删除</el-button>
@@ -288,6 +302,7 @@
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import MediaFileList from './MediaFileList.vue';
+import { QuestionFilled } from '@element-plus/icons-vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 
 const props = defineProps({
@@ -681,6 +696,13 @@ function barPercent(item) {
 }
 function barWaiting(item) {
   return item?.status === 'running' && item.phase !== 'frames' && !(Number(item.progress_max) > 0);
+}
+const directorWorkflow = computed(() => fields.value.some(field => /MiniMaxH3Director/.test(field.class_type || '')));
+function shortProgress(item) {
+  if (item.phase === 'frames') return '正在打包帧';
+  if (item.phase === 'queued') return '排队';
+  if (item.progress_max > 0) return `采样 ${item.progress_value}/${item.progress_max}`;
+  return '正在生成';
 }
 function runProgress(item) {
   if (item.phase === 'frames') return '正在导出全部帧并打包';
@@ -1100,6 +1122,7 @@ onUnmounted(stop);
   border-color: rgba(47, 138, 91, 0.16);
 }
 .precheck-preview-hint { margin: 6px 0 0; color: #5c6b62; font-size: 13px; }
+.precheck-tip { margin-left: 4px; color: #5c6b62; cursor: help; vertical-align: middle; }
 .precheck-preview-hint-picture { width: 100%; }
 .precheck-preview-relation {
   display: grid;

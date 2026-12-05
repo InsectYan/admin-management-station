@@ -38,6 +38,11 @@ function present(row) {
   };
 }
 
+function current(app, projectId, kind, targetId) {
+  const row = bucket(app).get(keyOf(projectId, kind, targetId));
+  return row && row.status === 'running' ? row : null;
+}
+
 function begin(app, fields) {
   const projectId = Number(fields.projectId);
   const targetId = Number(fields.targetId);
@@ -99,4 +104,4 @@ function cancelProject(app, projectId) {
   return count;
 }
 
-module.exports = { begin, finish, list, cancelProject, notePace };
+module.exports = { begin, current, finish, list, cancelProject, notePace };

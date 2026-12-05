@@ -14,6 +14,7 @@ const { listPreviewFields, applyPreviewValues, collectMedia, collectText, resolv
 const { describeCallInputs, applyCallInputs, applySeed, withCallFields, writeMiniMaxNegative, foldMiniMaxNegative, expandReferenceImages } = require('../lib/workflowInputs');
 const { applyRefmod } = require('../lib/refmodApply');
 const { applyDualSample } = require('../lib/dualSample');
+const { applyDirector, directorOptionRows } = require('../lib/directorApply');
 
 function previewRoot() {
   return process.env.PREVIEW_DIR || '/data/previews';
@@ -270,7 +271,7 @@ class WorkflowPreviewService extends Service {
       error.status = 400;
       throw error;
     }
-    const limit = video || audio ? 64 * 1024 * 1024 : 12 * 1024 * 1024;
+    const limit = video ? 512 * 1024 * 1024 : (audio ? 64 * 1024 * 1024 : 12 * 1024 * 1024);
     if (bytes.length > limit) {
       const error = new Error(video ? '视频超过 64MB' : (audio ? '音频超过 64MB' : '图片超过 12MB'));
       error.status = 400;
@@ -388,6 +389,10 @@ class WorkflowPreviewService extends Service {
     if (Number.isFinite(seconds) && seconds > 0) {
       graph = applyPreviewValues(graph, [{ type: 'duration', key: 'duration_sec', value: seconds }]);
     }
+    if (payload.director) {
+      const prepared = await this.prepareDirector(payload.director);
+      graph = applyDirector(graph, prepared);
+    }
     parseApiWorkflow(graph);
     return { prompt: graph, call_inputs: describeCallInputs(row.api_json) };
   }
@@ -414,7 +419,40 @@ class WorkflowPreviewService extends Service {
     return submitted;
   }
 
-  async start({ workflowId, draftKey, apiJson, values, refmodIds, refImages, batch, seeds, stylePrompt, outputName, styleNames, dualSample, dualScale }) {
+  async prepareDirector(spec) {
+    const next = JSON.parse(JSON.stringify(spec || {}));
+    const upload = async (file, kind) => {
+      if (!file) return '';
+      if (typeof file === 'string') return file;
+      if (!file.data && !file.data_base64) return file.name || file.file || '';
+      return this.uploadImage(file, 'director', kind || file.kind || 'image');
+    };
+    next.sourceVideo = await upload(next.sourceVideo || next.source_video, 'video');
+    const lists = async rows => {
+      const out = [];
+      for (const item of rows || []) {
+        const file = await upload(item.file || item, item.kind || 'image');
+        if (file) out.push({ ...item, file, index: Number(item.index) || 0 });
+      }
+      return out;
+    };
+    next.pictures = await lists(next.pictures);
+    next.audios = await lists(next.audios);
+    const segments = [];
+    for (const item of next.segments || []) {
+      segments.push({
+        ...item,
+        startImage: await upload(item.startImage || item.start_image, 'image'),
+        endImage: await upload(item.endImage || item.end_image, 'image'),
+        pictures: await lists(item.pictures),
+        audios: await lists(item.audios),
+      });
+    }
+    next.segments = segments;
+    return next;
+  }
+
+  async start({ workflowId, draftKey, apiJson, values, refmodIds, refImages, batch, seeds, stylePrompt, outputName, styleNames, dualSample, dualScale, director }) {
     const imageSeeds = resolveImageSeeds(apiJson, values, batch, seeds);
     let promptRule = '';
     let savedDual = false;
@@ -468,6 +506,7 @@ class WorkflowPreviewService extends Service {
     const refText = [ ...new Set(refPayloads.map(file => String(file?.pack || '').trim()).filter(Boolean)) ].join('、');
     const pickedStyles = cleanNames(styleNames);
     const batchText = imageSeeds[0] == null ? '' : `${imageSeeds.length} ${isVideoWorkflow(apiJson) ? '条' : '张'}`;
+    const preparedDirector = director ? await this.prepareDirector(director) : null;
     const stopKey = this.boardKey(workflowId, draftKey);
     const begun = Date.now();
     let failure = null;
@@ -486,6 +525,7 @@ class WorkflowPreviewService extends Service {
       );
       foldMiniMaxNegative(graph);
       applyQwen21OutputSize(graph);
+      if (preparedDirector) graph = applyDirector(graph, preparedDirector);
       graph = applyDualSample(graph, dual);
       if (seed != null) {
         applySeed(graph, seed);
@@ -512,15 +552,18 @@ class WorkflowPreviewService extends Service {
           batch_id: batchId,
           output_name: outputBase,
           submitted: this.summarizeValues(nextValues),
-          options: buildOptionRows({
-            values: nextValues,
-            styleNames: pickedStyles,
-            outputName: outputBase,
-            batchText,
-            slotImages,
-            refImages: savedRefs,
-            refText,
-          }),
+          options: [
+            ...buildOptionRows({
+              values: nextValues,
+              styleNames: pickedStyles,
+              outputName: outputBase,
+              batchText,
+              slotImages,
+              refImages: savedRefs,
+              refText,
+            }),
+            ...directorOptionRows(preparedDirector),
+          ],
           created_at: now,
           updated_at: now,
         });

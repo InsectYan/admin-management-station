@@ -1,12 +1,13 @@
 'use strict';
 
-const TEXT_KEYS = new Set([ 'text', 'prompt', 'positive_prompt', 'negative_prompt', 'text_input', 'custom_prompt' ]);
+const TEXT_KEYS = new Set([ 'text', 'prompt', 'positive_prompt', 'negative_prompt', 'text_input', 'custom_prompt', 'global_prompt' ]);
 const NUMBER_KEYS = new Set([
   'seed', 'noise_seed', 'steps', 'cfg', 'denoise', 'width', 'height',
   'batch_size', 'length', 'frames', 'frame_rate', 'fps', 'resolution',
+  'total_frames', 'ref_max_size', 'shift_video', 'shift_audio', 'confidence',
 ]);
-const CHOICE_KEYS = new Set([ 'sampler_name', 'scheduler' ]);
-const FRAME_KEYS = new Set([ 'length', 'frames', 'num_frames', 'frame_count' ]);
+const CHOICE_KEYS = new Set([ 'sampler_name', 'scheduler', 'sampler', 'task_type' ]);
+const FRAME_KEYS = new Set([ 'length', 'frames', 'num_frames', 'frame_count', 'total_frames' ]);
 const FPS_KEYS = new Set([ 'fps', 'frame_rate' ]);
 const VIDEO_CLASS = /video|(?:^|[^a-z])wan|vhs_|svd|hunyuan|ltxv|animatediff|mochi/i;
 const LABEL = {
@@ -32,6 +33,29 @@ const LABEL = {
   fps: '每秒帧数',
   sampler_name: '采样器',
   scheduler: '调度器',
+  sampler: '采样器',
+  task_type: '任务类型',
+  global_prompt: '公共提示词',
+  total_frames: '总帧数',
+  ref_max_size: '参考图最长边',
+  shift_video: '视频 shift',
+  shift_audio: '音频 shift',
+  confidence: '人脸置信度',
+};
+const DIRECTOR_HINT = {
+  task_type: '文生、图生、首尾帧用 fl2va。参考、源视频改写用 ref2va，提交时会自动换权重。',
+  global_prompt: '各段提示词之外的公共描述。段内稿在时间轴里单独保留。',
+  width: '默认 864。H3 画布边长按 32 对齐。',
+  height: '默认 480。和宽度一起决定成片画布。',
+  total_frames: '按 24 帧/秒对齐到 17k+5。124 帧约 5 秒。',
+  frame_rate: 'H3 按 24 帧/秒训练。生成时间用这个数换算帧数。',
+  steps: '一采步数。官方模板是 25。小脸修复另有自己的步数。',
+  cfg: '引导强度。导演台默认 1。',
+  shift_video: '视频噪声偏移，默认 12。',
+  shift_audio: '音频噪声偏移，默认 3。',
+  ref_max_size: '参考图缩放到这个最长边，默认 864。',
+  confidence: '越低越容易抓住侧脸和小脸。默认 0.35。',
+  denoise: '小脸修复的重绘幅度。H3 用 0.40，不用静图修脸的 0.25。',
 };
 
 function promptRoles(graph) {
@@ -227,6 +251,8 @@ function listPreviewFields(apiJson) {
       if (!type) return;
       const namedPrompt = key === 'prompt' || key === 'negative_prompt';
       const role = type === 'text' && !namedPrompt ? roles.get(String(nodeId)) : '';
+      const director = /MiniMaxH3Director/.test(node.class_type || '');
+      const hint = director ? DIRECTOR_HINT[key] : '';
       fields.push({
         id: `${nodeId}.${key}`,
         node_id: String(nodeId),
@@ -235,6 +261,8 @@ function listPreviewFields(apiJson) {
         type,
         label: fieldLabel(node, key, role),
         value,
+        hint: hint || undefined,
+        tip: Boolean(hint),
       });
     });
   });

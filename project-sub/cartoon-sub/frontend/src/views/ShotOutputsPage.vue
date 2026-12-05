@@ -87,7 +87,7 @@
             <el-table-column label="工作流" min-width="180" prop="workflow" />
             <el-table-column label="尺寸" width="130" prop="size" />
             <el-table-column label="种子" width="120" prop="seed" />
-            <el-table-column label="生成时间" width="120" prop="finished" />
+            <el-table-column label="生成时间" width="188" prop="finished" />
             <el-table-column label="耗时" width="120" prop="elapsed" />
             <el-table-column label="参考图" width="90" prop="refs" />
             <el-table-column label="提示词字数" width="110" prop="chars" />
@@ -188,6 +188,31 @@
                       · {{ panelOf(task).generation.width }} × {{ panelOf(task).generation.height }}
                     </template>
                     · 操作人 {{ panelOf(task).operator_name || task.operator_name || '未记' }}
+                  </dd>
+                </div>
+                <div v-if="panelOf(task).generation?.line === 'director'">
+                  <dt>导演台</dt>
+                  <dd>
+                    <p>{{ directorTaskLabel(panelOf(task).generation.director) }}</p>
+                    <p>小脸修复 {{ panelOf(task).generation.director?.face_refine === false ? '关闭' : '开启' }}
+                      · 步数 {{ panelOf(task).generation.director?.steps ?? '未记' }}
+                      · CFG {{ panelOf(task).generation.director?.cfg ?? '未记' }}
+                      · 画面偏移 {{ panelOf(task).generation.director?.shift_video ?? '未记' }}
+                      · 声音偏移 {{ panelOf(task).generation.director?.shift_audio ?? '未记' }}</p>
+                    <p v-for="(segment, index) in panelOf(task).generation.director?.segments || []" :key="`${task.id}-seg-${index}`">
+                      第 {{ index + 1 }} 段 {{ segment.shot_code || segment.shot_id || '' }} · {{ Math.round(Number(segment.duration_ms || 0) / 1000) || '—' }} 秒
+                      <pre class="cartoon-brief__prompt">{{ segment.prompt || '这一段没有单独提示词' }}</pre>
+                    </p>
+                    <p v-if="(panelOf(task).generation.director?.slots || []).length">
+                      素材 {{ (panelOf(task).generation.director.slots || []).map(slot => `${slot.kind} ${slot.slot_index}${slot.label ? ' ' + slot.label : ''}`).join('、') }}
+                    </p>
+                    <a
+                      v-if="framesHref(task)"
+                      class="cartoon-precheck-link"
+                      :href="framesHref(task)"
+                      target="_blank"
+                      rel="noreferrer"
+                    >下载帧压缩包</a>
                   </dd>
                 </div>
               </dl>
@@ -567,9 +592,8 @@ function finishedDate(generation, task) {
   const time = Date.parse(raw || '');
   if (!Number.isFinite(time)) return '未记';
   const date = new Date(time);
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
+  const pad = value => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 function elapsedText(generation, task) {
   const stored = Number(generation?.elapsed_ms);
@@ -594,6 +618,29 @@ function statusLabel(status) {
 function precheckHref(id) {
   const origin = import.meta.env.VITE_PRECHECK_ORIGIN || 'http://localhost:5104';
   return `${origin.replace(/\/$/, '')}/workflows?id=${id}`;
+}
+function taskHitsShot(item) {
+  if (String(item.shot_id) === String(shotId.value)) return true;
+  const segments = item.generation?.director?.segments || [];
+  return segments.some(segment => String(segment.shot_id) === String(shotId.value));
+}
+function directorTaskLabel(director) {
+  const labels = {
+    t2v: '文生视频',
+    i2v: '图生视频',
+    fl2v: '首尾帧',
+    r2v: '参考主体',
+    v2v: '原视频改写',
+    rv2v: '参考素材改视频',
+    mixed: '混合',
+  };
+  return labels[director?.task_type] || director?.task_type || '导演台';
+}
+function framesHref(task) {
+  const generation = task.generation || {};
+  if (!generation.workflow_id || !generation.precheck_run_id) return '';
+  const origin = import.meta.env.VITE_PRECHECK_API_ORIGIN || 'http://localhost:5204';
+  return `${origin.replace(/\/$/, '')}/api/workflows/${generation.workflow_id}/preview/frames?run=${encodeURIComponent(generation.precheck_run_id)}`;
 }
 function fileUrl(id) { return `${resolveApiBase()}/outputs/${id}/file`; }
 function fileItem(output) {
@@ -704,7 +751,7 @@ async function load() {
   const pull = async () => {
     const detail = await request(`/projects/${projectId.value}`);
     shot.value = (detail.shots || []).find(item => String(item.id) === String(shotId.value)) || null;
-    tasks.value = (detail.tasks || []).filter(item => String(item.shot_id) === String(shotId.value));
+    tasks.value = (detail.tasks || []).filter(item => taskHitsShot(item));
     assets.value = detail.assets || [];
     const outputs = tasks.value.flatMap(item => item.outputs || []);
     if (outputs.length > 1 && !leftId.value) {

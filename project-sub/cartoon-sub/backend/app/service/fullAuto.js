@@ -1346,7 +1346,10 @@ class FullAutoService extends Service {
     if (!await this.alive(run)) throw Object.assign(new Error('已停止'), { stop: true });
     const place = options.total ? `（${Number(options.index) + 1}/${options.total}）` : '';
     await this.mark(run, 'prompts', 'running', `正在生成提示词${place} ${code}`);
-    await this.ctx.service.draft.expandShot(run.project_id, run.import_id, { shot_id: shot.id });
+    await this.ctx.service.draft.expandShot(run.project_id, run.import_id, {
+      shot_id: shot.id,
+      from_video: options.from_video === true,
+    });
     const saved = await this.ctx.model.Prompt.findOne({ where: { shot_id: shot.id } });
     if (this.promptReady(saved)) {
       await this.pushLog(run, 'prompts', `${code} 已写入视频、首帧、尾帧提示词`);
@@ -1361,13 +1364,27 @@ class FullAutoService extends Service {
     await this.pulse(run, 'workflow');
   }
 
+  pickDefaultVideo(rows) {
+    const videos = (rows || []).filter(item => item.media === 'video');
+    const nameOf = item => String(item?.name || '');
+    return videos.find(item => nameOf(item) === '满血-h3-8步-首尾帧[RefMod]')
+      || videos.find(item => /满血-h3-8步/.test(nameOf(item)) && /首尾帧/.test(nameOf(item)) && /\[refmod\]/i.test(nameOf(item)))
+      || videos.find(item => /首尾帧/.test(nameOf(item)) && /\[refmod\]/i.test(nameOf(item)))
+      || null;
+  }
+
   async shotVideoChoice(shot) {
     const code = shot.shot_code || shot.id;
-    const id = Number(shot.workflow_id) || 0;
-    if (!id) throw new Error(`${code} 还没有生视频工作流`);
     const rows = await this.ctx.service.generate.choices();
-    const chosen = rows.find(item => item.id === id && item.media === 'video');
-    if (!chosen) throw new Error(`${code} 挂的不是生视频工作流`);
+    const id = Number(shot.workflow_id) || 0;
+    if (id) {
+      const chosen = rows.find(item => item.id === id && item.media === 'video');
+      if (!chosen) throw new Error(`${code} 挂的不是生视频工作流`);
+      return chosen;
+    }
+    const chosen = this.pickDefaultVideo(rows);
+    if (!chosen) throw new Error(`${code} 还没有生视频工作流`);
+    if (typeof shot.update === 'function') await shot.update({ workflow_id: chosen.id });
     return chosen;
   }
 
@@ -1468,7 +1485,11 @@ class FullAutoService extends Service {
         await run.update({ video_total: shots.length, video_done: index + 1 });
         let videoChoice;
         try {
+          const hadWorkflow = Number(shot.workflow_id) || 0;
           videoChoice = await this.shotVideoChoice(shot);
+          if (!hadWorkflow) {
+            await this.pushLog(run, 'video', `${code} 没有单独指定工作流，使用「${videoChoice.name}」`);
+          }
         } catch (err) {
           await this.noteFailure(run, 'video', err?.message || `${code} 还没有生视频工作流`);
           await this.pushLog(run, 'video', `${err?.message || code}，跳过这一镜，继续下一镜`);
@@ -1561,7 +1582,7 @@ class FullAutoService extends Service {
       if (!settled || settled.status !== 'success') throw new Error(settled?.error_message || `${code} 视频没有生成`);
       return;
     }
-    const prompt = await this.fillShotPrompt(run, shot, { quiet: true });
+    const prompt = await this.fillShotPrompt(run, shot, { quiet: true, from_video: true });
     const videoText = String(prompt?.positive_zh || '').trim();
     const frameStart = String(prompt?.frame_start_zh || '').trim();
     const frameEnd = String(prompt?.frame_end_zh || '').trim();

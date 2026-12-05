@@ -1,0 +1,369 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const Service = require('egg').Service;
+const { outputRoot, resolveInside } = require('../lib/mediaPaths');
+
+const TASK_TYPES = [ 't2v', 'i2v', 'fl2v', 'r2v', 'v2v', 'rv2v', 'mixed' ];
+
+function unwrap(body) {
+  if (body && typeof body === 'object' && Object.prototype.hasOwnProperty.call(body, 'data')) return body.data;
+  return body;
+}
+
+function filePayload(absolute, filename) {
+  const bytes = fs.readFileSync(absolute);
+  const ext = path.extname(filename || absolute).toLowerCase();
+  const video = [ '.mp4', '.webm', '.mov' ].includes(ext);
+  const audio = [ '.mp3', '.wav', '.flac', '.m4a', '.ogg', '.aac' ].includes(ext);
+  return {
+    filename: path.basename(filename || absolute),
+    data_base64: bytes.toString('base64'),
+    kind: video ? 'video' : (audio ? 'audio' : 'image'),
+  };
+}
+
+function existingFrame(app, relative) {
+  const absolute = resolveInside(outputRoot(app), relative);
+  return absolute && fs.existsSync(absolute) ? relative : '';
+}
+
+class DirectorService extends Service {
+  precheckBase() {
+    return this.config.precheck.baseUrl.replace(/\/$/, '');
+  }
+
+  async list(projectId) {
+    const takes = await this.ctx.model.DirectorTake.findAll({
+      where: { project_id: Number(projectId) },
+      order: [[ 'id', 'DESC' ]],
+    });
+    const views = [];
+    for (const take of takes) views.push(await this.present(take));
+    return views;
+  }
+
+  async present(take) {
+    const row = take.toJSON ? take.toJSON() : take;
+    const segments = await this.ctx.model.DirectorSegment.findAll({
+      where: { take_id: row.id },
+      order: [[ 'sort_order', 'ASC' ], [ 'id', 'ASC' ]],
+    });
+    const slots = await this.ctx.model.DirectorSlot.findAll({
+      where: { take_id: row.id },
+      order: [[ 'id', 'ASC' ]],
+    });
+    let task = null;
+    let outputs = [];
+    if (row.task_id) {
+      task = await this.ctx.model.Task.findByPk(row.task_id, { attributes: { exclude: [ 'workflow_snapshot' ] } });
+      if (task) {
+        outputs = await this.ctx.model.Output.findAll({ where: { task_id: task.id }, order: [[ 'id', 'ASC' ]] });
+      }
+    }
+    return {
+      ...row,
+      segments: segments.map(item => item.toJSON()),
+      slots: slots.map(item => item.toJSON()),
+      task: task ? task.toJSON() : null,
+      outputs: outputs.map(item => item.toJSON()),
+    };
+  }
+
+  async candidates(projectId, importId) {
+    const where = { project_id: Number(projectId) };
+    if (Number(importId) > 0) where.import_id = Number(importId);
+    const shots = await this.ctx.model.Shot.findAll({ where, order: [[ 'list_order', 'ASC' ], [ 'id', 'ASC' ]] });
+    const shotIds = shots.map(item => item.id);
+    const prompts = shotIds.length
+      ? await this.ctx.model.Prompt.findAll({ where: { shot_id: shotIds } })
+      : [];
+    const bindings = shotIds.length
+      ? await this.ctx.model.ShotBinding.findAll({ where: { shot_id: shotIds } })
+      : [];
+    const assetIds = [ ...new Set(bindings.map(item => item.asset_id)) ];
+    const assets = assetIds.length
+      ? await this.ctx.model.Asset.findAll({ where: { id: assetIds } })
+      : [];
+    const promptByShot = new Map(prompts.map(item => [ item.shot_id, item ]));
+    const assetById = new Map(assets.map(item => [ item.id, item ]));
+    return shots.map(shot => {
+      const prompt = promptByShot.get(shot.id);
+      const used = bindings.filter(item => item.shot_id === shot.id).map(item => {
+        const asset = assetById.get(item.asset_id);
+        return asset ? { id: asset.id, name: asset.name, kind: asset.kind } : null;
+      }).filter(Boolean);
+      return {
+        id: shot.id,
+        shot_code: shot.shot_code || '',
+        description: shot.description || '',
+        duration_ms: shot.duration_ms || 5000,
+        prompt: prompt?.positive_zh || '',
+        start_path: shot.manual_frame_path || shot.first_frame_path || '',
+        end_path: existingFrame(this.app, `frames/${shot.project_id}/${shot.id}/end.png`),
+        assets: used,
+      };
+    });
+  }
+
+  async save(projectId, payload, takeId) {
+    const taskType = TASK_TYPES.includes(payload.task_type) ? payload.task_type : 't2v';
+    const fields = {
+      project_id: Number(projectId),
+      import_id: Number(payload.import_id) > 0 ? Number(payload.import_id) : null,
+      precheck_workflow_id: Number(payload.precheck_workflow_id) > 0 ? Number(payload.precheck_workflow_id) : null,
+      title: String(payload.title || '').trim() || '导演台组合',
+      task_type: taskType,
+      width: Number(payload.width) > 0 ? Number(payload.width) : 864,
+      height: Number(payload.height) > 0 ? Number(payload.height) : 480,
+      fps: Number(payload.fps) > 0 ? Number(payload.fps) : 24,
+      steps: Number(payload.steps) > 0 ? Number(payload.steps) : 25,
+      cfg: Number.isFinite(Number(payload.cfg)) ? Number(payload.cfg) : 1,
+      sampler: String(payload.sampler || 'res_multistep'),
+      scheduler: String(payload.scheduler || 'simple'),
+      shift_video: Number(payload.shift_video) > 0 ? Number(payload.shift_video) : 12,
+      shift_audio: Number(payload.shift_audio) > 0 ? Number(payload.shift_audio) : 3,
+      seed: String(payload.seed || ''),
+      ref_max_size: Number(payload.ref_max_size) > 0 ? Number(payload.ref_max_size) : 864,
+      shared_prompt: String(payload.shared_prompt || ''),
+      face_refine: payload.face_refine !== false,
+      face_confidence: Number(payload.face_confidence) > 0 ? Number(payload.face_confidence) : 0.35,
+      face_denoise: Number(payload.face_denoise) > 0 ? Number(payload.face_denoise) : 0.4,
+      face_steps: Number(payload.face_steps) > 0 ? Number(payload.face_steps) : 8,
+      audio_mode: [ 'generate', 'source', 'mute' ].includes(payload.audio_mode) ? payload.audio_mode : 'generate',
+      draft_source: payload.draft_source === 'model' ? 'model' : 'manual',
+    };
+    let take;
+    if (takeId) {
+      take = await this.ctx.model.DirectorTake.findByPk(takeId);
+      if (!take || take.project_id !== Number(projectId)) this.ctx.throw(404, '导演台组合不存在');
+      await take.update(fields);
+    } else {
+      take = await this.ctx.model.DirectorTake.create({ ...fields, status: 'draft' });
+    }
+    await this.ctx.model.DirectorSegment.destroy({ where: { take_id: take.id } });
+    await this.ctx.model.DirectorSlot.destroy({ where: { take_id: take.id } });
+    const segments = Array.isArray(payload.segments) ? payload.segments : [];
+    for (let index = 0; index < segments.length; index += 1) {
+      const item = segments[index];
+      const segment = await this.ctx.model.DirectorSegment.create({
+        take_id: take.id,
+        sort_order: index,
+        shot_id: Number(item.shot_id) > 0 ? Number(item.shot_id) : null,
+        shot_code: String(item.shot_code || ''),
+        prompt: String(item.prompt || ''),
+        duration_ms: Number(item.duration_ms) > 0 ? Number(item.duration_ms) : 5000,
+        start_path: String(item.start_path || ''),
+        end_path: String(item.end_path || ''),
+      });
+      for (const slot of item.slots || []) {
+        await this.ctx.model.DirectorSlot.create({
+          take_id: take.id,
+          segment_id: segment.id,
+          kind: slot.kind === 'audio' ? 'audio' : (slot.kind === 'video' ? 'video' : 'picture'),
+          slot_index: Number(slot.slot_index) || 0,
+          asset_id: Number(slot.asset_id) > 0 ? Number(slot.asset_id) : null,
+          file_path: String(slot.file_path || ''),
+          label: String(slot.label || ''),
+        });
+      }
+    }
+    for (const slot of payload.slots || []) {
+      await this.ctx.model.DirectorSlot.create({
+        take_id: take.id,
+        segment_id: null,
+        kind: slot.kind === 'audio' ? 'audio' : (slot.kind === 'video' ? 'video' : 'picture'),
+        slot_index: Number(slot.slot_index) || 0,
+        asset_id: Number(slot.asset_id) > 0 ? Number(slot.asset_id) : null,
+        file_path: String(slot.file_path || ''),
+        label: String(slot.label || ''),
+      });
+    }
+    return this.present(await take.reload());
+  }
+
+  readFile(relative) {
+    const root = outputRoot(this.app);
+    const absolute = resolveInside(root, relative);
+    if (!absolute || !fs.existsSync(absolute)) return null;
+    return filePayload(absolute, relative);
+  }
+
+  async assetFile(assetId) {
+    const asset = await this.ctx.model.Asset.findByPk(assetId);
+    if (!asset) return null;
+    const relative = asset.front_path || asset.reference_path || asset.side_path || '';
+    if (!relative) return null;
+    return this.readFile(relative);
+  }
+
+  async slotPayload(slot) {
+    if (slot.file_path) return this.readFile(slot.file_path);
+    if (slot.asset_id) return this.assetFile(slot.asset_id);
+    return null;
+  }
+
+  async generate(takeId) {
+    const take = await this.ctx.model.DirectorTake.findByPk(takeId);
+    if (!take) this.ctx.throw(404, '导演台组合不存在');
+    if (!take.precheck_workflow_id) this.ctx.throw(400, '先选择导演台工作流');
+    const view = await this.present(take);
+    if (!view.segments.length) this.ctx.throw(400, '先选择镜头');
+    const dep = await fetch(`${this.precheckBase()}/api/workflows/${take.precheck_workflow_id}/dependencies`, {
+      signal: AbortSignal.timeout(20000),
+    });
+    const diff = unwrap(await dep.json().catch(() => ({})));
+    if (!dep.ok) this.ctx.throw(502, '连不上预检');
+    if (diff && (diff.online === false || (diff.missing_nodes || []).length || (diff.missing_models || []).length)) {
+      const missing = [ ...(diff.missing_nodes || []), ...(diff.missing_models || []).map(item => item.name || item) ];
+      this.ctx.throw(400, missing.length ? `预检拦住：${missing.join('、')}` : (diff.error || '预检拦住'));
+    }
+    const pictures = [];
+    const audios = [];
+    let sourceVideo = null;
+    for (const slot of view.slots.filter(item => !item.segment_id)) {
+      const file = await this.slotPayload(slot);
+      if (!file) continue;
+      if (slot.kind === 'video') {
+        sourceVideo = file;
+        continue;
+      }
+      const bucket = slot.kind === 'audio' ? audios : pictures;
+      bucket.push({
+        index: slot.slot_index,
+        file,
+        label: slot.label,
+        kind: slot.kind === 'audio' ? 'audio' : 'image',
+      });
+    }
+    if ((take.task_type === 'v2v' || take.task_type === 'rv2v') && !sourceVideo) {
+      this.ctx.throw(400, '原视频改写需要选择一条已有成片');
+    }
+    const segments = [];
+    for (const segment of view.segments) {
+      const picturesForSegment = [];
+      const audiosForSegment = [];
+      for (const slot of view.slots.filter(item => item.segment_id === segment.id)) {
+        const file = await this.slotPayload(slot);
+        if (!file) continue;
+        const bucket = slot.kind === 'audio' ? audiosForSegment : picturesForSegment;
+        bucket.push({
+          index: slot.slot_index,
+          file,
+          kind: slot.kind === 'audio' ? 'audio' : 'image',
+        });
+      }
+      segments.push({
+        shot_id: segment.shot_id,
+        shot_code: segment.shot_code,
+        prompt: segment.prompt,
+        durationSec: Math.max(0.5, Number(segment.duration_ms || 5000) / 1000),
+        startImage: segment.start_path ? this.readFile(segment.start_path) : null,
+        endImage: segment.end_path ? this.readFile(segment.end_path) : null,
+        pictures: picturesForSegment,
+        audios: audiosForSegment,
+      });
+    }
+    const director = {
+      taskType: take.task_type,
+      globalPrompt: take.shared_prompt,
+      width: take.width,
+      height: take.height,
+      fps: take.fps,
+      steps: take.steps,
+      cfg: take.cfg,
+      sampler: take.sampler,
+      scheduler: take.scheduler,
+      shiftVideo: take.shift_video,
+      shiftAudio: take.shift_audio,
+      seed: Number(take.seed) || 0,
+      refMaxSize: take.ref_max_size,
+      face: take.face_refine,
+      faceConfidence: take.face_confidence,
+      faceDenoise: take.face_denoise,
+      faceSteps: take.face_steps,
+      audioMode: take.audio_mode,
+      sourceVideo,
+      pictures,
+      audios,
+      segments,
+    };
+    const res = await fetch(`${this.precheckBase()}/api/workflows/${take.precheck_workflow_id}/preview`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        output_name: take.title,
+        batch: 1,
+        values: [],
+        director,
+      }),
+      signal: AbortSignal.timeout(120000),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) this.ctx.throw(res.status >= 400 && res.status < 500 ? res.status : 502, body.message || '预检没有提交导演台');
+    const runs = unwrap(body)?.runs || [];
+    const run = runs.find(item => item.status === 'running') || runs[0];
+    if (!run?.prompt_id) this.ctx.throw(502, '预检没有返回 ComfyUI 任务');
+    let workflowName = '';
+    try {
+      const nameRes = await fetch(`${this.precheckBase()}/api/workflows/${take.precheck_workflow_id}`, { signal: AbortSignal.timeout(8000) });
+      if (nameRes.ok) workflowName = String(unwrap(await nameRes.json())?.name || '').trim();
+    } catch (err) {
+      this.ctx.logger.warn('[cartoon] director workflow name %s', err.message);
+    }
+    const task = await this.ctx.model.Task.create({
+      project_id: take.project_id,
+      shot_id: null,
+      take_id: take.id,
+      kind: 'video',
+      status: 'running',
+      prompt_id: run.prompt_id,
+      precheck_workflow_id: take.precheck_workflow_id,
+      generation_brief: {
+        line: 'director',
+        workflow_id: take.precheck_workflow_id,
+        workflow_name: workflowName || '导演台',
+        positive: take.shared_prompt,
+        seed: Number(take.seed) || null,
+        width: take.width,
+        height: take.height,
+        started_at: new Date().toISOString(),
+        precheck_run_id: run.id,
+        director: {
+          task_type: take.task_type,
+          face_refine: take.face_refine,
+          shift_video: take.shift_video,
+          shift_audio: take.shift_audio,
+          cfg: take.cfg,
+          steps: take.steps,
+          segments: view.segments.map(item => ({
+            shot_id: item.shot_id,
+            shot_code: item.shot_code,
+            prompt: item.prompt,
+            duration_ms: item.duration_ms,
+          })),
+          slots: view.slots.map(item => ({
+            kind: item.kind,
+            slot_index: item.slot_index,
+            label: item.label,
+            segment_id: item.segment_id,
+          })),
+        },
+      },
+    });
+    await take.update({ status: 'running', task_id: task.id, precheck_run_id: run.id });
+    return this.present(await take.reload());
+  }
+
+  async remove(takeId) {
+    const take = await this.ctx.model.DirectorTake.findByPk(takeId);
+    if (!take) this.ctx.throw(404, '导演台组合不存在');
+    await this.ctx.model.DirectorSlot.destroy({ where: { take_id: take.id } });
+    await this.ctx.model.DirectorSegment.destroy({ where: { take_id: take.id } });
+    await take.destroy();
+    return { id: Number(takeId) };
+  }
+}
+
+module.exports = DirectorService;

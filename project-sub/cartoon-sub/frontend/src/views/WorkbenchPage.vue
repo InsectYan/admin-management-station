@@ -35,6 +35,7 @@
         </div>
       </section>
       <ProjectDetailPage v-if="scriptStep" :key="projectId" :forced-step="scriptStep" :nav-target="navTarget" :launch-shot-id="launchShotId" :pipeline-running="pipelineRunning" :pipeline-run="pipeline" @saved="load(false)" />
+      <DirectorPage v-else-if="node === 'director'" />
       <FullAutoPage v-else-if="node === 'pipeline'" />
       <section v-else-if="node === 'assets'" class="cartoon-module cartoon-asset-page">
         <div class="cartoon-asset-head">
@@ -483,6 +484,7 @@ import CharacterVoiceField from '../components/CharacterVoiceField.vue';
 import RegionLoad from '../components/RegionLoad.vue';
 import LoadMask from '../components/LoadMask.vue';
 import FullAutoPage from './FullAutoPage.vue';
+import DirectorPage from './DirectorPage.vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
 import { createPulseGate } from '../lib/dataPulse.js';
@@ -494,6 +496,7 @@ const nodes = [
   { id: 'input', title: '输入与绑定' },
   { id: 'script', title: '剧本' },
   { id: 'storyboard', title: '镜头' },
+  { id: 'director', title: '导演台' },
   { id: 'pipeline', title: '全自动' },
   { id: 'assets', title: '资产' },
   { id: 'voice', title: '配音 | 收音' },
@@ -1693,9 +1696,11 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
 }
-.cartoon-workbench__main > .cartoon-page {
+.cartoon-workbench__main > .director-page {
   flex: 1 1 0;
   min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .cartoon-workbench__main > .cartoon-workbench__note:not(:has(.el-table)) {
   flex: 0 0 auto;

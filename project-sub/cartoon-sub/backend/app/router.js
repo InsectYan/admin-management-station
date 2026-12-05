@@ -187,4 +187,10 @@ module.exports = app => {
   router.get('/api/tasks/:id/refs/:index', controller.project.taskReference);
   router.delete('/api/tasks/:id', controller.project.removeTask);
   router.get('/api/outputs/:id/file', controller.project.outputFile);
+  router.get('/api/projects/:id/director-takes', controller.director.index);
+  router.get('/api/projects/:id/director-candidates', controller.director.candidates);
+  router.post('/api/projects/:id/director-takes', controller.director.create);
+  router.put('/api/director-takes/:id', controller.director.update);
+  router.post('/api/director-takes/:id/generate', controller.director.generate);
+  router.delete('/api/director-takes/:id', controller.director.remove);
 };

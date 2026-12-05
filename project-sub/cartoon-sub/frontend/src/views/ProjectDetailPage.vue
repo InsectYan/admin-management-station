@@ -338,7 +338,7 @@
                     active-text="启用"
                     inactive-text="停用"
                     :loading="shotSwitchingId === row.id"
-                    :disabled="!canMake() || autoRunning || flowBusy || shotSwitchingId === row.id"
+                    :disabled="!canMake() || autoRunning || promptBatchLive || runMark.videoLive || flowBusy || shotSwitchingId === row.id"
                     @change="value => toggleShotEnabled(row, value)"
                   />
                 </template>
@@ -382,7 +382,7 @@
             <el-icon class="is-loading"><Loading /></el-icon>
             <span v-for="part in autoProgressParts" :key="part.label" class="cartoon-auto-progress__item">{{ part.current }}/{{ part.total }} {{ part.label }}<i class="cartoon-auto-dots"></i></span>
           </span>
-          <el-button type="primary" :disabled="!canMake() || !selectedBoard || autoRunning" @click="openShotCreate">新增</el-button>
+          <el-button type="primary" :disabled="!canMake() || !selectedBoard || autoRunning || promptBatchLive || runMark.videoLive" @click="openShotCreate">新增</el-button>
         </div>
       </div>
       <p class="cartoon-module__hint">先在左侧选一条快照，再点右上角新增。表单在抽屉里，打开时会清空。汇总各快照已写入的剧情段（每段 5—15 秒，按剧情需要取），不从剧本页自动跳转过来。</p>
@@ -425,22 +425,24 @@
           <p v-if="!selectedBoard" class="cartoon-module__hint">先在左侧选择一条章节快照。</p>
           <div v-if="selectedBoard" class="cartoon-entry-actions">
             <el-button-group>
-              <el-button :disabled="autoRunning || flowBusy || promptBusy()" :loading="promptBusy()" @click="runAuto('prompt')">生成分镜提示词</el-button>
-              <span v-if="paceText('prompt')" class="cartoon-pace">{{ paceText('prompt') }}</span>
-              <el-button :disabled="autoRunning || flowBusy || promptBusy()" @click="resetAuto('prompt')">重置</el-button>
+              <el-button :disabled="flowBusy || autoRunning || promptBatchLive" :loading="promptBatchLive" @click="runAuto('prompt')">生成分镜提示词</el-button>
+              <span v-if="promptBatchLive && paceText('prompt')" class="cartoon-pace">{{ paceText('prompt') }}</span>
+              <el-button :disabled="flowBusy || autoRunning || promptBatchLive" @click="resetAuto('prompt')">重置</el-button>
             </el-button-group>
             <el-button-group>
-              <el-button :disabled="autoRunning || flowBusy || runMark.videoLive" @click="openVideoAuto">自动生成视频</el-button>
-              <el-button :disabled="autoRunning || flowBusy || runMark.videoLive" @click="openVideoReset">重置</el-button>
+              <el-button :disabled="flowBusy || autoRunning || runMark.videoLive" @click="openVideoAuto">自动生成视频</el-button>
+              <el-button :disabled="flowBusy || autoRunning || runMark.videoLive" @click="openVideoReset">重置</el-button>
             </el-button-group>
             <el-button-group>
-              <el-button type="primary" plain :disabled="autoRunning || flowBusy || runMark.videoLive" @click="runAuto('all')">全自动执行</el-button>
-              <el-button type="primary" plain :disabled="autoRunning || flowBusy || runMark.videoLive" @click="openAllReset">重置</el-button>
+              <el-button type="primary" plain :disabled="flowBusy || autoRunning || promptBatchLive || runMark.videoLive" @click="runAuto('all')">全自动执行</el-button>
+              <el-button type="primary" plain :disabled="flowBusy || autoRunning || promptBatchLive || runMark.videoLive" @click="openAllReset">重置</el-button>
             </el-button-group>
             <el-button type="danger" plain :disabled="!canStop" @click="stopWork">停止</el-button>
+            <el-button type="primary" plain :disabled="!selectedBoard" @click="openDirector">导演台</el-button>
           </div>
           <p v-if="selectedBoard" class="cartoon-module__hint">自动生成视频、全自动和对应重置都按每个镜头已经挂上的生视频工作流提交，不另选，也不改镜头上的工作流。重置只是这一轮视频从 0 条重新计。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。停用的镜头不参与全流程、自动和全自动，提示词、首尾帧和视频都会跳过。已经生成的上镜尾帧仍给下一镜使用，只有这份尾帧不在时才按首帧提示词补首帧。任务开始后再改镜头工作流，不会影响这一轮。这一镜有指定首帧就用指定首帧，否则用上镜尾帧；都没有才生成首帧。勾选尾帧时按该镜头的工作流生成尾帧并交给下一镜；不勾选则截取成片最后一帧交给下一镜。</p>
-          <el-table v-if="selectedBoard" class="cartoon-shot-table" :data="boardPageRows" style="margin-top: 12px">
+          <el-table v-if="selectedBoard" class="cartoon-shot-table" :data="boardPageRows" style="margin-top: 12px" @selection-change="onDirectorPick">
+            <el-table-column type="selection" width="42" fixed="left" />
             <el-table-column label="镜头ID" width="168" fixed="left">
               <template #default="{ row }">
                 <span>{{ row.shot_code || row.id }}</span>
@@ -546,7 +548,7 @@
                   active-text="启用"
                   inactive-text="停用"
                   :loading="shotSwitchingId === row.id"
-                  :disabled="!canMake() || autoRunning || flowBusy || shotSwitchingId === row.id"
+                  :disabled="!canMake() || autoRunning || promptBatchLive || runMark.videoLive || flowBusy || shotSwitchingId === row.id"
                   @change="value => toggleShotEnabled(row, value)"
                 />
               </template>
@@ -627,7 +629,7 @@
       </el-form>
       <template #footer>
         <div class="cartoon-drawer-footer__actions">
-          <el-button type="primary" :disabled="!canMake() || autoRunning" @click="addShot">创建</el-button>
+          <el-button type="primary" :disabled="!canMake() || autoRunning || promptBatchLive || runMark.videoLive" @click="addShot">创建</el-button>
         </div>
       </template>
     </el-drawer>
@@ -1077,6 +1079,7 @@ const autoRunning = computed({
   get: () => runMark.running,
   set: value => { runMark.running = value; },
 });
+const promptBatchLive = ref(false);
 const shotTab = ref('table');
 const videoAutoOpen = ref(false);
 const videoAutoGenerateEnd = ref(true);
@@ -1092,7 +1095,7 @@ const recordPage = ref(1);
 const autoPrompt = runMark.prompt;
 const autoVideo = runMark.video;
 const manualJob = ref(false);
-const canStop = computed(() => autoRunning.value || runMark.videoLive || runMark.promptLive || Boolean(expandingKey.value) || manualJob.value || Boolean(shotPanel.value?.jobLive) || Boolean(shotPanel.value?.generating) || Boolean(draftingId.value) || Boolean(outliningId.value) || liveRuns.value.some(item => [ 'script', 'outline', 'prompt', 'prompt-form' ].includes(item.kind)));
+const canStop = computed(() => autoRunning.value || promptBatchLive.value || runMark.videoLive || runMark.promptLive || Boolean(expandingKey.value) || manualJob.value || Boolean(shotPanel.value?.jobLive) || Boolean(shotPanel.value?.generating) || Boolean(draftingId.value) || Boolean(outliningId.value) || liveRuns.value.some(item => [ 'script', 'outline', 'prompt', 'prompt-form' ].includes(item.kind)));
 function onShotRunning(payload) {
   manualJob.value = Boolean(payload?.live);
 }
@@ -1204,7 +1207,7 @@ const autoProgressParts = computed(() => {
   const promptBusy = autoPrompt.total > 0 && autoPrompt.done < autoPrompt.total;
   const serverPrompts = props.pipelineRun?.status === 'running' && props.pipelineRun?.current_node === 'prompts';
   const pipelinePrompt = pipelineShotProgress('prompts', '生成提示词');
-  const prompt = pipelinePrompt || (serverPrompts ? null : progressPart(autoPrompt, runMark.promptLive, '生成提示词', false));
+  const prompt = pipelinePrompt || (serverPrompts ? null : progressPart(autoPrompt, promptBatchLive.value || (runMark.promptLive && autoRunning.value), '生成提示词', false));
   const videoRounds = Number(autoVideo.rounds) || 1;
   const videoLabel = videoRounds > 1 ? `第${Number(autoVideo.round) || 1}轮视频` : '生成视频';
   const pipelineVideo = autoVideo.active ? null : pipelineShotProgress('video', videoLabel);
@@ -2748,7 +2751,7 @@ function toggleVideoAutoAll(checked) {
   videoAutoIds.value = checked ? runnableShots(boardShots.value).map(row => row.id) : [];
 }
 async function openVideoAuto() {
-  if (autoRunning.value) return;
+  if (flowBusy.value || autoRunning.value || runMark.videoLive) return;
   const shots = runnableShots(boardShots.value);
   if (!shots.length) {
     ElMessage.error(boardShots.value.length ? '这些镜头都已停用' : '当前快照没有镜头');
@@ -2796,7 +2799,6 @@ function applyAutoJob(job) {
   runMark.videoLive = true;
   runMark.serverJobId = job.id;
   autoRecords.value = jobRecords(job);
-  autoRunning.value = true;
 }
 function finishedVideoBucket() {
   const done = Number(autoVideo.done) || 0;
@@ -2867,7 +2869,7 @@ function confirmVideoAuto() {
   });
 }
 function openVideoReset() {
-  if (autoRunning.value || flowBusy.value) return;
+  if (flowBusy.value || autoRunning.value || runMark.videoLive) return;
   if (!boardShots.value.length) {
     ElMessage.error('当前快照没有镜头');
     return;
@@ -2877,7 +2879,7 @@ function openVideoReset() {
   videoResetOpen.value = true;
 }
 function openAllReset() {
-  if (autoRunning.value || flowBusy.value || runMark.videoLive) return;
+  if (flowBusy.value || autoRunning.value || promptBatchLive.value || runMark.videoLive) return;
   if (!boardShots.value.length) {
     ElMessage.error('当前快照没有镜头');
     return;
@@ -2922,7 +2924,9 @@ async function confirmVideoReset() {
   await startServerVideo(shots.map(row => row.id), count, videoResetGenerateEnd.value, true);
 }
 async function resetAuto(mode) {
-  if (autoRunning.value || flowBusy.value) return;
+  if (flowBusy.value || autoRunning.value) return;
+  if (mode === 'prompt' && promptBatchLive.value) return;
+  if (mode !== 'prompt' && runMark.videoLive) return;
   const shots = boardShots.value;
   if (!shots.length) {
     ElMessage.error('当前快照没有镜头');
@@ -2945,7 +2949,11 @@ async function resetAuto(mode) {
   runAuto(mode, null, true);
 }
 async function runAuto(mode, selectedIds, fresh = false, options = {}) {
-  if (autoRunning.value) return { stopped: true, failed: 0, skipped: 0, succeeded: 0 };
+  const blocked = flowBusy.value
+    || (mode === 'prompt' && (promptBatchLive.value || autoRunning.value))
+    || (mode === 'video' && (runMark.videoLive || autoRunning.value))
+    || (mode !== 'prompt' && mode !== 'video' && (autoRunning.value || promptBatchLive.value || runMark.videoLive));
+  if (blocked) return { stopped: true, failed: 0, skipped: 0, succeeded: 0 };
   if (!projectKey()) {
     ElMessage.error('项目编号丢了');
     return { stopped: true, failed: 0, skipped: 0, succeeded: 0 };
@@ -2978,7 +2986,8 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
   const token = ++runMark.token;
   const controller = ensureController();
   const signal = controller.signal;
-  autoRunning.value = true;
+  if (mode === 'prompt') promptBatchLive.value = true;
+  else autoRunning.value = true;
   recordPage.value = 1;
   autoPrompt.done = 0;
   autoPrompt.total = mode === 'video' ? 0 : shots.length;
@@ -3071,7 +3080,10 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
         : `成功 ${succeeded}，失败 ${failed}，跳过 ${skipped}`;
       await finishFlowNote(noteId, status, message);
     }
-    if (token === runMark.token) autoRunning.value = false;
+    if (token === runMark.token) {
+      if (mode === 'prompt') promptBatchLive.value = false;
+      else autoRunning.value = false;
+    }
     if (runMark.controller === controller) runMark.controller = null;
     unlockJob(jobToken);
   }
@@ -3121,6 +3133,23 @@ async function confirmShotMove() {
   } catch (err) {
     ElMessage.error(err.message || '没有调整顺序');
   }
+}
+const directorPick = ref([]);
+function onDirectorPick(rows) {
+  directorPick.value = rows || [];
+}
+function openDirector() {
+  if (!selectedBoard.value) return;
+  const ids = directorPick.value.map(row => row.id).join(',');
+  const taskId = route.params.taskId || 'board';
+  router.push({
+    path: `/projects/${route.params.id}/tasks/${taskId}`,
+    query: {
+      node: 'director',
+      shots: ids,
+      import: String(selectedBoard.value.importId || ''),
+    },
+  });
 }
 function openShotCreate() {
   if (!selectedBoard.value) return;
@@ -3222,14 +3251,14 @@ async function syncServerRuns() {
         autoVideo.done = 0;
       }
     }
-    if (!jobRunning && !tasksLive && !runMark.controller) runMark.videoLive = false;
+    if (!jobRunning && !tasksLive) runMark.videoLive = false;
     if (tasksLive && !(Number(autoVideo.total) > 0)) {
       autoVideo.total = tasks.length;
       autoVideo.done = 0;
       autoVideo.active = tasks.length;
       runMark.videoLive = true;
     }
-    if (!runMark.running) {
+    if (!runMark.running && !promptBatchLive.value) {
       if (runMark.promptLive && !runMark.prompt.total) {
         runMark.prompt.total = promptRuns.length;
         runMark.prompt.done = 0;

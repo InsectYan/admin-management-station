@@ -6,6 +6,7 @@ module.exports = app => {
     id: { type: INTEGER, primaryKey: true, autoIncrement: true },
     project_id: { type: INTEGER, allowNull: false },
     shot_id: { type: INTEGER, allowNull: true },
+    take_id: { type: INTEGER, allowNull: true },
     kind: { type: STRING(32), allowNull: false, defaultValue: 'image' },
     status: { type: STRING(32), allowNull: false, defaultValue: 'pending' },
     prompt_id: { type: STRING(64), allowNull: true },

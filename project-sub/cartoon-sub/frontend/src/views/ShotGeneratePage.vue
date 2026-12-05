@@ -1024,7 +1024,8 @@ function pickDefault(nextMedia) {
   }
   const nameOf = item => String(item?.name || '');
   const flf = nextMedia === 'video'
-    ? (list.find(item => /满血-h3-首尾帧/i.test(nameOf(item)) && /\[refmod\]/i.test(nameOf(item)))
+    ? (list.find(item => nameOf(item) === '满血-h3-8步-首尾帧[RefMod]')
+      || list.find(item => /满血-h3-8步/.test(nameOf(item)) && nameOf(item).includes('首尾帧') && /\[refmod\]/i.test(nameOf(item)))
       || list.find(item => nameOf(item).includes('首尾帧') && /\[refmod\]/i.test(nameOf(item))))
     : null;
   const preferred = nextMedia === 'image' ? contracts.value.image?.workflow_id : null;

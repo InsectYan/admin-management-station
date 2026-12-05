@@ -36,14 +36,26 @@
   flex-direction: column;
   overflow: hidden;
 }
-.precheck-table-page__bar { flex: none; margin-bottom: 12px; }
-.precheck-table-page > .el-table {
+.precheck-table-page__bar {
+  flex: none;
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.precheck-table-page__body {
   flex: 1 1 0;
   min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+.precheck-table-page__body > .el-table {
+  position: absolute;
+  inset: 0;
   height: 100%;
 }
-.precheck-table-page > .el-table .el-table__inner-wrapper { height: 100%; }
+.precheck-table-page__body > .el-table .el-table__inner-wrapper { height: 100%; }
 .precheck-table-page > .el-empty { flex: 1; }
+.precheck-table-page > .precheck-pager { margin-top: 12px; }
 .precheck-page-title { margin: 0; font-size: 18px; font-weight: 600; color: #1f3d2c; }
 .precheck-module {
   margin-bottom: 16px;

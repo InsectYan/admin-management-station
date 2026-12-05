@@ -6,6 +6,7 @@ module.exports = app => {
     id: { type: INTEGER, primaryKey: true, autoIncrement: true },
     name: { type: STRING(200), allowNull: false },
     category: { type: STRING(64), allowNull: false, defaultValue: 'text_to_image' },
+    line: { type: STRING(16), allowNull: false, defaultValue: 'standard' },
     api_json: { type: JSONB, allowNull: false },
     required_nodes: { type: JSONB, allowNull: false, defaultValue: [] },
     required_models: { type: JSONB, allowNull: false, defaultValue: [] },

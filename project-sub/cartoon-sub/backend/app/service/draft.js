@@ -20,7 +20,7 @@ const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
 const { topicsOf, TOPIC_OPTIONS } = require('../lib/topics');
 const { assetFactText, namedAssets } = require('../lib/assetProfile');
 const { chapterParagraphs, resolveExcerpt, matchExcerpt } = require('../lib/sourceExcerpt');
-const { begin, finish, notePace } = require('../lib/activeRuns');
+const { begin, current, finish, notePace } = require('../lib/activeRuns');
 const { neighborWhere, neighborOrder } = require('../lib/shotList');
 const { openRun, closeRun, noteStep } = require('../lib/executionTrace');
 
@@ -536,8 +536,12 @@ class DraftService extends Service {
         era_note: String(project.era_note || '').trim(),
       },
     });
-    const scriptText = String(outputOf(adapted).script_text || '').trim();
-    if (scriptText.length < 20) this.ctx.throw(502, '小说没有转成剧本');
+    const adaptedOutput = outputOf(adapted);
+    const scriptText = String(adaptedOutput.script_text || '').trim();
+    if (scriptText.length < 20) {
+      const reply = String(adaptedOutput.reply || adaptedOutput.summary || '').replace(/\s+/g, ' ').trim();
+      this.ctx.throw(502, reply ? `小说没有转成剧本。${reply.slice(0, 240)}` : '小说没有转成剧本');
+    }
     const scriptResult = await invokeSkill(this.ctx, {
       skill: 'cartoon-script-skill',
       action: 'draft',
@@ -754,8 +758,8 @@ class DraftService extends Service {
       let boardResult;
       try {
         boardResult = await invokeSkill(this.ctx, {
-          skill: 'cartoon-storyboard-skill',
-          action: 'draft',
+      skill: 'cartoon-storyboard-skill',
+      action: 'draft',
           timeoutMs: skillTimeout(this.ctx),
           signal,
           payload: outlinePayload,
@@ -881,7 +885,10 @@ class DraftService extends Service {
     });
     if (!existing) this.ctx.throw(404, '镜头不存在');
     if (existing.disabled) this.ctx.throw(400, `${existing.shot_code || existing.id} 已停用`);
-    const claim = begin(this.app, { projectId: project.id, kind: 'prompt', targetId: existing.id });
+    const fill = Boolean(payload.from_video);
+    const sibling = current(this.app, project.id, fill ? 'prompt' : 'prompt-fill', existing.id);
+    if (sibling) return sibling.done;
+    const claim = begin(this.app, { projectId: project.id, kind: fill ? 'prompt-fill' : 'prompt', targetId: existing.id });
     if (claim.joined) return claim.done;
     this.paceRow = claim.row;
     const stop = {
@@ -1043,8 +1050,8 @@ class DraftService extends Service {
       try {
         this.traceTitle = partTitle[part] || part;
         result = await this.callSkill({
-          skill: 'cartoon-prompt-skill',
-          action: 'draft',
+      skill: 'cartoon-prompt-skill',
+      action: 'draft',
           timeoutMs: skillTimeout(this.ctx),
           signal: stop.signal,
           payload: {

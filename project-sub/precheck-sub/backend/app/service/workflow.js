@@ -9,6 +9,7 @@ const { QWEN21_TEMPLATES } = require('../lib/qwen21Templates');
 const { QWEN_EDIT_TEMPLATES } = require('../lib/qwenEditTemplates');
 const { IMAGE_CATALOG_TEMPLATES } = require('../lib/imageCatalogTemplates');
 const { CAPTION_TEMPLATES, CAPTION_RENAMES, patchCaptionGraph } = require('../lib/captionTemplates');
+const { DIRECTOR_TEMPLATES, DIRECTOR_RENAMES } = require('../lib/directorTemplates');
 const { SCALES } = require('../lib/dualSample');
 
 function dualScaleOf(value) {
@@ -18,18 +19,19 @@ function dualScaleOf(value) {
 
 class WorkflowService extends Service {
   async ensureTemplates() {
-    for (const [ from, to ] of Object.entries(CAPTION_RENAMES)) {
+    for (const [ from, to ] of Object.entries({ ...CAPTION_RENAMES, ...DIRECTOR_RENAMES })) {
       const previous = await this.ctx.model.Workflow.findOne({ where: { name: from } });
       if (!previous) continue;
       const taken = await this.ctx.model.Workflow.findOne({ where: { name: to } });
       if (!taken) await previous.update({ name: to });
     }
-    for (const item of [ ...H3_TEMPLATES, ...ZIMAGE_TEMPLATES, ...QWEN21_TEMPLATES, ...QWEN_EDIT_TEMPLATES, ...IMAGE_CATALOG_TEMPLATES, ...CAPTION_TEMPLATES ]) {
+    for (const item of [ ...H3_TEMPLATES, ...ZIMAGE_TEMPLATES, ...QWEN21_TEMPLATES, ...QWEN_EDIT_TEMPLATES, ...IMAGE_CATALOG_TEMPLATES, ...CAPTION_TEMPLATES, ...DIRECTOR_TEMPLATES ]) {
       const parsed = parseApiWorkflow(item.api_json);
       const existing = await this.ctx.model.Workflow.findOne({ where: { name: item.name } });
       const fields = {
         name: item.name,
         category: item.category,
+        line: item.line || 'standard',
         api_json: item.api_json,
         required_nodes: parsed.required_nodes,
         required_models: parsed.required_models,
@@ -41,7 +43,9 @@ class WorkflowService extends Service {
       }
       const sameNodes = JSON.stringify(existing.required_nodes) === JSON.stringify(parsed.required_nodes);
       const sameModels = JSON.stringify(existing.required_models) === JSON.stringify(parsed.required_models);
-      const sameMeta = existing.category === item.category && existing.suggested_vram_gb === item.suggested_vram_gb;
+      const sameMeta = existing.category === item.category
+        && existing.suggested_vram_gb === item.suggested_vram_gb
+        && (existing.line || 'standard') === (item.line || 'standard');
       if (!sameNodes || !sameModels || !sameMeta) await existing.update(fields);
       if (CAPTION_TEMPLATES.some(template => template.name === item.name)) {
         const patched = patchCaptionGraph(existing.api_json);

@@ -814,6 +814,18 @@ class GenerateService extends Service {
           const detailRes = await fetch(`${this.precheckBase()}/api/workflows/${row.id}`, { signal: AbortSignal.timeout(20000) });
           if (!detailRes.ok) continue;
           const detail = unwrap(await detailRes.json());
+          if (row.line === 'director' || detail?.line === 'director') {
+            choices.push({
+              id: row.id,
+              name: row.name,
+              media: 'director',
+              line: 'director',
+              images: [],
+              width: frameSize(detail.api_json).width,
+              height: frameSize(detail.api_json).height,
+            });
+            continue;
+          }
           if (!detail?.call_inputs?.positive) continue;
           choices.push({
             id: row.id,
@@ -1676,6 +1688,9 @@ class GenerateService extends Service {
         start_task_id: Number(stored.frames.start_task_id) || null,
         end_task_id: Number(stored.frames.end_task_id) || null,
       } : null,
+      line: stored?.line || '',
+      precheck_run_id: stored?.precheck_run_id || '',
+      director: stored?.line === 'director' ? (stored.director || null) : null,
     };
     const flagged = json.has_workflow_snapshot;
     const hasWorkflow = flagged === true || flagged === 't' || flagged === 'true'

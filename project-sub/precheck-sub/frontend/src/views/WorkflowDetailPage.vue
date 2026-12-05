@@ -9,7 +9,7 @@
         <div class="precheck-module">
           <dl class="precheck-workflow-facts">
             <div><dt>名称</dt><dd>{{ row.name }}</dd></div>
-            <div><dt>分类</dt><dd>{{ categoryLabel(row.category) }}</dd></div>
+            <div><dt>分类</dt><dd>{{ listKindLabel(row) }}</dd></div>
             <div><dt>建议显存</dt><dd>{{ row.suggested_vram_gb == null ? '不限制' : `${row.suggested_vram_gb} GB` }}</dd></div>
             <div v-if="defaultSteps != null"><dt>默认步数</dt><dd>{{ defaultSteps }}</dd></div>
             <div v-if="defaultFps != null"><dt>每秒帧数</dt><dd>{{ defaultFps }}</dd></div>
@@ -37,7 +37,7 @@ import PageShell from '../components/PageShell.vue';
 import DependencyCheck from '../components/DependencyCheck.vue';
 import WorkflowPreview from '../components/WorkflowPreview.vue';
 import { request } from '../services/apiConfig.js';
-import { categoryLabel } from '../lib/workflowCategory.js';
+import { listKindLabel } from '../lib/workflowCategory.js';
 
 const route = useRoute();
 const router = useRouter();
