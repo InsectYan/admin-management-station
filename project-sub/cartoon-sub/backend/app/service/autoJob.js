@@ -204,7 +204,7 @@ class AutoJobService extends Service {
     }
   }
 
-  async start(projectId, shotIds, videoCountValue, generateEnd, fresh, source) {
+  async start(projectId, shotIds, videoCountValue, generateEnd, fresh, source, faceRefine) {
     const project = await this.ctx.model.Project.findByPk(projectId);
     if (!project) this.ctx.throw(404, '项目不存在');
     const ids = [ ...new Set((Array.isArray(shotIds) ? shotIds : []).map(id => Number(id)).filter(id => id > 0)) ];
@@ -232,6 +232,7 @@ class AutoJobService extends Service {
       asset_height: plan.assetSize.height,
       video_count: perShot,
       generate_end: generateEnd !== false,
+      face_refine: faceRefine === true || faceRefine === 1 || faceRefine === '1' || faceRefine === 'true',
       fresh: fresh === true || fresh === 1 || fresh === '1' || fresh === 'true',
       source: source === 'all' ? 'all' : 'video',
       ...this.ctx.service.fullAuto.llmColumns(),

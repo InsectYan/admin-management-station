@@ -30,6 +30,10 @@ class LocalQueueService extends Service {
     await gate.cancelProject(this.app, projectId);
   }
 
+  async cancelAll() {
+    await gate.cancelAll(this.app);
+  }
+
   async list() {
     const rows = gate.snapshot(this.app);
     const ids = [ ...new Set(rows.map(row => Number(row.project_id)).filter(id => id > 0)) ];

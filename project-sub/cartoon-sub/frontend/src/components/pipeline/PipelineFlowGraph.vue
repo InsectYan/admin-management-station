@@ -91,6 +91,7 @@ function paint(node) {
     return { fill: 'rgba(109,138,130,.18)', stroke: '#6D8A82' };
   }
   if (node.status === 'todo') return { fill: 'rgba(230,162,60,.2)', stroke: '#E6A23C' };
+  if (node.type === 'wait') return { fill: 'rgba(74,144,164,.16)', stroke: '#4A90A4' };
   if (node.type === 'decision' && node.status !== 'ok') return { fill: 'rgba(74,144,164,.16)', stroke: '#4A90A4' };
   return { fill: 'rgba(47,138,91,.16)', stroke: '#2F8A5B' };
 }

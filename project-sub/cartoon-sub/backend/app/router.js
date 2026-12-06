@@ -75,6 +75,7 @@ module.exports = app => {
   router.get('/api/projects/:id/imports/:importId', controller.project.showImport);
   router.get('/api/projects/:id/voice-lines', controller.project.voiceLines);
   router.get('/api/projects/:id/imports/:importId/shots', controller.project.listImportShots);
+  router.post('/api/projects/:id/imports/batch-delete', controller.project.removeImports);
   router.delete('/api/projects/:id/imports/:importId', controller.project.removeImport);
   router.post('/api/projects/:id/imports/from-novel', controller.project.pullNovel);
   router.post('/api/projects/:id/imports/from-novel-all', controller.project.pullAllChapters);
@@ -160,6 +161,10 @@ module.exports = app => {
   router.get('/api/generate-inputs', controller.project.generateInputs);
   router.get('/api/projects/:id/runs', controller.project.runs);
   router.get('/api/local-queue', controller.project.localQueue);
+  router.get('/api/live-work', controller.project.liveWork);
+  router.get('/api/live-work/detail', controller.project.liveWorkDetail);
+  router.post('/api/live-work/stop', controller.project.stopLiveWork);
+  router.post('/api/live-work/stop-all', controller.project.stopLiveAll);
   router.post('/api/projects/:id/runs/stop', controller.project.stopRun);
   router.post('/api/projects/:id/auto-jobs/stop', controller.project.stopAutoJobs);
   router.post('/api/projects/:id/generate/stop', controller.project.stopGenerate);

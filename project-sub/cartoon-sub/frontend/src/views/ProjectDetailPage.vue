@@ -47,48 +47,49 @@
     </section>
 
     <section v-show="step === 2 && !isLocal" class="cartoon-snap-page">
-      <div class="cartoon-module">
-        <h3 class="cartoon-module__title">从小说拉取</h3>
-        <p class="cartoon-module__hint">新项目按叙事工作台已发布的故事包版本拉取。旧项目仍可直接拉章节，并标记为未钉扎。</p>
-        <el-form label-position="top">
-          <el-form-item v-if="packageVersions.length" label="故事包版本">
-            <el-select v-model="packageVersion" placeholder="选择已发布版本" style="width: 100%" @change="onPackageVersion">
-              <el-option v-for="item in packageVersions" :key="item.version" :label="`v${item.version} · ${item.published_at || ''}`" :value="item.version" />
-            </el-select>
-          </el-form-item>
-          <el-alert v-else-if="pinRequired" type="info" show-icon :closable="false" title="还没有已发布的故事包。可以直接拉取这一章正文，快照会标为未钉扎。" />
-          <el-form-item label="章节">
-            <el-select v-model="chapterId" filterable placeholder="选择章节" style="width: 100%" :disabled="!projectForm.source_novel_id">
-              <el-option v-for="item in pullChapters" :key="item.id" :label="item.label || item.title" :value="String(item.id)" />
-            </el-select>
-          </el-form-item>
-          <el-button type="primary" :disabled="!chapterId || !canMake() || (pinRequired && packageVersions.length && !packageVersion)" @click="pull">{{ pullLabel }}</el-button>
-          <el-button :disabled="!projectForm.source_novel_id || !canMake() || pullingAll || (pinRequired && packageVersions.length && !packageVersion)" :loading="pullingAll" @click="pullAll">一键添加快照</el-button>
-        </el-form>
+      <div class="cartoon-module cartoon-snap-source">
+        <el-tabs v-model="snapSourceTab">
+          <el-tab-pane label="从小说拉取" name="pull">
+            <p class="cartoon-module__hint">新项目按叙事工作台已发布的故事包版本拉取。旧项目仍可直接拉章节，并标记为未钉扎。</p>
+            <el-form label-position="top">
+              <el-form-item v-if="packageVersions.length" label="故事包版本">
+                <el-select v-model="packageVersion" placeholder="选择已发布版本" style="width: 100%" @change="onPackageVersion">
+                  <el-option v-for="item in packageVersions" :key="item.version" :label="`v${item.version} · ${item.published_at || ''}`" :value="item.version" />
+                </el-select>
+              </el-form-item>
+              <el-alert v-else-if="pinRequired" type="info" show-icon :closable="false" title="还没有已发布的故事包。可以直接拉取这一章正文，快照会标为未钉扎。" />
+              <el-form-item label="章节">
+                <el-select v-model="chapterId" filterable placeholder="选择章节" style="width: 100%" :disabled="!projectForm.source_novel_id">
+                  <el-option v-for="item in pullChapters" :key="item.id" :label="item.label || item.title" :value="String(item.id)" />
+                </el-select>
+              </el-form-item>
+              <el-button type="primary" :disabled="!chapterId || !canMake() || (pinRequired && packageVersions.length && !packageVersion)" @click="pull">{{ pullLabel }}</el-button>
+              <el-button :disabled="!projectForm.source_novel_id || !canMake() || pullingAll || (pinRequired && packageVersions.length && !packageVersion)" :loading="pullingAll" @click="pullAll">一键添加快照</el-button>
+            </el-form>
+          </el-tab-pane>
+          <el-tab-pane label="手工快照" name="manual">
+            <el-form label-position="top">
+              <el-form-item label="标题"><el-input v-model="chapterTitle" /></el-form-item>
+              <el-form-item label="正文"><el-input v-model="body" type="textarea" :rows="6" /></el-form-item>
+              <el-button :disabled="!canMake()" @click="saveImport">保存手工快照</el-button>
+            </el-form>
+          </el-tab-pane>
+        </el-tabs>
       </div>
-      <div class="cartoon-module">
-        <h3 class="cartoon-module__title">手工快照</h3>
-        <el-form label-position="top">
-          <el-form-item label="标题"><el-input v-model="chapterTitle" /></el-form-item>
-          <el-form-item label="正文"><el-input v-model="body" type="textarea" :rows="6" /></el-form-item>
-          <el-button :disabled="!canMake()" @click="saveImport">保存手工快照</el-button>
-        </el-form>
-      </div>
-      <div class="cartoon-module">
+      <div class="cartoon-module cartoon-snap-list">
         <div class="cartoon-module__head">
           <h3 class="cartoon-module__title">已有快照</h3>
           <div class="cartoon-page-extra">
             <el-button-group>
               <el-button type="primary" :disabled="snapshotBatchLive" @click="openSnapshotBatch('generate')">批量生成</el-button>
-              <el-button type="danger" plain :disabled="!snapshotBatchLive" @click="stopSnapshotBatch">停止</el-button>
               <el-button type="primary" :disabled="snapshotVideoLive" @click="openSnapshotBatch('video')">批量视频</el-button>
-              <el-button type="danger" plain :disabled="!snapshotVideoLive" @click="stopSnapshotVideo">停止</el-button>
             </el-button-group>
+            <el-button type="danger" plain :disabled="!canMake() || !liveImports.length" @click="openSnapshotDelete">批量删除</el-button>
           </div>
         </div>
         <p v-if="snapshotBatchLive" class="cartoon-module__hint">{{ batchRunMessage('snapshot-batch') }}</p>
         <p v-if="snapshotVideoLive" class="cartoon-module__hint">{{ batchRunMessage('snapshot-video') }}</p>
-        <el-table :data="liveImports" row-key="id" class="cartoon-snap-table" empty-text="还没有章节快照">
+        <el-table :data="liveImports" row-key="id" class="cartoon-snap-table" height="100%" empty-text="还没有章节快照">
           <el-table-column label="章节名称" min-width="180">
             <template #default="{ row }">
               <div class="cartoon-snap-title">
@@ -138,12 +139,10 @@
           <el-table-column label="操作" width="460" fixed="right" class-name="cartoon-ops-cell">
             <template #default="{ row }">
               <div class="cartoon-snap__actions">
-                <el-button type="primary" :disabled="!canMake() || autoModeId === row.id || scriptBusy(row.id)" :loading="scriptBusy(row.id)" @click="generateScript(row)">生成剧本</el-button>
-                <span v-if="paceText('script', row.id)" class="cartoon-pace">{{ paceText('script', row.id) }}</span>
-                <el-button v-if="chapterFlowLive(row)" type="danger" plain @click="stopChapterFlow(row)">停止</el-button>
+                <el-button type="primary" :disabled="!canMake() || autoModeId === row.id || scriptBusy(row.id)" @click="generateScript(row)">生成剧本</el-button>
                 <el-button-group>
                   <el-button :disabled="!canMake() || autoModeId === row.id || scriptBusy(row.id) || outlineBusy(row.id)" title="从剧本一直做到视频" @click="runFullAuto(row)">全流程</el-button>
-                  <el-button type="primary" :disabled="!canMake() || scriptBusy(row.id) || outlineBusy(row.id)" :loading="autoModeId === row.id || scriptBusy(row.id) || outlineBusy(row.id)" title="先生成剧本，再按剧本拆分分镜" @click="runSemiAuto(row)">到分镜</el-button>
+                  <el-button type="primary" :disabled="!canMake() || scriptBusy(row.id) || outlineBusy(row.id)" title="先生成剧本，再按剧本拆分分镜" @click="runSemiAuto(row)">到分镜</el-button>
                 </el-button-group>
                 <el-button v-if="hasScript(row)" type="primary" plain @click="openScriptPage(row)">查看剧本</el-button>
                 <el-button type="danger" plain :disabled="!canMake()" @click="removeSnapshot(row)">删除快照</el-button>
@@ -336,23 +335,13 @@
                   <span v-else>—</span>
                 </template>
               </el-table-column>
-              <el-table-column label="视频提示词" width="420">
-                <template #default="{ row }"><ClampText title="视频提示词" :text="row.prompt?.positive_zh || ''" /></template>
-              </el-table-column>
-              <el-table-column label="首尾帧提示词" width="420">
-                <template #default="{ row }"><ClampText title="首尾帧提示词" :text="framePromptText(row.prompt)" /></template>
-              </el-table-column>
-              <el-table-column label="停用" width="132" fixed="right">
+              <el-table-column label="提示词模型" width="240">
                 <template #default="{ row }">
-                  <el-switch
-                    :model-value="!row.disabled"
-                    inline-prompt
-                    active-text="启用"
-                    inactive-text="停用"
-                    :loading="shotSwitchingId === row.id"
-                    :disabled="!canMake() || autoRunning || promptBatchLive || runMark.videoLive || shotSwitchingId === row.id"
-                    @change="value => toggleShotEnabled(row, value)"
-                  />
+                  <div class="cartoon-prompt-models">
+                    <p>视频 {{ promptModelText(row, 'positive_model') }}</p>
+                    <p>首帧 {{ promptModelText(row, 'frame_start_model') }}</p>
+                    <p>尾帧 {{ promptModelText(row, 'frame_end_model') }}</p>
+                  </div>
                 </template>
               </el-table-column>
               <el-table-column label="操作" width="300" fixed="right" class-name="cartoon-ops-cell">
@@ -390,10 +379,6 @@
       <div class="cartoon-shot-head">
         <h3 class="cartoon-module__title">镜头</h3>
         <div class="cartoon-shot-head__side">
-          <span v-if="autoProgressParts.length" class="cartoon-auto-progress" aria-live="polite">
-            <el-icon class="is-loading"><Loading /></el-icon>
-            <span v-for="part in autoProgressParts" :key="part.label" class="cartoon-auto-progress__item">{{ part.current }}/{{ part.total }} {{ part.label }}<i class="cartoon-auto-dots"></i></span>
-          </span>
           <el-button type="primary" :disabled="!canMake() || !selectedBoard || autoRunning || promptBatchLive || runMark.videoLive" @click="openShotCreate">新增</el-button>
         </div>
       </div>
@@ -437,23 +422,18 @@
           <p v-if="!selectedBoard" class="cartoon-module__hint">先在左侧选择一条章节快照。</p>
           <div v-if="selectedBoard" class="cartoon-entry-actions">
             <el-button-group>
-              <el-button :loading="promptBatchLive" @click="runAuto('prompt')">生成分镜提示词</el-button>
+              <el-button @click="runAuto('prompt')">生成分镜提示词</el-button>
               <el-button :disabled="!selectedBoard?.importId" @click="openPromptFails()">查看失败原因</el-button>
-              <span v-if="promptBatchLive && paceText('prompt')" class="cartoon-pace">{{ paceText('prompt') }}</span>
               <el-button @click="resetAuto('prompt')">重置</el-button>
-              <el-button type="danger" plain :disabled="!promptBatchLive" @click="stopPromptGroup">停止</el-button>
             </el-button-group>
             <el-button-group>
               <el-button @click="openVideoAuto">自动生成视频</el-button>
               <el-button @click="openVideoReset">重置</el-button>
-              <el-button type="danger" plain :disabled="!videoGroupLive" @click="stopVideoGroup">停止</el-button>
             </el-button-group>
             <el-button-group>
               <el-button type="primary" plain @click="runAuto('all')">全自动执行</el-button>
               <el-button type="primary" plain @click="openAllReset">重置</el-button>
-              <el-button type="danger" plain :disabled="!allGroupLive" @click="stopAllGroup">停止</el-button>
             </el-button-group>
-            <el-button type="danger" plain :disabled="!canStop" @click="stopWork">停止全部</el-button>
             <el-button type="primary" plain :disabled="!selectedBoard" @click="openDirector">导演台</el-button>
           </div>
           <p v-if="selectedBoard && lastPromptSummary" class="cartoon-module__hint cartoon-prompt-summary">
@@ -599,7 +579,7 @@
         <el-empty v-if="!recordRows.length" description="还没有执行记录" />
         <template v-else>
           <el-table :data="recordPageRows">
-            <el-table-column label="时间" width="110" prop="at" fixed="left" />
+            <el-table-column label="时间" width="188" prop="at" fixed="left" />
             <el-table-column label="镜头" width="120" prop="shotCode" />
             <el-table-column label="执行内容" width="140" prop="action" />
             <el-table-column label="结果" width="100">
@@ -699,6 +679,20 @@
         </div>
       </template>
     </el-drawer>
+    <el-dialog v-model="snapshotDeleteOpen" title="批量删除" width="560px" append-to-body :close-on-click-modal="false">
+      <p class="cartoon-module__hint">删除选中的快照，并一起去掉这些快照上的剧本、场次、镜头、提示词和产物。正在执行的快照不能删。</p>
+      <el-form label-position="top">
+        <el-form-item label="快照">
+          <el-select v-model="snapshotDeleteIds" multiple filterable collapse-tags placeholder="选择快照" style="width: 100%">
+            <el-option v-for="item in liveImports" :key="item.id" :label="item.chapter_title || '未命名章节'" :value="item.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="snapshotDeleteOpen = false">取消</el-button>
+        <el-button type="danger" :disabled="!snapshotDeleteIds.length || snapshotDeleting" :loading="snapshotDeleting" @click="submitSnapshotDelete">确认删除</el-button>
+      </template>
+    </el-dialog>
     <el-dialog v-model="batchOpen" :title="batchMode === 'video' ? '批量视频' : '批量生成'" width="640px" append-to-body :close-on-click-modal="false">
       <p class="cartoon-module__hint">按所选快照一轮一轮做。一个快照里勾选的步骤全部结束，才开始下一个快照。</p>
       <el-form label-position="top">
@@ -734,10 +728,15 @@
             <el-input-number v-model="batchVideoHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
           </div>
         </el-form-item>
+        <el-form-item v-if="batchSteps.includes('video')" label="脸部修复">
+          <el-switch v-model="batchFace" />
+          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="batchOpen = false">取消</el-button>
-        <el-button type="primary" :disabled="!batchReady" :loading="batchStarting" @click="submitSnapshotBatch">开始</el-button>
+        <el-button type="warning" plain :disabled="!batchReady" :loading="batchStarting" @click="submitSnapshotBatch(true)">重置</el-button>
+        <el-button type="primary" :disabled="!batchReady" :loading="batchStarting" @click="submitSnapshotBatch(false)">开始</el-button>
       </template>
     </el-dialog>
     <el-dialog v-model="promptFailOpen" title="提示词失败原因" width="760px" append-to-body>
@@ -783,6 +782,10 @@
           <el-checkbox v-model="videoAutoGenerateEnd">生成尾帧</el-checkbox>
           <p class="cartoon-module__hint">勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不单独生成尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
         </el-form-item>
+        <el-form-item label="脸部修复">
+          <el-switch v-model="videoAutoFace" />
+          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
+        </el-form-item>
       </el-form>
       <p class="cartoon-module__hint">{{ videoAutoHint }}</p>
       <template #footer>
@@ -800,6 +803,10 @@
           <el-checkbox v-model="allResetGenerateEnd">生成尾帧</el-checkbox>
           <p class="cartoon-module__hint">勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不单独生成尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
         </el-form-item>
+        <el-form-item label="脸部修复">
+          <el-switch v-model="allResetFace" />
+          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="allResetOpen = false">取消</el-button>
@@ -815,6 +822,10 @@
         <el-form-item label="是否生成尾帧">
           <el-checkbox v-model="videoResetGenerateEnd">生成尾帧</el-checkbox>
           <p class="cartoon-module__hint">勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不单独生成尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
+        </el-form-item>
+        <el-form-item label="脸部修复">
+          <el-switch v-model="videoResetFace" />
+          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -874,6 +885,10 @@
         <el-form-item label="是否生成尾帧">
           <el-checkbox v-model="fullAutoGenerateEnd">生成尾帧</el-checkbox>
           <p class="cartoon-module__hint">勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不单独生成尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
+        </el-form-item>
+        <el-form-item label="脸部修复">
+          <el-switch v-model="fullAutoFace" />
+          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -974,7 +989,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Loading, QuestionFilled } from '@element-plus/icons-vue';
+import { QuestionFilled } from '@element-plus/icons-vue';
 import PageShell from '../components/PageShell.vue';
 import FlowSteps from '../components/FlowSteps.vue';
 import NovelBriefPanel from '../components/NovelBriefPanel.vue';
@@ -1006,6 +1021,7 @@ const props = defineProps({
   pipelineRunning: { type: Boolean, default: false },
   pipelineRun: { type: Object, default: null },
   stopAllToken: { type: Number, default: 0 },
+  liveStop: { type: Object, default: null },
 });
 const route = useRoute();
 const router = useRouter();
@@ -1062,6 +1078,7 @@ const meta = reactive({ visual_styles: [], style_classes: [], shot_sizes: [ '中
 const styleGroups = computed(() => groupVisualStyles(meta.visual_styles));
 const projectForm = reactive({ name: '', source_novel_id: '', visual_style: '', style_layers: {}, topics: [], era_note: '' });
 const chapterId = ref('');
+const snapSourceTab = ref('pull');
 const pullingAll = ref(false);
 const packageDesk = ref(null);
 const packageVersion = ref(null);
@@ -1171,6 +1188,7 @@ const allGroupLive = computed(() => allClientLive.value || allJobLive.value);
 const shotTab = ref('table');
 const videoAutoOpen = ref(false);
 const videoAutoGenerateEnd = ref(true);
+const videoAutoFace = ref(true);
 const videoAutoIds = ref([]);
 const videoAutoAll = ref(false);
 const videoAutoSome = ref(false);
@@ -1265,121 +1283,20 @@ async function stopWork() {
     if (!isStop(err)) ElMessage.error(err.message || '没有停止');
   }
 }
-async function stopPromptGroup() {
-  abortSet(promptStops);
-  ElMessage.info('已停止生成分镜提示词');
-}
-async function stopVideoGroup() {
-  try {
-    await request(`/projects/${projectKey()}/auto-jobs/stop`, { method: 'post', data: { source: 'video' } });
-    videoGroupLive.value = false;
-    await syncServerRuns();
-    ElMessage.info('已停止自动生成视频');
-  } catch (err) {
-    if (!isStop(err)) ElMessage.error(err.message || '没有停止');
-  }
-}
-async function stopAllGroup() {
-  abortSet(allStops);
-  runMark.running = false;
-  try {
-    await request(`/projects/${projectKey()}/auto-jobs/stop`, { method: 'post', data: { source: 'all' } });
-    allJobLive.value = false;
-    await syncServerRuns();
-    ElMessage.info('已停止全自动执行');
-  } catch (err) {
-    if (!isStop(err)) ElMessage.error(err.message || '没有停止');
-  }
-}
-function chapterFlowLive(row) {
-  if (!row) return false;
-  if (scriptBusy(row.id) || outlineBusy(row.id) || String(autoModeId.value || '') === String(row.id)) return true;
-  const run = props.pipelineRun;
-  if (!run || run.status !== 'running') return false;
-  if (String(run.import_id || '') !== String(row.id)) return false;
-  const kind = run.run_kind || 'full';
-  return kind === 'full' || kind === 'all';
-}
-async function stopChapterFlow(row) {
-  const id = projectKey();
-  try {
-    await request(`/projects/${id}/runs/stop`, { method: 'post', data: { kind: 'script', target_id: row.id } });
-    await request(`/projects/${id}/runs/stop`, { method: 'post', data: { kind: 'outline', target_id: row.id } });
-    await request(`/projects/${id}/full-auto/stop-match`, { method: 'post', data: { import_id: row.id, scopes: [ 'all' ] } });
-    if (String(autoModeId.value || '') === String(row.id)) autoModeId.value = null;
-    ElMessage.info('已停止这一章的流程');
-    await load();
-  } catch (err) {
-    ElMessage.error(err.message || '没有停止');
-  }
-}
 watch(() => props.stopAllToken, (value, prev) => {
   if (!value || value === prev) return;
   abortClientLoops();
   syncServerRuns().catch(() => {});
 });
-function progressPart(bucket, live, label, hold) {
-  if (hold) return null;
-  const done = Number(bucket.done) || 0;
-  const working = Boolean(runMark.running || live);
-  const total = Number(bucket.total) || 0;
-  if (!working || !total) return null;
-  const stepping = done < total && working;
-  if (!stepping && !live) return null;
-  const reached = done + (stepping ? 1 : 0);
-  return {
-    label,
-    total,
-    current: Math.min(total, reached),
-  };
-}
-function shotsOfRun(run) {
-  return (detail.value?.shots || [])
-    .filter(shot => String(shot.import_id) === String(run?.import_id));
-}
-function pipelineShotProgress(nodeKey, label) {
-  const run = props.pipelineRun;
-  if (!run || run.status !== 'running' || run.current_node !== nodeKey) return null;
-  const shots = shotsOfRun(run);
-  const total = shots.length;
-  if (!total) return null;
-  const marks = [ ...String(run.message || '').matchAll(/（(\d+)\s*\/\s*(\d+)）/g) ];
-  const mark = marks[marks.length - 1];
-  if (mark) {
-    const current = Number(mark[1]);
-    const markedTotal = Number(mark[2]);
-    if (current > 0 && markedTotal > 0) {
-      return { label, current: Math.min(markedTotal, current), total: markedTotal };
-    }
-  }
-  const code = String(run.message || '').match(/S\d{3,}/)?.[0] || '';
-  const index = shots.findIndex(shot => shot.shot_code === code || String(shot.id) === code);
-  if (index < 0) return null;
-  return { label, current: index + 1, total };
-}
-const autoProgressParts = computed(() => {
-  const promptBusy = autoPrompt.total > 0 && autoPrompt.done < autoPrompt.total;
-  const serverPrompts = props.pipelineRun?.status === 'running' && props.pipelineRun?.current_node === 'prompts';
-  const pipelinePrompt = pipelineShotProgress('prompts', '生成提示词');
-  const prompt = pipelinePrompt || (serverPrompts ? null : progressPart(autoPrompt, promptBatchLive.value || (runMark.promptLive && autoRunning.value), '生成提示词', false));
-  const videoRounds = Number(autoVideo.rounds) || 1;
-  const videoLabel = videoRounds > 1 ? `第${Number(autoVideo.round) || 1}轮视频` : '生成视频';
-  const pipelineVideo = autoVideo.active ? null : pipelineShotProgress('video', videoLabel);
-  const video = pipelineVideo || progressPart(
-    autoVideo,
-    runMark.videoLive,
-    videoLabel,
-    promptBusy && !runMark.videoLive && !autoVideo.active,
-  );
-  return [ prompt, video ].filter(Boolean);
+watch(() => props.liveStop?.seq, (value, prev) => {
+  if (!value || value === prev) return;
+  if (String(props.liveStop?.projectId || '') !== String(projectKey())) return;
+  if (props.liveStop?.category !== 'prompts') return;
+  abortSet(promptStops);
+  abortSet(allStops);
+  runMark.running = false;
 });
 watch(runMark, () => rememberAutoRun(projectKey(), runMark), { deep: true });
-watch(() => pipelineShotProgress('prompts', '生成提示词'), (value) => {
-  if (!value || runMark.running) return;
-  autoPrompt.total = value.total;
-  autoPrompt.done = Math.max(0, value.current - 1);
-  autoPrompt.active = 1;
-});
 const recordRows = computed(() => {
   const logs = [
     ...(Array.isArray(props.pipelineRun?.log) ? props.pipelineRun.log : []),
@@ -1428,10 +1345,9 @@ function writeNote(item, note) {
 }
 function openRecord(item) {
   const now = new Date();
-  const pad = value => String(value).padStart(2, '0');
   const row = {
     id: `${now.getTime()}-${item.key}`,
-    at: `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`,
+    at: jobClock(now),
     shotCode: item.shotCode,
     action: item.kind === 'prompt' ? '生成提示词' : '生成视频',
     result: '进行中',
@@ -1712,6 +1628,9 @@ watch(videoAutoIds, (ids) => {
   videoAutoSome.value = count > 0 && count < total;
 }, { deep: true });
 const batchOpen = ref(false);
+const snapshotDeleteOpen = ref(false);
+const snapshotDeleteIds = ref([]);
+const snapshotDeleting = ref(false);
 const batchMode = ref('generate');
 const batchImportIds = ref([]);
 const batchSteps = ref([]);
@@ -1735,6 +1654,7 @@ const batchAssetWidth = ref(1024);
 const batchAssetHeight = ref(1024);
 const batchVideoWidth = ref(1024);
 const batchVideoHeight = ref(1024);
+const batchFace = ref(true);
 const batchStarting = ref(false);
 const promptFailOpen = ref(false);
 const promptFailRows = ref([]);
@@ -1781,6 +1701,29 @@ function syncBatchSize(kind) {
     batchVideoHeight.value = height;
   }
 }
+function openSnapshotDelete() {
+  snapshotDeleteIds.value = [];
+  snapshotDeleteOpen.value = true;
+}
+async function submitSnapshotDelete() {
+  if (!snapshotDeleteIds.value.length || snapshotDeleting.value) return;
+  snapshotDeleting.value = true;
+  try {
+    const data = await request(`/projects/${projectKey()}/imports/batch-delete`, {
+      method: 'post',
+      data: { import_ids: snapshotDeleteIds.value },
+    });
+    if (snapshotDeleteIds.value.map(String).includes(String(selectedImportKey.value))) selectedImportKey.value = '';
+    snapshotDeleteOpen.value = false;
+    snapshotDeleteIds.value = [];
+    await load();
+    ElMessage.success(`已删除 ${Number(data?.removed) || 0} 个快照，以及关联的剧本、镜头、提示词和产物`);
+  } catch (err) {
+    ElMessage.error(err.message || '没有删除');
+  } finally {
+    snapshotDeleting.value = false;
+  }
+}
 async function openSnapshotBatch(mode = 'generate') {
   batchMode.value = mode === 'video' ? 'video' : 'generate';
   const allowed = new Set(batchStepOptions.value.map(item => item.value));
@@ -1794,8 +1737,18 @@ async function openSnapshotBatch(mode = 'generate') {
     ElMessage.error(err.message || '工作流没有加载出来');
   }
 }
-async function submitSnapshotBatch() {
+async function submitSnapshotBatch(reset = false) {
   if (!batchReady.value || !projectKey()) return;
+  if (reset) {
+    const text = batchMode.value === 'video'
+      ? '重置会按当前选择从 0 新增图片和视频，已经有的图片和视频会保留。'
+      : '重置会把勾选的剧本、镜头、提示词从零重新生成，并替换已有内容。图片和视频仍从 0 新增，已经有的会保留。';
+    try {
+      await ElMessageBox.confirm(text, '重置', { type: 'warning', confirmButtonText: '重置', cancelButtonText: '取消' });
+    } catch {
+      return;
+    }
+  }
   batchStarting.value = true;
   try {
     await request(`/projects/${projectKey()}/snapshot-batch`, {
@@ -1804,44 +1757,23 @@ async function submitSnapshotBatch() {
         import_ids: batchImportIds.value,
         steps: batchSteps.value,
         mode: batchMode.value === 'video' ? 'video' : 'generate',
+        reset: reset === true,
         asset_workflow_id: batchAssetWorkflowId.value,
         asset_width: batchAssetWidth.value,
         asset_height: batchAssetHeight.value,
         video_workflow_id: batchVideoWorkflowId.value,
         video_width: batchVideoWidth.value,
         video_height: batchVideoHeight.value,
+        face_refine: batchSteps.value.includes('video') ? batchFace.value : false,
       },
     });
     batchOpen.value = false;
-    ElMessage.success(batchMode.value === 'video'
-      ? '批量视频已开始，一个快照做完再进入下一个'
-      : '批量生成已开始，一个快照做完再进入下一个');
+    const name = batchMode.value === 'video' ? '批量视频' : '批量生成';
+    ElMessage.success(reset ? `${name}重置已开始，一个快照做完再进入下一个` : `${name}已开始，一个快照做完再进入下一个`);
   } catch (err) {
     ElMessage.error(err.message || '没有开始');
   } finally {
     batchStarting.value = false;
-  }
-}
-async function stopSnapshotBatch() {
-  try {
-    await request(`/projects/${projectKey()}/full-auto/stop-match`, {
-      method: 'post',
-      data: { scopes: [ 'snapshot-batch' ] },
-    });
-    ElMessage.info('已停止批量生成');
-  } catch (err) {
-    ElMessage.error(err.message || '没有停止');
-  }
-}
-async function stopSnapshotVideo() {
-  try {
-    await request(`/projects/${projectKey()}/full-auto/stop-match`, {
-      method: 'post',
-      data: { scopes: [ 'snapshot-video' ] },
-    });
-    ElMessage.info('已停止批量视频');
-  } catch (err) {
-    ElMessage.error(err.message || '没有停止');
   }
 }
 function promptMemoryKey() {
@@ -2365,6 +2297,9 @@ function fittedShotSeconds(row) {
   if (!proposed) return 0;
   return fitDurationSec(proposed, row?.dialogue, proposed);
 }
+function promptModelText(row, key) {
+  return String(row?.prompt?.[key] || '').trim() || '未记';
+}
 function shotDurationLabel(row, withUnit) {
   const sec = fittedShotSeconds(row);
   if (!sec) return '—';
@@ -2640,9 +2575,12 @@ const fullAutoStarting = ref(false);
 const fullAutoFresh = ref(false);
 const fullAutoVideoCount = ref(1);
 const fullAutoGenerateEnd = ref(true);
+const fullAutoFace = ref(true);
 const videoResetOpen = ref(false);
 const videoResetCount = ref(1);
 const videoResetGenerateEnd = ref(true);
+const videoResetFace = ref(true);
+const allResetFace = ref(true);
 const allResetOpen = ref(false);
 const allResetCount = ref(1);
 const allResetGenerateEnd = ref(true);
@@ -2712,6 +2650,7 @@ async function submitFullAuto() {
         fresh: fullAutoFresh.value,
         video_count: fullAutoVideoCount.value,
         generate_end: fullAutoGenerateEnd.value,
+        face_refine: fullAutoFace.value,
       },
     });
     fullAutoOpen.value = false;
@@ -3105,6 +3044,7 @@ async function openVideoAuto() {
   }
   videoAutoIds.value = shots.map(row => row.id);
   videoAutoGenerateEnd.value = true;
+  videoAutoFace.value = true;
   videoAutoAll.value = true;
   videoAutoSome.value = false;
   videoAutoOpen.value = true;
@@ -3113,7 +3053,7 @@ function jobClock(value) {
   const date = value ? new Date(value) : new Date();
   if (Number.isNaN(date.getTime())) return '';
   const pad = part => String(part).padStart(2, '0');
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 function jobRecords(job) {
   const label = { success: '成功', failed: '失败', skipped: '跳过', stopped: '已停止', running: '进行中' };
@@ -3179,7 +3119,7 @@ function continuingBatch(liveTasks) {
   }
   return null;
 }
-async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fresh = false, source = 'video') {
+async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fresh = false, source = 'video', faceRefine = true) {
   const count = Math.min(8, Math.max(1, Math.round(Number(videoCount) || 1)));
   try {
     const job = await request(`/projects/${projectKey()}/auto-jobs`, {
@@ -3190,6 +3130,7 @@ async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fre
         generate_end: generateEnd !== false,
         fresh: fresh === true,
         source: source === 'all' ? 'all' : 'video',
+        face_refine: faceRefine !== false,
       },
     });
     applyAutoJob(job);
@@ -3213,6 +3154,7 @@ function confirmVideoAuto() {
   videoAutoOpen.value = false;
   runAuto('video', chosen.map(row => row.id), false, {
     generateEnd: videoAutoGenerateEnd.value,
+    faceRefine: videoAutoFace.value,
   });
 }
 function openVideoReset() {
@@ -3222,6 +3164,7 @@ function openVideoReset() {
   }
   videoResetCount.value = 1;
   videoResetGenerateEnd.value = true;
+  videoResetFace.value = true;
   videoResetOpen.value = true;
 }
 function openAllReset() {
@@ -3231,6 +3174,7 @@ function openAllReset() {
   }
   allResetCount.value = 1;
   allResetGenerateEnd.value = true;
+  allResetFace.value = true;
   allResetOpen.value = true;
 }
 async function confirmAllReset() {
@@ -3250,6 +3194,7 @@ async function confirmAllReset() {
   await runAuto('all', null, true, {
     videoCount: count,
     generateEnd: allResetGenerateEnd.value,
+    faceRefine: allResetFace.value,
     quiet: true,
   });
 }
@@ -3267,7 +3212,7 @@ async function confirmVideoReset() {
   }
   videoResetOpen.value = false;
   if (skipped) ElMessage.info(`已跳过 ${skipped} 条停用镜头`);
-  await startServerVideo(shots.map(row => row.id), count, videoResetGenerateEnd.value, true);
+  await startServerVideo(shots.map(row => row.id), count, videoResetGenerateEnd.value, true, 'video', videoResetFace.value);
 }
 async function resetAuto(mode) {
   const shots = boardShots.value;
@@ -3317,7 +3262,7 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
   }
   if (held && !options.quiet) ElMessage.info(`已跳过 ${held} 条停用镜头`);
   if (mode === 'video') {
-    await startServerVideo(shots.map(row => row.id), 1, options.generateEnd !== false, fresh);
+    await startServerVideo(shots.map(row => row.id), 1, options.generateEnd !== false, fresh, 'video', options.faceRefine !== false);
     return;
   }
   const jobToken = lockJob();
@@ -3405,7 +3350,7 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
     if (mode === 'all' && !stopped && !signal.aborted) {
       if (failed && !options.quiet) ElMessage.warning(`有 ${failed} 条提示词没写成，视频仍会按指定首帧或上镜尾帧提交`);
       const count = Math.min(8, Math.max(1, Math.round(Number(options.videoCount) || 1)));
-      handedOff = Boolean(await startServerVideo(shots.map(row => row.id), count, options.generateEnd !== false, fresh, 'all'));
+      handedOff = Boolean(await startServerVideo(shots.map(row => row.id), count, options.generateEnd !== false, fresh, 'all', options.faceRefine !== false));
     } else if (!options.quiet && !stopped && !signal.aborted) {
       const parts = [ `成功 ${succeeded}` ];
       if (failed) parts.push(`失败 ${failed}`);
@@ -3689,30 +3634,6 @@ onUnmounted(() => {
 .cartoon-full-size span { color: #5c6b62; font-size: 13px; }
 .cartoon-shot-head .cartoon-module__title { margin: 0; }
 .cartoon-shot-head__side { display: flex; align-items: center; gap: 12px; }
-.cartoon-auto-progress {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: #1f3d2c;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.cartoon-auto-progress .el-icon { color: #2f8a5b; font-size: 14px; }
-.cartoon-auto-progress__item { display: inline-flex; align-items: center; }
-.cartoon-auto-dots::after {
-  content: '';
-  display: inline-block;
-  width: 1.2em;
-  text-align: left;
-  animation: cartoon-auto-dots 1.2s steps(4, end) infinite;
-}
-@keyframes cartoon-auto-dots {
-  0% { content: ''; }
-  25% { content: '.'; }
-  50% { content: '..'; }
-  75%, 100% { content: '...'; }
-}
 .cartoon-shot-page {
   flex: 1 1 0;
   min-height: 0;
@@ -3752,6 +3673,42 @@ onUnmounted(() => {
 }
 .cartoon-coverage { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .cartoon-coverage__tag { cursor: pointer; }
+.cartoon-snap-page > .cartoon-snap-source {
+  flex: 0 0 auto;
+}
+.cartoon-snap-source :deep(.el-tabs__content) {
+  display: grid;
+}
+.cartoon-snap-source :deep(.el-tab-pane) {
+  display: block !important;
+  grid-area: 1 / 1;
+}
+.cartoon-snap-source :deep(.el-tab-pane[aria-hidden="true"]) {
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.cartoon-snap-source :deep(.el-tab-pane[aria-hidden="false"]) {
+  visibility: visible;
+  z-index: 1;
+}
+.cartoon-snap-source :deep(#pane-pull) {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.cartoon-snap-page > .cartoon-snap-list {
+  flex: 1 1 0;
+  min-height: 0;
+  margin-bottom: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.cartoon-snap-list :deep(.el-table) {
+  flex: 1 1 0;
+  min-height: 0;
+}
 .cartoon-snap-table { width: 100%; }
 .cartoon-snap-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cartoon-snap-table :deep(.cartoon-chapter-cell .cell) { overflow: hidden; }
@@ -3820,6 +3777,7 @@ onUnmounted(() => {
 .cartoon-board__snap-count { color: #5c6b62; font-size: 12px; }
 .cartoon-board__main { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .cartoon-shot-table { width: 100%; }
+.cartoon-prompt-models p { margin: 0; line-height: 1.5; word-break: break-all; }
 .cartoon-pager { margin-top: 12px; justify-content: flex-end; }
 .cartoon-board__main > .cartoon-pager,
 .cartoon-shot-page :deep(.el-tab-pane) > .cartoon-pager { margin-top: auto; }

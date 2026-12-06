@@ -9,13 +9,16 @@ const { outputRoot, resolveInside } = require('../lib/mediaPaths');
 const { bins, run } = require('../lib/mediaTools');
 const { reportAudit } = require('../lib/reportAudit');
 const { complianceCheck } = require('../lib/complianceCheck');
-const { begin, finish, cancelProject } = require('../lib/activeRuns');
+const { begin, finish, cancelProject, noteChain } = require('../lib/activeRuns');
 const { usageSummary } = require('../lib/usageSummary');
 const { cardLine } = require('../lib/assetProfile');
 const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
 const { collapseFrameStyle, referenceUseLine, withReferenceUse } = require('../lib/framePrompt');
 const { composeProjectStyle } = require('../lib/cartoonMeta');
 const { neighborWhere, neighborOrder } = require('../lib/shotList');
+const { applyVideoFace } = require('../lib/videoFace');
+
+let faceProbe = { at: 0, ok: false };
 
 function snap32(value) {
   const n = Number(value);
@@ -314,6 +317,24 @@ class GenerateService extends Service {
     return this.config.comfy.baseUrl.replace(/\/$/, '');
   }
 
+  async videoFaceReady() {
+    if (Date.now() - faceProbe.at < 15000) return faceProbe.ok;
+    let ok = false;
+    try {
+      const res = await fetch(`${this.comfyBase()}/object_info/MiniMaxH3VideoFaceRefine`, {
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const body = await res.json();
+        ok = Boolean(body?.MiniMaxH3VideoFaceRefine);
+      }
+    } catch (err) {
+      this.ctx.logger.warn('[cartoon] face node %s', err.message);
+    }
+    faceProbe = { at: Date.now(), ok };
+    return ok;
+  }
+
   async start(projectId, shotId, payload, kind = 'image') {
     const shot = await this.ctx.model.Shot.findByPk(shotId);
     if (!shot || String(shot.project_id) !== String(projectId)) this.ctx.throw(404, '分镜不存在');
@@ -327,6 +348,11 @@ class GenerateService extends Service {
         chainLabel: '单镜生成',
       };
     }
+    noteChain(
+      claim.row,
+      this.ctx.state.localChain?.chainId,
+      [ 'video', 'i2v', 't2v', 'refmod' ].includes(kind) ? 'video' : 'image',
+    );
     if (payload.httpSignal) {
       payload.httpSignal.addEventListener('abort', () => claim.controller.abort(), { once: true });
     }
@@ -349,11 +375,11 @@ class GenerateService extends Service {
         ? '需要一句视频提示词'
         : (frameTarget === 'end' ? '需要一句尾帧提示词' : '需要一句首帧提示词'));
     }
-    let storedNegative = '';
-    if (videoKind && payload.negative_zh == null) {
-      const stored = await this.ctx.model.Prompt.findOne({ where: { shot_id: shot.id } });
-      storedNegative = stored?.negative_zh || '';
-    }
+    const storedPrompt = await this.ctx.model.Prompt.findOne({ where: { shot_id: shot.id } });
+    const storedNegative = videoKind && payload.negative_zh == null ? (storedPrompt?.negative_zh || '') : '';
+    const promptModel = videoKind
+      ? storedPrompt?.positive_model
+      : (frameTarget === 'end' ? storedPrompt?.frame_end_model : storedPrompt?.frame_start_model);
     const assetIds = videoKind
       ? await this.ctx.service.refmod.lockCharacterIds(projectId, shot, requestedIds, {
         description: shot.description,
@@ -540,10 +566,12 @@ class GenerateService extends Service {
       workflowOverride,
       assetIds,
       seed: Number.isSafeInteger(seed) && seed >= 0 ? seed : undefined,
+      faceRefine: videoKind && !(payload.face_refine === false || payload.face_refine === 0 || payload.face_refine === '0' || payload.face_refine === 'false'),
       durationSec,
       width: Number(payload.width) > 0 && Number(payload.height) > 0 ? payload.width : undefined,
       height: Number(payload.width) > 0 && Number(payload.height) > 0 ? payload.height : undefined,
       part: videoKind ? 'video' : frameTarget,
+      promptModel: String(promptModel || '').trim(),
       frames: payload.frame_tasks && typeof payload.frame_tasks === 'object' ? payload.frame_tasks : null,
       negative: payload.negative_zh != null ? String(payload.negative_zh) : '',
       signal: stop.signal,
@@ -790,12 +818,20 @@ class GenerateService extends Service {
       : null;
     const text = String(prompt?.positive_zh || '').trim();
     if (!text) this.ctx.throw(400, '没有提示词，不能重跑');
+    const brief = parseBrief(task.generation_brief) || {};
+    const part = brief.part === 'end' || brief.part === 'start' ? brief.part : 'video';
+    const promptModel = part === 'end'
+      ? prompt?.frame_end_model
+      : (part === 'start' ? prompt?.frame_start_model : prompt?.positive_model);
     await task.update({ status: 'queued', error_message: '', prompt_id: null });
     const snapshot = task.workflow_snapshot;
     if (snapshot && typeof snapshot === 'object' && Object.keys(snapshot).length) {
       return this.submit(task, snapshot, task.precheck_workflow_id);
     }
-    return this.execute(task, text, []);
+    return this.execute(task, text, [], {
+      promptModel: String(promptModel || brief.prompt_model || '').trim(),
+      faceRefine: brief.face_refine === true,
+    });
   }
 
   async workflowNames() {
@@ -976,8 +1012,92 @@ class GenerateService extends Service {
         { where: { id: task.id, status: [ 'pending', 'queued', 'running', 'saving' ] } },
       );
       stopped += count;
+      this.ctx.service.localQueue.releaseTask(task.id);
+    }
+    const takes = await this.ctx.model.DirectorTake.findAll({
+      where: { project_id: project.id, status: [ 'running', 'queued', 'saving' ] },
+    });
+    for (const take of takes) {
+      await this.ctx.service.director.stop(take.id).catch(err => {
+        this.ctx.logger.warn('[cartoon] stop director %s', err.message);
+      });
     }
     return { stopped };
+  }
+
+  ollamaBases() {
+    const configured = String(process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434')
+      .replace(/\/v1\/?$/, '')
+      .replace(/\/$/, '');
+    const bases = [ configured ];
+    if (/127\.0\.0\.1|localhost/.test(configured)) {
+      bases.push(configured.replace(/127\.0\.0\.1|localhost/, 'host.docker.internal'));
+    }
+    return bases;
+  }
+
+  async freeComfy() {
+    try {
+      const res = await fetch(`${this.comfyBase()}/free`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ unload_models: true, free_memory: true }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) {
+        this.ctx.logger.warn('[cartoon] free comfy %s', res.status);
+        return 'failed';
+      }
+      return 'unloaded';
+    } catch (err) {
+      this.ctx.logger.warn('[cartoon] free comfy %s', err.message);
+      return 'failed';
+    }
+  }
+
+  async freeOllama() {
+    let saw = false;
+    for (const base of this.ollamaBases()) {
+      try {
+        const res = await fetch(`${base}/api/ps`, { signal: AbortSignal.timeout(4000) });
+        if (!res.ok) continue;
+        saw = true;
+        const body = await res.json().catch(() => ({}));
+        const models = [ ...new Set((body.models || []).map(item => item.name || item.model).filter(Boolean)) ];
+        if (!models.length) return 'idle';
+        let failed = false;
+        for (const model of models) {
+          const payload = JSON.stringify({ model, keep_alive: 0, stream: false });
+          const unload = await fetch(`${base}/api/generate`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: payload,
+            signal: AbortSignal.timeout(8000),
+          });
+          if (unload.ok) continue;
+          const chat = await fetch(`${base}/api/chat`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ model, messages: [], keep_alive: 0, stream: false }),
+            signal: AbortSignal.timeout(8000),
+          });
+          if (!chat.ok) {
+            failed = true;
+            this.ctx.logger.warn('[cartoon] unload ollama %s %s', model, chat.status);
+          }
+        }
+        return failed ? 'failed' : 'unloaded';
+      } catch (err) {
+        this.ctx.logger.warn('[cartoon] free ollama %s %s', base, err.message);
+      }
+    }
+    return saw ? 'failed' : 'idle';
+  }
+
+  async releaseLocalMemory() {
+    const comfy = await this.freeComfy();
+    const ollama = await this.freeOllama();
+    return { comfy, ollama };
   }
 
   async execute(task, text, images = [], options = {}) {
@@ -1054,6 +1174,17 @@ class GenerateService extends Service {
       alignGraph(graph);
       applySize(graph, options.width, options.height);
       if (refImages.length) assertReferenceGraph(graph, refImages.length);
+      if ([ 'video', 'i2v', 't2v', 'refmod' ].includes(task.kind)) {
+        const enabled = options.faceRefine === true;
+        const ready = await this.videoFaceReady();
+        if (enabled && !ready) throw new Error('脸部修复节点还没加载，请先重启 ComfyUI');
+        if (ready) {
+          const wired = applyVideoFace(graph, enabled);
+          if (enabled && !wired.applied && wired.reason !== 'director') {
+            throw new Error('这条生视频工作流接不上脸部修复，可以关掉开关再生成');
+          }
+        }
+      }
     } catch (err) {
       if (await this.stopped(task, options.signal)) return task.reload();
       await task.update({ status: 'failed', error_message: err.message, precheck_workflow_id: workflowId });
@@ -1705,12 +1836,14 @@ class GenerateService extends Service {
           seed: Number.isSafeInteger(options.seed) ? options.seed : null,
           duration_sec: Number(options.durationSec) > 0 ? Number(options.durationSec) : null,
           part: options.part || '',
+          prompt_model: String(options.promptModel || '').trim().slice(0, 80),
           width: Number(options.width) > 0 ? Number(options.width) : null,
           height: Number(options.height) > 0 ? Number(options.height) : null,
           references: Array.isArray(options.references) ? options.references : [],
           frames: options.frames || null,
           chain_batch: chainBatchOf(options.chainBatch),
           chain_end: options.chainEnd !== false,
+          face_refine: options.part === 'video' ? options.faceRefine === true : null,
         },
       });
     } catch (err) {
@@ -1740,6 +1873,7 @@ class GenerateService extends Service {
       started_at: stored?.started_at || null,
       finished_at: stored?.finished_at || null,
       part: stored?.part || '',
+      prompt_model: String(stored?.prompt_model || '').trim(),
       width: stored?.width || null,
       height: stored?.height || null,
       references: Array.isArray(stored?.references)
@@ -1752,6 +1886,7 @@ class GenerateService extends Service {
       line: stored?.line || '',
       precheck_run_id: stored?.precheck_run_id || '',
       director: stored?.line === 'director' ? (stored.director || null) : null,
+      face_refine: stored?.face_refine === true ? true : (stored?.face_refine === false ? false : null),
     };
     const flagged = json.has_workflow_snapshot;
     const hasWorkflow = flagged === true || flagged === 't' || flagged === 'true'

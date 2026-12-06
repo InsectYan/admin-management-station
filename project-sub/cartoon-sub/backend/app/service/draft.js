@@ -20,12 +20,29 @@ const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
 const { topicsOf, TOPIC_OPTIONS } = require('../lib/topics');
 const { assetFactText, namedAssets } = require('../lib/assetProfile');
 const { chapterParagraphs, resolveExcerpt, matchExcerpt } = require('../lib/sourceExcerpt');
-const { begin, current, finish, notePace } = require('../lib/activeRuns');
+const { begin, current, finish, notePace, noteChain } = require('../lib/activeRuns');
 const { neighborWhere, neighborOrder } = require('../lib/shotList');
 const { openRun, closeRun, noteStep } = require('../lib/executionTrace');
 
 function outputOf(result) {
   return result?.output || {};
+}
+
+const PROMPT_MODEL_FIELD = {
+  positive_zh: 'positive_model',
+  frame_start_zh: 'frame_start_model',
+  frame_end_zh: 'frame_end_model',
+};
+
+function promptModelPatch(ctx, fields) {
+  const model = String(ctx.state?.llmSession?.llm_profile || '').trim().slice(0, 80);
+  if (!model) return {};
+  const patch = {};
+  Object.keys(fields || {}).forEach(key => {
+    const column = PROMPT_MODEL_FIELD[key];
+    if (column) patch[column] = model;
+  });
+  return patch;
 }
 
 function lostParagraphOmission(sceneIndex, paragraphs, shots) {
@@ -453,6 +470,7 @@ class DraftService extends Service {
         content: '生成剧本',
       };
     }
+    noteChain(claim.row, this.ctx.state.localChain?.chainId);
     this.paceRow = claim.row;
     try {
       const result = await this.composeScript(projectId, importId, claim.signal);
@@ -697,6 +715,7 @@ class DraftService extends Service {
         content: '拆分镜头',
       };
     }
+    noteChain(claim.row, this.ctx.state.localChain?.chainId);
     this.paceRow = claim.row;
     try {
       const result = await this.composeOutline(projectId, importId, payload, claim.signal);
@@ -917,6 +936,7 @@ class DraftService extends Service {
         content: '写提示词',
       };
     }
+    noteChain(claim.row, this.ctx.state.localChain?.chainId);
     this.paceRow = claim.row;
     const stop = {
       signal: claim.signal,
@@ -1111,6 +1131,7 @@ class DraftService extends Service {
         if (value) next[key] = value;
       });
       if (!Object.keys(next).length) return null;
+      Object.assign(next, promptModelPatch(this.ctx, next));
       const row = await this.ctx.model.Prompt.findOne({ where: { shot_id: existing.id } });
       if (row) await row.update(next);
       else await this.ctx.model.Prompt.create({ shot_id: existing.id, ...next });
@@ -1393,7 +1414,9 @@ class DraftService extends Service {
     };
     try {
       if (action === 'adjust') {
-        const prompts = await this.saveFormPrompts(loaded.shot.id, payload.prompts);
+        const prompts = await this.saveFormPrompts(loaded.shot.id, payload.prompts, {
+          stamp: payload.stamp_model === 'included' ? 'included' : 'changed',
+        });
         const score = readScoreValue(payload.score);
         const scoreNote = String(payload.score_note || '').trim();
         const recorded = await this.recordPromptSnapshot(loaded, {
@@ -1478,7 +1501,7 @@ class DraftService extends Service {
     };
   }
 
-  async saveFormPrompts(shotId, incoming) {
+  async saveFormPrompts(shotId, incoming, options = {}) {
     const current = await this.ctx.model.Prompt.findOne({ where: { shot_id: shotId } });
     const next = {
       positive_zh: String(current?.positive_zh || '').trim(),
@@ -1486,11 +1509,15 @@ class DraftService extends Service {
       frame_end_zh: String(current?.frame_end_zh || '').trim(),
       negative_zh: String(current?.negative_zh || '').trim(),
     };
+    const stamp = options.stamp === 'included' ? 'included' : 'changed';
+    const touched = {};
     [ 'positive_zh', 'frame_start_zh', 'frame_end_zh', 'negative_zh' ].forEach(key => {
-      if (incoming && Object.prototype.hasOwnProperty.call(incoming, key)) {
-        next[key] = String(incoming[key] || '').trim();
-      }
+      if (!incoming || !Object.prototype.hasOwnProperty.call(incoming, key)) return;
+      const value = String(incoming[key] || '').trim();
+      if (stamp === 'included' || value !== next[key]) touched[key] = value;
+      next[key] = value;
     });
+    Object.assign(next, promptModelPatch(this.ctx, touched));
     if (current) await current.update(next);
     else await this.ctx.model.Prompt.create({ shot_id: shotId, ...next });
     return next;
@@ -1663,7 +1690,7 @@ class DraftService extends Service {
     }
     const asked = parts.map(name => (name === 'positive' ? 'positive_zh' : (name === 'frame_start' ? 'frame_start_zh' : 'frame_end_zh')));
     if (!asked.some(key => written[key])) this.ctx.throw(502, gaps[0] || '没有返回提示词');
-    const saved = await this.saveFormPrompts(loaded.shot.id, written);
+    const saved = await this.saveFormPrompts(loaded.shot.id, written, { stamp: 'included' });
     const shotPatch = {
       description: shot.description,
       dialogue: shot.dialogue,

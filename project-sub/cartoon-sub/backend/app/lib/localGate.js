@@ -167,6 +167,13 @@ async function cancelProject(app, projectId) {
   for (const ticket of hits) await cancelTicket(gate, ticket);
 }
 
+async function cancelAll(app) {
+  const gate = state(app);
+  const waiting = gate.queue.slice();
+  for (const ticket of waiting) await cancelTicket(gate, ticket);
+  if (gate.running) await cancelTicket(gate, gate.running);
+}
+
 module.exports = {
   isLocalProfile,
   snapshot,
@@ -177,4 +184,5 @@ module.exports = {
   releaseTask,
   cancelChain,
   cancelProject,
+  cancelAll,
 };

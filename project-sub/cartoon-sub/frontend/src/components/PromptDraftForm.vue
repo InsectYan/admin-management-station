@@ -218,13 +218,14 @@ function partName(part) {
   return { positive: '视频提示词', frame_start: '首帧提示词', frame_end: '尾帧提示词' }[part] || '提示词';
 }
 
-async function writePrompts(part) {
+async function writePrompts(part, stampIncluded) {
   const data = await request(formUrl(), {
     method: 'post',
     data: {
       ...payload('adjust'),
       part: part || 'all',
       prompts: promptsForPart(part),
+      ...(stampIncluded ? { stamp_model: 'included' } : {}),
     },
   });
   recorded = fingerprint();
@@ -234,7 +235,7 @@ async function writePrompts(part) {
 async function confirm() {
   if (loading.value || generating.value || confirming.value) return false;
   try {
-    const data = await writePrompts('all');
+    const data = await writePrompts('all', true);
     if (data?.memory_recorded === false) ElMessage.warning('提示词已经写回，生成记录没有记下');
     else ElMessage.success('已写回这条镜头的视频和首尾帧提示词');
     emit('saved');
@@ -250,7 +251,7 @@ async function confirmCurrent() {
   confirming.value = true;
   error.value = '';
   try {
-    const data = await writePrompts(props.part || 'all');
+    const data = await writePrompts(props.part || 'all', true);
     const name = partName(props.part);
     if (data?.memory_recorded === false) ElMessage.warning(`${name}已经写回，生成记录没有记下`);
     else ElMessage.success(`已写回这条镜头的${name}`);

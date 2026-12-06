@@ -3,12 +3,10 @@
     <LoadMask :loading="entryLoading" />
     <p v-if="error && !entryLoading" class="cartoon-module__hint is-error">{{ error }}</p>
   </div>
-  <div v-else class="cartoon-workbench">
+  <div v-else class="cartoon-workbench" :class="{ 'is-live-wide': liveWide }">
     <aside class="cartoon-workbench__nav">
       <el-button link type="primary" @click="router.push(`/projects/${projectId}`)">← 返回项目</el-button>
       <h1>{{ project.name }}</h1>
-      <p>{{ episodeTitle }}</p>
-      <p v-if="pinLabel" class="cartoon-workbench__pin">{{ pinLabel }}</p>
       <button
         v-for="item in nodes"
         :key="item.id"
@@ -24,12 +22,7 @@
     <RegionLoad class="cartoon-workbench__main" :loading="entryLoading || voiceLoading">
       <div class="cartoon-pipeline-bar cartoon-local-bar">
         <button type="button" class="cartoon-local-bar__queue" @click="openLocalQueue">{{ localQueueText }}</button>
-        <el-button size="small" type="danger" plain @click="stopAllWork">停止全部</el-button>
-      </div>
-      <div v-if="pipeline?.status === 'running'" class="cartoon-pipeline-bar">
-        <span class="cartoon-pipeline-bar__text">{{ pipeline.message || '全流程正在执行' }}<i class="cartoon-pipeline-bar__dots"></i></span>
-        <span v-if="pipelineElapsed" class="cartoon-pipeline-bar__time">已进行 {{ pipelineElapsed }}</span>
-        <el-button size="small" type="danger" plain @click="stopPipeline">停止</el-button>
+        <el-button size="small" type="danger" plain :disabled="!liveItems.length || stoppingAll" @click="stopAllWork">停止全部</el-button>
       </div>
       <section v-if="customNodes.length || episode?.warning" class="cartoon-module cartoon-workbench__note">
         <h3 class="cartoon-module__title">专项检查</h3>
@@ -38,7 +31,7 @@
           <el-button v-for="item in customNodes" :key="item.node_key" @click="runCustom(item)">运行{{ item.title }}</el-button>
         </div>
       </section>
-      <ProjectDetailPage v-if="scriptStep" :key="projectId" :forced-step="scriptStep" :nav-target="navTarget" :launch-shot-id="launchShotId" :pipeline-running="pipelineRunning" :pipeline-run="pipeline" :stop-all-token="stopAllToken" @saved="load(false)" />
+      <ProjectDetailPage v-if="scriptStep" :key="projectId" :forced-step="scriptStep" :nav-target="navTarget" :launch-shot-id="launchShotId" :pipeline-running="pipelineRunning" :pipeline-run="pipeline" :stop-all-token="stopAllToken" :live-stop="liveStop" @saved="load(false)" />
       <DirectorPage v-else-if="node === 'director'" :stop-all-token="stopAllToken" />
       <FullAutoPage v-else-if="node === 'pipeline'" />
       <section v-else-if="node === 'assets'" class="cartoon-module cartoon-asset-page">
@@ -432,13 +425,67 @@
       </template>
     </RegionLoad>
     <aside class="cartoon-workbench__side">
-      <h2>这一集</h2>
-      <p>类型 · {{ typeName }}</p>
-      <p>画面 · {{ styleLabel || '未选' }}</p>
-      <p :title="project?.era_note || ''">时代 · {{ eraLabel }}</p>
-      <p>钉扎 · {{ pinLabel || '未选择故事包' }}</p>
-      <p>节点 · {{ nodeTitle }}</p>
+      <div class="cartoon-live__head">
+        <h2>执行中</h2>
+        <el-button link type="primary" @click="liveWide = !liveWide">{{ liveWide ? '收起' : '展开' }}</el-button>
+      </div>
+      <p v-if="!liveItems.length" class="cartoon-live__empty">没有正在执行的任务</p>
+      <div v-else class="cartoon-live__list">
+        <article v-for="item in liveItems" :key="item.key" class="cartoon-live-card">
+          <el-tooltip placement="left" :content="item.project_name" :show-after="300">
+            <p class="cartoon-live-card__title">{{ item.project_name }}</p>
+          </el-tooltip>
+          <el-tooltip v-if="item.snapshot_title" placement="left" :content="item.snapshot_title" :show-after="300">
+            <p class="cartoon-live-card__snap">{{ item.snapshot_title }}</p>
+          </el-tooltip>
+          <el-tooltip placement="left" :content="item.category_label" :show-after="300">
+            <p>{{ item.category_label }}</p>
+          </el-tooltip>
+          <el-tooltip placement="left" :content="liveProgress(item)" :show-after="300">
+            <p>{{ liveProgress(item) }}</p>
+          </el-tooltip>
+          <el-tooltip placement="left" :content="liveElapsed(item) ? `已执行 ${liveElapsed(item)}` : '已执行'" :show-after="300">
+            <p>{{ liveElapsed(item) ? `已执行 ${liveElapsed(item)}` : '已执行' }}</p>
+          </el-tooltip>
+          <el-tooltip v-if="liveClock(item)" placement="left" :content="liveClock(item)" :show-after="300">
+            <p>{{ liveClock(item) }}</p>
+          </el-tooltip>
+          <el-button-group class="cartoon-live-card__actions">
+            <el-button size="small" @click="openLiveDetail(item)">详情</el-button>
+            <el-button size="small" type="danger" plain :loading="stoppingKey === item.key" @click="stopLive(item)">停止</el-button>
+          </el-button-group>
+        </article>
+      </div>
     </aside>
+    <el-dialog v-model="liveDetailOpen" title="任务详情" width="560px" append-to-body>
+      <div v-loading="liveDetailLoading" class="cartoon-live-detail">
+        <template v-if="liveDetail">
+          <p><span>项目</span>{{ liveDetail.project_name }}</p>
+          <p><span>任务</span>{{ liveDetail.task_label }}</p>
+          <p><span>当前</span>{{ liveDetail.category_label }} · {{ liveProgress(liveDetail) }}</p>
+          <p v-if="liveClock(liveDetail)"><span>开始</span>{{ liveClock(liveDetail).replace(/^开始\s*/, '') }}</p>
+          <h3>章节</h3>
+          <ul v-if="liveDetail.chapters.length">
+            <li v-for="(chapter, index) in liveDetail.chapters" :key="`${chapter.title}-${index}`">
+              {{ chapter.title }}<em v-if="chapter.current">当前</em>
+            </li>
+          </ul>
+          <p v-else class="cartoon-module__hint">不涉及章节</p>
+          <h3>功能</h3>
+          <ul v-if="liveDetail.functions.length">
+            <li v-for="name in liveDetail.functions" :key="name">{{ name }}</li>
+          </ul>
+          <p v-else class="cartoon-module__hint">没有记下勾选的功能</p>
+          <h3>工作流</h3>
+          <ul v-if="liveDetail.workflows.length">
+            <li v-for="(row, index) in liveDetail.workflows" :key="`${row.role}-${index}`">
+              <span>{{ row.role }}</span>{{ row.name }}
+            </li>
+          </ul>
+          <p v-else class="cartoon-module__hint">这一步没有单独指定工作流</p>
+        </template>
+      </div>
+    </el-dialog>
     <el-dialog v-model="assetGenerateOpen" :title="assetGenerateReset ? '重置设定图' : '自动生成资产'" width="560px" append-to-body :close-on-click-modal="false">
       <p v-if="assetGenerateReset" class="cartoon-module__hint">会重画这一章剧本里的全部人物和场景设定图。新图写入参考图，并覆盖 RefMod 里已有的图。</p>
       <p v-else class="cartoon-module__hint">只补还没有设定图的人物和场景。新图写入参考图。RefMod 没有图时复制一份过去，已有的不覆盖。</p>
@@ -506,8 +553,7 @@ import DirectorPage from './DirectorPage.vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
 import { createPulseGate } from '../lib/dataPulse.js';
-import { isLocalType, typeLabel } from '../lib/contentTypes.js';
-import { composedStyleLabel } from '../utils/visualStyles.js';
+import { isLocalType } from '../lib/contentTypes.js';
 import { PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
 
 const nodes = [
@@ -535,8 +581,6 @@ let entryToken = 0;
 const bundle = ref(null);
 const episode = ref(null);
 const shots = ref([]);
-const styles = ref([]);
-const styleClasses = ref([]);
 const error = ref('');
 const sceneTypes = [ '室内', '室外', '城市', '自然', '古风', '品牌' ];
 const propCategories = [ '服饰', '器物', '食物', '文书', '交通', '其他' ];
@@ -786,7 +830,6 @@ const reviewSuggestions = ref([]);
 const customNodes = ref([]);
 const sharedAssetId = ref('');
 const requestAudio = ref(false);
-const nodeTitle = computed(() => nodes.find(item => item.id === node.value)?.title || '');
 
 const projectId = computed(() => route.params.id);
 let heldProjectId = '';
@@ -820,6 +863,14 @@ const localQueueText = computed(() => {
   return `本地排队 ${waiting}`;
 });
 const nowTick = ref(Date.now());
+const liveItems = ref([]);
+const liveWide = ref(false);
+const liveDetailOpen = ref(false);
+const liveDetailLoading = ref(false);
+const liveDetail = ref(null);
+const liveStop = ref({ seq: 0, projectId: 0, category: '' });
+const stoppingKey = ref('');
+const stoppingAll = ref(false);
 let pipelineTimer = 0;
 let pipelineClock = 0;
 function formatSpan(ms) {
@@ -832,13 +883,75 @@ function formatSpan(ms) {
   if (minute) return `${minute}分${second}秒`;
   return `${second}秒`;
 }
-const pipelineElapsed = computed(() => {
-  if (pipeline.value?.status !== 'running') return '';
-  const node = pipeline.value?.nodes?.[pipeline.value?.current_node];
-  const start = Date.parse(node?.started_at || pipeline.value?.updated_at || '');
+function liveProgress(item) {
+  const total = Number(item?.total) || 0;
+  const done = Number(item?.done) || 0;
+  if (total > 0) return `进度 ${Math.min(done, total)}/${total}`;
+  if (done > 1) return `进行中 ${done}`;
+  return '进行中';
+}
+function liveElapsed(item) {
+  const start = Date.parse(item?.started_at || '');
   if (!Number.isFinite(start)) return '';
   return formatSpan(nowTick.value - start);
-});
+}
+function liveClock(item) {
+  const start = Date.parse(item?.flow_started_at || item?.started_at || '');
+  if (!Number.isFinite(start)) return '';
+  const date = new Date(start);
+  const pad = value => String(value).padStart(2, '0');
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return `开始 ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clock}`;
+}
+async function loadLive() {
+  try {
+    const data = await request('/live-work');
+    liveItems.value = data?.items || [];
+  } catch {
+    liveItems.value = [];
+  }
+}
+async function openLiveDetail(item) {
+  liveDetailOpen.value = true;
+  liveDetail.value = null;
+  liveDetailLoading.value = true;
+  try {
+    const data = await request('/live-work/detail', { params: { key: item.key } });
+    liveDetail.value = {
+      project_name: data?.project_name || item.project_name,
+      task_label: data?.task_label || item.category_label,
+      category_label: data?.category_label || item.category_label,
+      flow_started_at: data?.flow_started_at || item.flow_started_at,
+      done: data?.done ?? item.done,
+      total: data?.total ?? item.total,
+      chapters: Array.isArray(data?.chapters) ? data.chapters : [],
+      functions: Array.isArray(data?.functions) ? data.functions : [],
+      workflows: Array.isArray(data?.workflows) ? data.workflows : [],
+    };
+  } catch (err) {
+    liveDetailOpen.value = false;
+    ElMessage.error(err.message || '没有读到这条任务');
+  } finally {
+    liveDetailLoading.value = false;
+  }
+}
+async function stopLive(item) {
+  if (!item?.stop || stoppingKey.value) return;
+  stoppingKey.value = item.key;
+  try {
+    await request('/live-work/stop', { method: 'post', data: item.stop });
+    if (item.stop.type === 'claims' && item.category === 'prompts' && String(item.project_id) === String(projectKey())) {
+      liveStop.value = { seq: liveStop.value.seq + 1, projectId: item.project_id, category: 'prompts' };
+    }
+    await loadLive();
+    await loadPipeline();
+    ElMessage.info('已停止这条任务');
+  } catch (err) {
+    ElMessage.error(err.message || '没有停止');
+  } finally {
+    if (stoppingKey.value === item.key) stoppingKey.value = '';
+  }
+}
 async function loadLocalQueue() {
   try {
     localQueue.value = await request('/local-queue') || { items: [] };
@@ -851,13 +964,22 @@ function openLocalQueue() {
   loadLocalQueue();
 }
 async function stopAllWork() {
+  if (!liveItems.value.length || stoppingAll.value) return;
+  stoppingAll.value = true;
   stopAllToken.value += 1;
   try {
-    await request(`/projects/${projectKey()}/generate/stop`, { method: 'post' });
+    const data = await request('/live-work/stop-all', { method: 'post' });
     await loadPipeline();
-    ElMessage.info('已停止当前项目的全部工作');
+    const memory = data?.memory || {};
+    const skipped = memory.comfy === 'skipped' || memory.ollama === 'skipped';
+    const failed = memory.comfy === 'failed' || memory.ollama === 'failed';
+    if (skipped) ElMessage.info('已停止能停下的任务，仍有任务在执行，没有释放显存');
+    else if (failed) ElMessage.info('已停止全部任务，本地显存没有完全释放');
+    else ElMessage.info('已停止全部任务，并释放本地模型显存');
   } catch (err) {
     ElMessage.error(err.message || '没有停止');
+  } finally {
+    stoppingAll.value = false;
   }
 }
 async function stopMatched(scopes, doneText) {
@@ -879,20 +1001,11 @@ async function loadPipeline() {
   const id = projectKey();
   if (!id) return;
   loadLocalQueue();
+  loadLive();
   try {
     pipeline.value = await request(`/projects/${id}/full-auto/active`);
   } catch {
     pipeline.value = null;
-  }
-}
-async function stopPipeline() {
-  if (!pipeline.value?.id) return;
-  try {
-    await request(`/projects/${projectKey()}/full-auto/${pipeline.value.id}/stop`, { method: 'post' });
-    await loadPipeline();
-    ElMessage.info('已停止这条流程');
-  } catch (err) {
-    ElMessage.error(err.message || '没有停止');
   }
 }
 const shotQuery = computed(() => String(route.query.shot || ''));
@@ -935,21 +1048,6 @@ const previewPageRows = computed(() => {
 watch(previewShots, (rows) => {
   const max = Math.max(1, Math.ceil(rows.length / previewPageSize.value));
   if (previewPage.value > max) previewPage.value = max;
-});
-const episodeTitle = computed(() => episode.value?.title || '第1集');
-const typeName = computed(() => typeLabel(project.value?.content_type));
-const styleLabel = computed(() => composedStyleLabel(styles.value, styleClasses.value, project.value?.visual_style, project.value?.style_layers));
-const eraLabel = computed(() => {
-  const text = String(project.value?.era_note || '').replace(/\s+/g, ' ').trim();
-  if (!text) return '未填写';
-  return text.length > 36 ? `${text.slice(0, 36)}…` : text;
-});
-const pinLabel = computed(() => {
-  if (project.value?.package_version) return `故事包 v${project.value.package_version}`;
-  if (project.value?.pin_mode === 'legacy') return '未钉扎';
-  if (project.value?.pin_mode === 'local') return '本地文案';
-  if (project.value?.pin_mode === 'optional') return '可以不绑故事包';
-  return '';
 });
 
 function assetKind(kind) {
@@ -1514,13 +1612,8 @@ async function load(mask = false) {
   shots.value = (detail.shots || []).filter(item => !item.deleted_at);
   if (node.value === 'voice') await loadVoiceLines();
   try {
-    const [ pipe, meta ] = await Promise.all([
-      request('/pipelines', { params: { content_type: detail.project.content_type } }),
-      request('/meta').catch(() => ({ visual_styles: [] })),
-    ]);
+    const pipe = await request('/pipelines', { params: { content_type: detail.project.content_type } });
     customNodes.value = (pipe.nodes || []).filter(item => item.kind === 'custom' && item.enabled);
-    styles.value = meta.visual_styles || [];
-    styleClasses.value = meta.style_classes || [];
   } catch {
     customNodes.value = [];
   }
@@ -1685,6 +1778,9 @@ onUnmounted(() => {
   overflow: hidden;
   align-items: stretch;
 }
+.cartoon-workbench.is-live-wide {
+  grid-template-columns: 196px minmax(0, 1fr) 240px;
+}
 .cartoon-workbench__nav {
   display: flex;
   flex-direction: column;
@@ -1698,7 +1794,7 @@ onUnmounted(() => {
   border: 1px solid rgba(47, 138, 91, 0.12);
 }
 .cartoon-workbench__nav h1 {
-  margin: 8px 0 0;
+  margin: 8px 0 12px;
   font-size: 16px;
   color: var(--cartoon-color-deep);
 }
@@ -1707,7 +1803,11 @@ onUnmounted(() => {
   color: var(--cartoon-color-muted);
   font-size: 13px;
 }
-.cartoon-workbench__pin { margin-bottom: 12px; }
+.cartoon-workbench__nav :deep(.el-tooltip__trigger) {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
 .cartoon-workbench__node {
   position: relative;
   display: flex;
@@ -1739,17 +1839,94 @@ onUnmounted(() => {
 .cartoon-workbench__dot.is-run { background: #3b7fc4; }
 .cartoon-workbench__side {
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   padding: 16px 12px;
   color: var(--cartoon-color-muted);
   font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .cartoon-workbench__side h2 {
-  margin: 0 0 8px;
+  margin: 0;
   color: var(--cartoon-color-deep);
   font-size: 14px;
 }
-.cartoon-workbench__side p { margin: 0 0 6px; }
+.cartoon-live__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cartoon-live__empty { margin: 0; }
+.cartoon-live__list {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cartoon-live-card {
+  border: 1px solid rgba(47, 138, 91, 0.16);
+  border-radius: 8px;
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.72);
+}
+.cartoon-live-card p {
+  margin: 0 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cartoon-live-card__title {
+  color: var(--cartoon-color-deep);
+  font-weight: 600;
+}
+.cartoon-live-card__snap {
+  color: var(--cartoon-color-muted);
+  font-size: 12px;
+}
+.cartoon-live-card :deep(.el-tooltip__trigger) {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+.cartoon-live-card__actions {
+  display: flex;
+  width: 100%;
+  margin-top: 4px;
+}
+.cartoon-live-card__actions :deep(.el-button) {
+  flex: 1 1 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+.cartoon-live-detail { min-height: 120px; }
+.cartoon-live-detail h3 {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  color: var(--cartoon-color-deep);
+}
+.cartoon-live-detail p,
+.cartoon-live-detail li { margin: 0 0 6px; line-height: 1.5; }
+.cartoon-live-detail ul {
+  margin: 0;
+  padding-left: 1.2em;
+  max-height: 220px;
+  overflow: auto;
+}
+.cartoon-live-detail p > span,
+.cartoon-live-detail li > span {
+  display: inline-block;
+  min-width: 4.5em;
+  margin-right: 8px;
+  color: var(--cartoon-color-muted);
+}
+.cartoon-live-detail em {
+  margin-left: 8px;
+  font-style: normal;
+  color: var(--cartoon-color-deep);
+}
 .cartoon-workbench__node.is-active {
   background: rgba(255, 255, 255, 0.86);
   border-color: rgba(47, 138, 91, 0.32);

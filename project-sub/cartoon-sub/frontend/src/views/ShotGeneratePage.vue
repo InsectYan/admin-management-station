@@ -66,6 +66,10 @@
           <el-input-number v-model="durationSec" :min="0.5" :max="60" :step="0.5" :precision="1" />
           <p class="cartoon-module__hint">有视频提示词时，时长取时间轴结尾。提交时再按工作流帧率对齐。生图不用填。</p>
         </el-form-item>
+        <el-form-item v-if="media === 'video'" label="脸部修复">
+          <el-switch v-model="faceRefine" />
+          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
+        </el-form-item>
         <p v-if="contractError" class="cartoon-module__hint is-error">{{ contractError }}</p>
         </el-tab-pane>
         <el-tab-pane label="图片" name="image" :lazy="false">
@@ -329,6 +333,7 @@ const sizeOptions = ref([ '极远景', '远景', '全景', '中景', '近景', '
 const moveOptions = ref([ '固定', '推', '急推', '拉', '急拉', '摇', '移', '跟', '升', '降', '甩', '震颤', '旋转' ]);
 const media = ref('video');
 const durationSec = ref(10);
+const faceRefine = ref(true);
 const workflowId = ref(null);
 const videoWorkflowId = ref(null);
 const imageWorkflowId = ref(null);
@@ -1456,6 +1461,7 @@ async function generate() {
           .map(slot => ({ slot_id: slot.id, asset_id: voicePicks[slot.id] })),
         refmod_files: refmodFilesPayload(),
         duration_sec: media.value === 'video' ? Number(durationSec.value) : undefined,
+        face_refine: media.value === 'video' ? faceRefine.value : false,
         seed: nextSeed,
       },
     });

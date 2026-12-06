@@ -29,13 +29,22 @@ function notePace(row, chars, label) {
 
 function present(row) {
   return {
+    project_id: row.projectId,
     kind: row.kind,
     target_id: row.targetId,
     started_at: row.startedAt,
     label: row.label || '',
     chars: Number(row.chars) || 0,
     chars_per_sec: Number(row.charsPerSec) || 0,
+    chain_id: row.chainId || '',
+    task_kind: row.taskKind || '',
   };
+}
+
+function noteChain(row, chainId, taskKind) {
+  if (!row) return;
+  if (chainId) row.chainId = String(chainId);
+  if (taskKind) row.taskKind = String(taskKind);
 }
 
 function current(app, projectId, kind, targetId) {
@@ -94,6 +103,12 @@ function list(app, projectId) {
     .map(present);
 }
 
+function listAll(app) {
+  return [ ...bucket(app).values() ]
+    .filter(row => row.status === 'running')
+    .map(present);
+}
+
 function cancelOne(app, projectId, kind, targetId) {
   const row = bucket(app).get(keyOf(projectId, kind, targetId));
   if (!row || row.status !== 'running') return 0;
@@ -111,4 +126,14 @@ function cancelProject(app, projectId) {
   return count;
 }
 
-module.exports = { begin, current, finish, list, cancelOne, cancelProject, notePace };
+function cancelAll(app) {
+  let count = 0;
+  for (const row of bucket(app).values()) {
+    if (row.status !== 'running') continue;
+    row.controller.abort();
+    count += 1;
+  }
+  return count;
+}
+
+module.exports = { begin, current, finish, list, listAll, cancelOne, cancelProject, cancelAll, notePace, noteChain };

@@ -237,9 +237,14 @@ function pinBatchSize(graph) {
   return graph;
 }
 
+function h3ImageGraph(apiJson) {
+  return Object.values(apiJson || {}).some(node => /minimax_h3_image/i.test(String(node?.inputs?.unet_name || '')));
+}
+
 function listPreviewFields(apiJson) {
   const roles = promptRoles(apiJson);
   const image = isImageWorkflow(apiJson);
+  const h3Image = h3ImageGraph(apiJson);
   const fields = [];
   Object.entries(apiJson || {}).forEach(([ nodeId, node ]) => {
     if (!node || typeof node !== 'object' || !node.class_type) return;
@@ -252,7 +257,8 @@ function listPreviewFields(apiJson) {
       const namedPrompt = key === 'prompt' || key === 'negative_prompt';
       const role = type === 'text' && !namedPrompt ? roles.get(String(nodeId)) : '';
       const director = /MiniMaxH3Director/.test(node.class_type || '');
-      const hint = director ? DIRECTOR_HINT[key] : '';
+      let hint = director ? DIRECTOR_HINT[key] : '';
+      if (!hint && key === 'steps' && h3Image) hint = '生图权重里有 6 个蒸馏头。步数保持 6，每一步对应一个头。';
       fields.push({
         id: `${nodeId}.${key}`,
         node_id: String(nodeId),

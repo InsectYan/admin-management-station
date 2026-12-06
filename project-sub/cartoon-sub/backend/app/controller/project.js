@@ -222,6 +222,15 @@ class ProjectController extends Controller {
     }
   }
 
+  async removeImports() {
+    try {
+      const body = this.ctx.request.body || {};
+      ok(this.ctx, await this.ctx.service.project.removeImports(this.ctx.params.id, body.import_ids));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
   async packages() {
     try {
       ok(this.ctx, await this.ctx.service.project.listNovelPackages(this.ctx.params.novelId));
@@ -657,7 +666,7 @@ class ProjectController extends Controller {
   async startAutoJob() {
     try {
       const body = this.ctx.request.body || {};
-      ok(this.ctx, await this.ctx.service.autoJob.start(this.ctx.params.id, body.shot_ids, body.video_count, body.generate_end, body.fresh, body.source));
+      ok(this.ctx, await this.ctx.service.autoJob.start(this.ctx.params.id, body.shot_ids, body.video_count, body.generate_end, body.fresh, body.source, body.face_refine));
     } catch (err) {
       fail(this.ctx, err);
     }
@@ -693,6 +702,38 @@ class ProjectController extends Controller {
   async localQueue() {
     try {
       ok(this.ctx, await this.ctx.service.localQueue.list());
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async liveWork() {
+    try {
+      ok(this.ctx, await this.ctx.service.liveWork.list());
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async liveWorkDetail() {
+    try {
+      ok(this.ctx, await this.ctx.service.liveWork.detail(this.ctx.query.key));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async stopLiveWork() {
+    try {
+      ok(this.ctx, await this.ctx.service.liveWork.stop(this.ctx.request.body || {}));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async stopLiveAll() {
+    try {
+      ok(this.ctx, await this.ctx.service.liveWork.stopAll());
     } catch (err) {
       fail(this.ctx, err);
     }

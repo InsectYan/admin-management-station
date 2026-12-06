@@ -365,6 +365,11 @@ class FullAutoService extends Service {
     return scope === 'snapshot-batch' || scope === 'snapshot-video';
   }
 
+  snapshotReset(run) {
+    if (!this.isSnapshotRun(run)) return false;
+    return parseJson(run?.nodes, {})._plan?.reset === true;
+  }
+
   kindOf(run) {
     if (run.run_kind && run.run_kind !== 'full') return run.run_kind;
     if (run.scope === 'profiles') return 'profiles';
@@ -606,6 +611,7 @@ class FullAutoService extends Service {
       run_kind: 'full',
       video_count: videoCount(payload.video_count),
       generate_end: generateEnd,
+      face_refine: payload.face_refine === true || payload.face_refine === 1 || payload.face_refine === '1' || payload.face_refine === 'true',
       ...this.llmColumns(),
     });
     const runId = run.id;
@@ -756,7 +762,8 @@ class FullAutoService extends Service {
       where: { project_id: project.id, status: 'running', scope },
     });
     if (live) this.ctx.throw(409, videoOnly ? '已有批量视频在执行' : '已有批量生成在执行');
-    const plan = { import_ids: list.map(row => row.id), steps, cursor: 0, issues: [] };
+    const reset = payload.reset === true || payload.reset === 1 || payload.reset === '1' || payload.reset === 'true';
+    const plan = { import_ids: list.map(row => row.id), steps, cursor: 0, issues: [], reset };
     const run = await this.ctx.model.FullRun.create({
       project_id: project.id,
       import_id: first.id,
@@ -777,6 +784,7 @@ class FullAutoService extends Service {
       frame_width: videoSize.width,
       frame_height: videoSize.height,
       fresh: false,
+      face_refine: steps.includes('video') && (payload.face_refine === true || payload.face_refine === 1 || payload.face_refine === '1' || payload.face_refine === 'true'),
       scope,
       run_kind: scope,
       ...this.llmColumns(),
@@ -1308,7 +1316,7 @@ class FullAutoService extends Service {
   async stepScript(run) {
     const current = await this.ctx.model.Import.findByPk(run.import_id);
     const existing = current?.script_data?.scenes;
-    const rewrite = run.fresh || this.isSnapshotRun(run);
+    const rewrite = run.fresh || this.isSnapshotRun(run) || this.snapshotReset(run);
     if (!rewrite && Array.isArray(existing) && existing.length) {
       const source = String(current.body || '');
       const settled = settleScript(current.script_data, source, 0);
@@ -1547,7 +1555,7 @@ class FullAutoService extends Service {
     const count = await this.ctx.model.Shot.count({
       where: { project_id: run.project_id, import_id: run.import_id },
     });
-    if (!run.fresh && !this.isSnapshotRun(run) && count) {
+    if (!run.fresh && !this.isSnapshotRun(run) && !this.snapshotReset(run) && count) {
       await this.pushLog(run, 'storyboard', `已有 ${count} 条分镜`);
       return;
     }
@@ -1572,7 +1580,7 @@ class FullAutoService extends Service {
       const shot = shots[index];
       try {
         await this.fillShotPrompt(run, shot, {
-          force: Boolean(run.fresh),
+          force: Boolean(run.fresh) || this.snapshotReset(run),
           index,
           total: shots.length,
         });
@@ -1896,6 +1904,7 @@ class FullAutoService extends Service {
         width: this.isSnapshotRun(run) ? run.frame_width : undefined,
         height: this.isSnapshotRun(run) ? run.frame_height : undefined,
         generate_end: wantEnd,
+        face_refine: run.face_refine === true,
         chain_batch: batchIndex,
         chain_tail: tailIndex,
         frame_tasks: {

@@ -11,7 +11,8 @@
           <span><i class="is-done" />已完成</span>
           <span><i class="is-todo" />未完成</span>
           <span><i class="is-end" />开始 / 结束</span>
-          <span><i class="is-branch" />分支</span>
+          <span><i class="is-branch" />分支 / 并列</span>
+          <span><i class="is-wait" />等待</span>
         </div>
       </div>
       <p v-if="current" class="cartoon-module__hint">{{ current.description }}</p>
@@ -78,10 +79,28 @@ function pick(flow) {
 watch(current, flow => pick(flow), { immediate: true });
 
 function typeLabel(type) {
-  return { start: '开始', end: '结束', page: '页面', action: '动作', decision: '判断' }[type] || '动作';
+  return {
+    start: '开始',
+    end: '结束',
+    page: '页面',
+    action: '动作',
+    decision: '判断',
+    entry: '自动化入口',
+    chain: '全流程',
+    step: '执行节点',
+    wait: '等待',
+  }[type] || '动作';
 }
 function runnerLabel(runner) {
-  return { skill: 'Skill', local: '本地', comfy: '预检 + ComfyUI', ffmpeg: '本地剪辑', none: '未接入' }[runner] || '未接入';
+  return {
+    skill: 'Skill',
+    local: '本地',
+    comfy: '预检 + ComfyUI',
+    ffmpeg: '本地剪辑',
+    none: '未接入',
+    flow: '后台流程',
+    queue: '排队',
+  }[runner] || '未接入';
 }
 function neighborText(edges) {
   if (!edges.length) return '无';
@@ -129,6 +148,7 @@ function neighborText(edges) {
 .pipeline-map__legend .is-todo { background: rgba(230, 162, 60, .2); border-color: #e6a23c; }
 .pipeline-map__legend .is-end { background: rgba(109, 138, 130, .18); border-color: #6d8a82; }
 .pipeline-map__legend .is-branch { background: transparent; border-color: #e6a23c; }
+.pipeline-map__legend .is-wait { background: rgba(74, 144, 164, .16); border-color: #4a90a4; }
 .pipeline-map__body {
   flex: 1;
   min-width: 0;

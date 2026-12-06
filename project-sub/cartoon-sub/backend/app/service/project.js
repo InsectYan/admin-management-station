@@ -19,6 +19,7 @@ const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
 const { topicPatch } = require('../lib/topics');
 const { chapterParagraphs, matchExcerpt } = require('../lib/sourceExcerpt');
 const { listOrder, neighborWhere, neighborOrder } = require('../lib/shotList');
+const { list: listRuns } = require('../lib/activeRuns');
 const {
   contentType,
   isLocal,
@@ -842,6 +843,66 @@ class ProjectService extends Service {
     await this.destroyShotsByIds(shots.map(item => item.id));
     if (!row.deleted_at) await row.update({ deleted_at: new Date() });
     return row;
+  }
+
+  async removeImports(projectId, importIds) {
+    const ids = [ ...new Set((importIds || []).map(id => Number(id)).filter(id => id > 0)) ];
+    if (!ids.length) this.ctx.throw(400, '先选择快照');
+    const rows = await this.ctx.model.Import.findAll({
+      where: { id: ids, project_id: projectId, deleted_at: null },
+    });
+    if (rows.length !== ids.length) this.ctx.throw(404, '有快照不在这个项目里');
+    const shots = await this.ctx.model.Shot.findAll({
+      where: { project_id: projectId, import_id: ids },
+      attributes: [ 'id', 'import_id' ],
+    });
+    await this.assertImportsIdle(projectId, ids, shots);
+    const { Op } = this.app.Sequelize;
+    const shotIds = shots.map(item => item.id);
+    if (shotIds.length) {
+      const busy = await this.ctx.model.Task.findOne({
+        where: { shot_id: { [Op.in]: shotIds }, status: [ 'pending', 'queued', 'running', 'saving' ] },
+      });
+      if (busy) this.ctx.throw(400, '有镜头正在生成，等它结束再删除');
+    }
+    for (const row of rows) await this.removeImport(projectId, row.id);
+    return { removed: rows.length };
+  }
+
+  async assertImportsIdle(projectId, ids, shots) {
+    const { Op } = this.app.Sequelize;
+    const wanted = new Set(ids.map(id => Number(id)));
+    const runs = await this.ctx.model.FullRun.findAll({
+      where: { project_id: projectId, status: 'running', scope: { [Op.ne]: 'note' } },
+    });
+    for (const run of runs) {
+      let planIds = [];
+      try {
+        planIds = JSON.parse(run.nodes || '{}')._plan?.import_ids || [];
+      } catch {
+        planIds = [];
+      }
+      const hit = wanted.has(Number(run.import_id)) || planIds.some(id => wanted.has(Number(id)));
+      if (hit) this.ctx.throw(400, '有选中的快照正在执行，等它结束再删除');
+    }
+    const job = await this.ctx.model.AutoJob.findOne({
+      where: { project_id: projectId, status: 'running', import_id: { [Op.in]: ids } },
+    });
+    if (job) this.ctx.throw(400, '有选中的快照正在执行，等它结束再删除');
+    const take = await this.ctx.model.DirectorTake.findOne({
+      where: {
+        project_id: projectId,
+        status: [ 'pending', 'queued', 'running', 'saving' ],
+        import_id: { [Op.in]: ids },
+      },
+    });
+    if (take) this.ctx.throw(400, '有选中的快照正在执行，等它结束再删除');
+    const shotIds = new Set(shots.map(item => Number(item.id)));
+    const live = listRuns(this.app, projectId).some(row => {
+      if ((row.kind === 'script' || row.kind === 'outline') && wanted.has(Number(row.target_id))) return true;
+      return [ 'prompt', 'prompt-fill', 'prompt-form', 'generate' ].includes(row.kind) && shotIds.has(Number(row.target_id));
+    });
+    if (live) this.ctx.throw(400, '有选中的快照正在执行，等它结束再删除');
   }
 
   async pullNovel(projectId, payload) {
@@ -2327,6 +2388,19 @@ class ProjectService extends Service {
         frame_end_zh: payload.frame_end_zh ?? existing?.frame_end_zh ?? '',
         negative_zh: payload.negative_zh ?? existing?.negative_zh ?? '',
       };
+      const selectedModel = String(this.ctx.state?.llmSession?.llm_profile || '').trim().slice(0, 80);
+      if (selectedModel) {
+        [
+          [ 'positive_zh', 'positive_model' ],
+          [ 'frame_start_zh', 'frame_start_model' ],
+          [ 'frame_end_zh', 'frame_end_model' ],
+        ].forEach(([ textKey, modelKey ]) => {
+          if (payload[textKey] == null) return;
+          const before = String(existing?.[textKey] || '').trim();
+          const after = String(payload[textKey] || '').trim();
+          if (!existing || before !== after) fields[modelKey] = selectedModel;
+        });
+      }
       if (existing) await existing.update(fields);
       else await this.ctx.model.Prompt.create({ shot_id: shot.id, ...fields });
     }

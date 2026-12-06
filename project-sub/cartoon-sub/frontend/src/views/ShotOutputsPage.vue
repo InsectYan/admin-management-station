@@ -85,6 +85,8 @@
             <el-table-column label="记录" width="90" prop="record" />
             <el-table-column label="提交" width="90" prop="part" />
             <el-table-column label="工作流" min-width="180" prop="workflow" />
+            <el-table-column label="提示词模型" min-width="180" prop="promptModel" show-overflow-tooltip />
+            <el-table-column label="脸部修复" width="100" prop="face" />
             <el-table-column label="尺寸" width="130" prop="size" />
             <el-table-column label="种子" width="120" prop="seed" />
             <el-table-column label="生成时间" width="188" prop="finished" />
@@ -347,6 +349,8 @@ function submitLine(part, generation, task) {
     finished: finishedDate(generation, task),
     refs: Array.isArray(generation.references) ? generation.references.length : 0,
     chars: String(generation.positive || '').length,
+    promptModel: String(generation.prompt_model || '').trim() || '未记',
+    face: generation.face_refine === true ? '开启' : (generation.face_refine === false ? '关闭' : '—'),
     status: statusLabel(task.status),
   };
 }

@@ -118,6 +118,12 @@
           :disabled="field.disabled"
           placeholder="留空使用文件真实帧率"
         />
+        <template v-else-if="samplerChoice(field)">
+          <el-select v-model="field.value" filterable style="width: 100%">
+            <el-option v-for="name in choiceOptions(field)" :key="name" :label="name" :value="name" />
+          </el-select>
+          <p class="precheck-preview-hint">列表来自当前 ComfyUI。这里改的只影响这一次预览。</p>
+        </template>
         <el-input v-else-if="field.type === 'text'" v-model="field.value" type="textarea" :rows="3" />
         <el-input-number
           v-else-if="field.type === 'number'"
@@ -325,6 +331,27 @@ const BATCH_MAX = 8;
 const IMAGE_TYPES = new Set([ 'image/png', 'image/jpeg', 'image/webp' ]);
 const VIDEO_TYPES = new Set([ 'video/mp4', 'video/webm', 'video/quicktime' ]);
 const fields = ref([]);
+const widgetChoices = ref({});
+const SAMPLER_KEYS = new Set([ 'sampler_name', 'scheduler', 'sampler' ]);
+function samplerChoice(field) {
+  return field?.type === 'choice' && SAMPLER_KEYS.has(field.key);
+}
+function choiceOptions(field) {
+  const listed = widgetChoices.value[field.class_type]?.[field.key] || [];
+  const current = field.value == null ? '' : String(field.value);
+  if (current && !listed.includes(current)) return [ current, ...listed ];
+  return listed.length ? listed : (current ? [ current ] : []);
+}
+async function loadWidgetChoices(next) {
+  const types = [ ...new Set((next || []).filter(samplerChoice).map(field => field.class_type).filter(Boolean)) ];
+  if (!types.length) return;
+  try {
+    const data = await request('/comfy/widgets', { params: { types: types.join(',') } });
+    widgetChoices.value = { ...widgetChoices.value, ...(data?.nodes || {}) };
+  } catch {
+    /* 读不到列表时仍显示工作流里的当前值 */
+  }
+}
 const packs = ref([]);
 const characterPacks = computed(() => packs.value.filter(item => item.kind !== 'scene'));
 const scenePacks = computed(() => packs.value.filter(item => item.kind === 'scene'));
@@ -797,6 +824,7 @@ async function loadFields() {
     batchCount.value = 1;
     shownSeeds.value = [];
     fields.value = next;
+    await loadWidgetChoices(next);
   } catch (err) {
     ElMessage.error(err.message);
   } finally {

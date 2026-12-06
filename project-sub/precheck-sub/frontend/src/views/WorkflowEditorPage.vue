@@ -26,7 +26,13 @@
             </el-form-item>
             <el-form-item v-if="stepNodeIds.length" class="precheck-workflow-steps" label="默认步数">
               <el-input-number v-model="steps" :min="1" :max="50" :step="1" :controls="false" @change="writeSteps" />
-              <p class="precheck-module__hint">写入采样器的 steps。Z-Image Turbo 和 Qwen-Image 2.1 Turbo 用 8 步，Qwen-Image 2.1 用 25 步。预览里还可以临时改这一次的步数。</p>
+              <p class="precheck-module__hint">写入采样器的 steps。Z-Image Turbo 和 Qwen-Image 2.1 Turbo 用 8 步，Qwen-Image 2.1 用 25 步。MiniMax H3 生图是 6 步蒸馏，步数保持 6。预览里还可以临时改这一次的步数。</p>
+            </el-form-item>
+            <el-form-item v-for="item in choiceTargets" :key="`${item.id}:${item.key}`" class="precheck-workflow-steps" :label="choiceLabel(item)">
+              <el-select :model-value="item.value" filterable style="width: 280px" @change="value => writeChoice(item, value)">
+                <el-option v-for="name in choiceOptions(item)" :key="name" :label="name" :value="name" />
+              </el-select>
+              <p class="precheck-module__hint">选项来自当前 ComfyUI 的 {{ item.classType }}。改完后点保存，之后的生成才用新选项。预览里改的只影响这一次。</p>
             </el-form-item>
             <el-form-item v-if="fpsTargets.length" class="precheck-workflow-steps" label="每秒帧数">
               <el-input-number v-model="fps" :min="1" :max="120" :step="1" :precision="0" :controls="false" @change="writeFps" />
@@ -154,6 +160,50 @@ function stepNodeIdsOf(apiJson) {
     .map(([id]) => id);
 }
 const stepNodeIds = computed(() => stepNodeIdsOf(parseRawQuiet()));
+const CHOICE_KEYS = [ 'sampler_name', 'scheduler', 'sampler' ];
+const CHOICE_LABEL = { sampler_name: '采样器', scheduler: '调度器', sampler: '采样器' };
+const widgetChoices = ref({});
+function choiceTargetsOf(apiJson) {
+  const found = [];
+  if (!apiJson || typeof apiJson !== 'object' || Array.isArray(apiJson)) return found;
+  Object.entries(apiJson).forEach(([ id, node ]) => {
+    const inputs = node?.inputs;
+    if (!inputs) return;
+    CHOICE_KEYS.forEach(key => {
+      if (typeof inputs[key] === 'string') found.push({ id, key, classType: node.class_type || '', value: inputs[key] });
+    });
+  });
+  return found;
+}
+const choiceTargets = computed(() => choiceTargetsOf(parseRawQuiet()));
+const choiceTypeKey = computed(() => [ ...new Set(choiceTargets.value.map(item => item.classType).filter(Boolean)) ].sort().join(','));
+function choiceLabel(item) {
+  const base = CHOICE_LABEL[item.key] || item.key;
+  const same = choiceTargets.value.filter(other => other.key === item.key).length;
+  return same > 1 ? `${base}（${item.classType} ${item.id}）` : base;
+}
+function choiceOptions(item) {
+  const listed = widgetChoices.value[item.classType]?.[item.key] || [];
+  if (item.value && !listed.includes(item.value)) return [ item.value, ...listed ];
+  return listed.length ? listed : (item.value ? [ item.value ] : []);
+}
+async function loadChoices(types) {
+  const names = String(types || '').split(',').filter(Boolean);
+  if (!names.length) return;
+  try {
+    const data = await request('/comfy/widgets', { params: { types: names.join(',') } });
+    widgetChoices.value = { ...widgetChoices.value, ...(data?.nodes || {}) };
+  } catch {
+    /* 读不到列表时仍显示工作流里的当前值 */
+  }
+}
+function writeChoice(item, value) {
+  if (typeof value !== 'string' || !value) return;
+  const apiJson = parseRawQuiet();
+  if (!apiJson?.[item.id]?.inputs) return;
+  apiJson[item.id].inputs[item.key] = value;
+  raw.value = JSON.stringify(apiJson, null, 2);
+}
 function fpsTargetsOf(apiJson) {
   const found = [];
   if (!apiJson || typeof apiJson !== 'object' || Array.isArray(apiJson)) return found;
@@ -355,6 +405,7 @@ watch(raw, () => {
   syncFps();
   syncLora();
 });
+watch(choiceTypeKey, loadChoices, { immediate: true });
 watch(tab, value => {
   if (value !== 'preview') return;
   previewJson.value = parseRaw();
