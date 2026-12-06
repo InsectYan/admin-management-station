@@ -552,6 +552,14 @@ class ProjectController extends Controller {
     }
   }
 
+  async promptFailures() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.promptFailures(this.ctx.params.id, this.ctx.params.importId));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
   async saveFrame() {
     try {
       ok(this.ctx, await this.ctx.service.project.saveManualFrame(

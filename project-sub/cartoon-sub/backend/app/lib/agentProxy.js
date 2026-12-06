@@ -182,6 +182,10 @@ async function invokeSkillStream(ctx, { skill, action, payload, timeoutMs, signa
           failed = data.message || 'Agent 没有完成起草';
         }
       });
+      if (failed) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
     }
     if (failed) {
       throw wrapAgentError(null, { skill, action, status: 502, message: failed, errorCode: 'AGENT_STREAM' });

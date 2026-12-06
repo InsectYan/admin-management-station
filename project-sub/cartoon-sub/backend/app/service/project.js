@@ -2152,6 +2152,61 @@ class ProjectService extends Service {
     };
   }
 
+  traceReason(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return '失败';
+    try {
+      const parsed = JSON.parse(text);
+      const message = parsed?.message || parsed?.reply || parsed?.error || '';
+      return String(message || text).slice(0, 800);
+    } catch {
+      return text.slice(0, 800);
+    }
+  }
+
+  async promptFailures(projectId, importId) {
+    const chapter = await this.ctx.model.Import.findOne({
+      where: { id: importId, project_id: projectId },
+    });
+    if (!chapter || chapter.deleted_at) this.ctx.throw(404, '章节快照不存在');
+    const shots = await this.ctx.model.Shot.findAll({
+      where: { project_id: projectId, import_id: chapter.id },
+      order: listOrder(),
+    });
+    if (!shots.length) return [];
+    const traces = await this.ctx.model.PromptTrace.findAll({
+      where: { shot_id: shots.map(row => row.id) },
+      order: [[ 'id', 'DESC' ]],
+    });
+    const prompts = await this.ctx.model.Prompt.findAll({
+      where: { shot_id: shots.map(row => row.id) },
+    });
+    const promptByShot = new Map(prompts.map(row => [ Number(row.shot_id), row ]));
+    const ready = row => Boolean(
+      String(row?.positive_zh || '').trim()
+      && String(row?.frame_start_zh || '').trim()
+      && String(row?.frame_end_zh || '').trim(),
+    );
+    const grouped = new Map();
+    traces.forEach(row => {
+      const id = Number(row.shot_id);
+      if (!grouped.has(id)) grouped.set(id, []);
+      grouped.get(id).push(row);
+    });
+    return shots.filter(shot => !ready(promptByShot.get(Number(shot.id)))).map(shot => {
+      const list = grouped.get(Number(shot.id)) || [];
+      const row = list.find(item => String(item.error_json || '').trim() && item.status !== 'ok')
+        || list.find(item => String(item.error_json || '').trim())
+        || list[0];
+      return {
+        shot_id: shot.id,
+        shot_code: shot.shot_code || String(shot.id),
+        title: row?.title || '',
+        reason: row ? this.traceReason(row.error_json) : '没有写回视频提示词或首尾帧提示词',
+      };
+    });
+  }
+
   async workflowColumns(payload, shot) {
     const next = {
       workflow_id: shot.workflow_id || null,

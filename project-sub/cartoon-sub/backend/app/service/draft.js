@@ -938,10 +938,14 @@ class DraftService extends Service {
     const seedFacts = await this.shotFactText(project.id, [ seedShot.description, seedShot.dialogue ].join('\n'));
     seedShot.asset_facts = seedFacts;
     const prevShot = await this.previousShotContext(project.id, chapter.id, existing);
+    let claimError = null;
+    let claimResult = null;
     if (prevShot) seedShot.prev_shot = prevShot;
     const ensureRunning = () => {
       if (stop.stopped()) throw stopError();
     };
+    let boardResult;
+    try {
     this.executionRunId = await openRun(this.ctx, {
       app_key: 'cartoon',
       skill_name: 'cartoon-storyboard-skill',
@@ -953,8 +957,6 @@ class DraftService extends Service {
     this.executionStarted = Date.now();
     this.executionStatus = 'ok';
     this.executionError = '';
-    let boardResult;
-    try {
       ensureRunning();
       try {
         this.traceTitle = '单段扩写';
@@ -1306,22 +1308,27 @@ class DraftService extends Service {
         this.ctx.throw(502, message);
       }
       const result = await this.ctx.service.project.show(project.id);
-      finish(this.app, claim.row, null, result);
+      claimResult = result;
       return result;
     } catch (err) {
+      claimError = err;
       this.executionStatus = 'error';
       this.executionError = String(err?.message || '失败').slice(0, 300);
       if (!this.failureNoted) {
-        await this.rememberTrace(
-          existing, 'video', '生成中断', '',
-          tracePacket(seedShot),
-          err?.message || '生成提示词中断',
-          'error',
-        );
+        try {
+          await this.rememberTrace(
+            existing, 'video', '生成中断', '',
+            tracePacket(seedShot),
+            err?.message || '生成提示词中断',
+            'error',
+          );
+        } catch (traceErr) {
+          this.ctx.logger.warn('[cartoon] 失败记录没有写下 %s', traceErr.message);
+        }
       }
-      finish(this.app, claim.row, err);
       throw err;
     } finally {
+      finish(this.app, claim.row, claimError, claimResult);
       await closeRun(this.ctx, this.executionRunId, {
         status: this.executionStatus || 'ok',
         error_text: this.executionError || '',

@@ -125,6 +125,16 @@
   font-weight: 600;
   color: var(--cartoon-color-deep);
 }
+.cartoon-module__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.cartoon-module__head .cartoon-module__title { margin: 0; }
+.cartoon-batch-steps { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.cartoon-prompt-summary { margin-top: 8px; }
 .cartoon-module__hint {
   margin: 0 0 12px;
   color: var(--cartoon-color-primary);

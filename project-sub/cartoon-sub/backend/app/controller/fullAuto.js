@@ -88,6 +88,14 @@ class FullAutoController extends Controller {
     }
   }
 
+  async startSnapshotBatch() {
+    try {
+      ok(this.ctx, await this.ctx.service.fullAuto.startSnapshotBatch(this.ctx.params.id, this.ctx.request.body || {}));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
   async stop() {
     try {
       ok(this.ctx, await this.ctx.service.fullAuto.stop(this.ctx.params.id, this.ctx.params.runId));

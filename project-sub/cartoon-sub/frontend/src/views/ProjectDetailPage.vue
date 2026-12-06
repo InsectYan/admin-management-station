@@ -75,7 +75,14 @@
         </el-form>
       </div>
       <div class="cartoon-module">
-        <h3 class="cartoon-module__title">已有快照</h3>
+        <div class="cartoon-module__head">
+          <h3 class="cartoon-module__title">已有快照</h3>
+          <div class="cartoon-page-extra">
+            <el-button v-if="snapshotBatchLive" type="danger" plain @click="stopSnapshotBatch">停止</el-button>
+            <el-button type="primary" :disabled="snapshotBatchLive" @click="openSnapshotBatch">批量生成</el-button>
+          </div>
+        </div>
+        <p v-if="snapshotBatchLive" class="cartoon-module__hint">{{ pipelineRun?.message || '批量生成进行中' }}</p>
         <el-table :data="liveImports" row-key="id" class="cartoon-snap-table" empty-text="还没有章节快照">
           <el-table-column label="章节名称" min-width="180">
             <template #default="{ row }">
@@ -426,6 +433,7 @@
           <div v-if="selectedBoard" class="cartoon-entry-actions">
             <el-button-group>
               <el-button :disabled="flowBusy || autoRunning || promptBatchLive" :loading="promptBatchLive" @click="runAuto('prompt')">生成分镜提示词</el-button>
+              <el-button :disabled="!selectedBoard?.importId" @click="openPromptFails()">查看失败原因</el-button>
               <span v-if="promptBatchLive && paceText('prompt')" class="cartoon-pace">{{ paceText('prompt') }}</span>
               <el-button :disabled="flowBusy || autoRunning || promptBatchLive" @click="resetAuto('prompt')">重置</el-button>
             </el-button-group>
@@ -440,6 +448,10 @@
             <el-button type="danger" plain :disabled="!canStop" @click="stopWork">停止</el-button>
             <el-button type="primary" plain :disabled="!selectedBoard" @click="openDirector">导演台</el-button>
           </div>
+          <p v-if="selectedBoard && lastPromptSummary" class="cartoon-module__hint cartoon-prompt-summary">
+            上次提示词：成功 {{ lastPromptSummary.succeeded }}，失败 {{ lastPromptSummary.failed }}，跳过 {{ lastPromptSummary.skipped }}
+            <el-button v-if="lastPromptSummary.failed" link type="primary" @click="openPromptFails(true)">查看失败原因</el-button>
+          </p>
           <p v-if="selectedBoard" class="cartoon-module__hint">自动生成视频、全自动和对应重置都按每个镜头已经挂上的生视频工作流提交，不另选，也不改镜头上的工作流。重置只是这一轮视频从 0 条重新计。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。停用的镜头不参与全流程、自动和全自动，提示词、首尾帧和视频都会跳过。已经生成的上镜尾帧仍给下一镜使用，只有这份尾帧不在时才按首帧提示词补首帧。任务开始后再改镜头工作流，不会影响这一轮。这一镜有指定首帧就用指定首帧，否则用上镜尾帧；都没有才生成首帧。勾选尾帧时按该镜头的工作流生成尾帧并交给下一镜；不勾选则截取成片最后一帧交给下一镜。</p>
           <el-table v-if="selectedBoard" class="cartoon-shot-table" :data="boardPageRows" style="margin-top: 12px" @selection-change="onDirectorPick">
             <el-table-column type="selection" width="42" fixed="left" />
@@ -679,6 +691,66 @@
         </div>
       </template>
     </el-drawer>
+    <el-dialog v-model="batchOpen" title="批量生成" width="640px" append-to-body :close-on-click-modal="false">
+      <p class="cartoon-module__hint">按所选快照一轮一轮做。一个快照里勾选的步骤全部结束，才开始下一个快照。</p>
+      <el-form label-position="top">
+        <el-form-item label="快照">
+          <el-select v-model="batchImportIds" multiple filterable collapse-tags placeholder="选择快照" style="width: 100%">
+            <el-option v-for="item in liveImports" :key="item.id" :label="item.chapter_title || '未命名章节'" :value="item.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="功能">
+          <el-checkbox-group v-model="batchSteps" class="cartoon-batch-steps">
+            <el-checkbox value="script">生成剧本</el-checkbox>
+            <el-checkbox value="profiles">资产描述</el-checkbox>
+            <el-checkbox value="assets">资产生图</el-checkbox>
+            <el-checkbox value="storyboard">拆分镜头</el-checkbox>
+            <el-checkbox value="prompts">生成提示词</el-checkbox>
+            <el-checkbox value="video">生成视频</el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+        <el-form-item v-if="batchSteps.includes('assets')" label="资产生图">
+          <el-select v-model="batchAssetWorkflowId" filterable placeholder="选择文生图工作流" style="width: 100%" @change="syncBatchSize('asset')">
+            <el-option v-for="item in batchImageWorkflows" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+          <div class="cartoon-full-size">
+            <span>宽</span>
+            <el-input-number v-model="batchAssetWidth" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+            <span>高</span>
+            <el-input-number v-model="batchAssetHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+          </div>
+        </el-form-item>
+        <el-form-item v-if="batchSteps.includes('video')" label="生成视频">
+          <el-select v-model="batchVideoWorkflowId" filterable placeholder="选择生视频工作流" style="width: 100%" @change="syncBatchSize('video')">
+            <el-option v-for="item in batchVideoWorkflows" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+          <div class="cartoon-full-size">
+            <span>宽</span>
+            <el-input-number v-model="batchVideoWidth" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+            <span>高</span>
+            <el-input-number v-model="batchVideoHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="batchOpen = false">取消</el-button>
+        <el-button type="primary" :disabled="!batchReady" :loading="batchStarting" @click="submitSnapshotBatch">开始</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-model="promptFailOpen" title="提示词失败原因" width="760px" append-to-body>
+      <p v-if="lastPromptSummary" class="cartoon-module__hint">成功 {{ lastPromptSummary.succeeded }}，失败 {{ lastPromptSummary.failed }}，跳过 {{ lastPromptSummary.skipped }}</p>
+      <div class="cartoon-page-extra" style="margin-bottom: 12px">
+        <el-button :loading="promptFailLoading" @click="loadPromptFails">读取已保存的错误记录</el-button>
+      </div>
+      <el-table v-if="promptFailRows.length" v-loading="promptFailLoading" :data="promptFailRows" max-height="420">
+        <el-table-column label="镜头" width="140" prop="shot_code" />
+        <el-table-column label="步骤" width="140" prop="title" />
+        <el-table-column label="原因" min-width="280">
+          <template #default="{ row }">{{ row.reason || '失败' }}</template>
+        </el-table-column>
+      </el-table>
+      <el-empty v-if="!promptFailLoading && !promptFailRows.length" description="没有失败记录" />
+    </el-dialog>
     <el-dialog v-model="videoAutoOpen" title="自动生成视频" width="480px" :close-on-click-modal="false">
       <p class="cartoon-module__hint">本次只执行下拉框里勾选的镜头，并按镜头顺序排列。每个镜头用自己已经挂上的生视频工作流。有指定首帧就用指定首帧，否则用上镜尾帧，都没有才生成首帧。任务开始后，再改镜头上的工作流，不会影响这一轮。</p>
       <el-form label-position="top" @submit.prevent>
@@ -1557,9 +1629,149 @@ watch(videoAutoIds, (ids) => {
   videoAutoAll.value = total > 0 && count === total;
   videoAutoSome.value = count > 0 && count < total;
 }, { deep: true });
+const batchOpen = ref(false);
+const batchImportIds = ref([]);
+const batchSteps = ref([]);
+const batchAssetWorkflowId = ref(null);
+const batchVideoWorkflowId = ref(null);
+const batchAssetWidth = ref(1024);
+const batchAssetHeight = ref(1024);
+const batchVideoWidth = ref(1024);
+const batchVideoHeight = ref(1024);
+const batchStarting = ref(false);
+const promptFailOpen = ref(false);
+const promptFailRows = ref([]);
+const promptFailLoading = ref(false);
+const lastPromptSummary = ref(null);
+const snapshotBatchLive = computed(() => props.pipelineRun?.status === 'running' && props.pipelineRun?.run_kind === 'snapshot-batch');
+const batchImageWorkflows = computed(() => workflowChoices.value.filter(item => item.media === 'image' && !/反推|改图|图生图/.test(item.name || '')));
+const batchVideoWorkflows = computed(() => workflowChoices.value.filter(item => item.media === 'video'));
+const batchReady = computed(() => {
+  if (!batchImportIds.value.length || !batchSteps.value.length || batchStarting.value || snapshotBatchLive.value) return false;
+  if (batchSteps.value.includes('assets') && (!batchAssetWorkflowId.value || !sizeReady(batchAssetWidth.value, batchAssetHeight.value))) return false;
+  if (batchSteps.value.includes('video') && (!batchVideoWorkflowId.value || !sizeReady(batchVideoWidth.value, batchVideoHeight.value))) return false;
+  return true;
+});
+function snapSize(value, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 64) return fallback;
+  const snapped = Math.round(n / 32) * 32;
+  return Math.min(2048, Math.max(64, snapped));
+}
+function syncBatchSize(kind) {
+  const id = kind === 'asset' ? batchAssetWorkflowId.value : batchVideoWorkflowId.value;
+  const row = workflowChoices.value.find(item => item.id === id);
+  const width = snapSize(row?.width, 1024);
+  const height = snapSize(row?.height, 1024);
+  if (kind === 'asset') {
+    batchAssetWidth.value = width;
+    batchAssetHeight.value = height;
+  } else {
+    batchVideoWidth.value = width;
+    batchVideoHeight.value = height;
+  }
+}
+async function openSnapshotBatch() {
+  batchOpen.value = true;
+  if (workflowChoices.value.length) return;
+  try {
+    const inputs = await request('/generate-inputs');
+    workflowChoices.value = inputs?.workflows || [];
+  } catch (err) {
+    ElMessage.error(err.message || '工作流没有加载出来');
+  }
+}
+async function submitSnapshotBatch() {
+  if (!batchReady.value || !projectKey()) return;
+  batchStarting.value = true;
+  try {
+    await request(`/projects/${projectKey()}/snapshot-batch`, {
+      method: 'post',
+      data: {
+        import_ids: batchImportIds.value,
+        steps: batchSteps.value,
+        asset_workflow_id: batchAssetWorkflowId.value,
+        asset_width: batchAssetWidth.value,
+        asset_height: batchAssetHeight.value,
+        video_workflow_id: batchVideoWorkflowId.value,
+        video_width: batchVideoWidth.value,
+        video_height: batchVideoHeight.value,
+      },
+    });
+    batchOpen.value = false;
+    ElMessage.success('批量生成已开始，一个快照做完再进入下一个');
+  } catch (err) {
+    ElMessage.error(err.message || '没有开始');
+  } finally {
+    batchStarting.value = false;
+  }
+}
+async function stopSnapshotBatch() {
+  const id = props.pipelineRun?.id;
+  if (!id || props.pipelineRun?.run_kind !== 'snapshot-batch') return;
+  try {
+    await request(`/projects/${projectKey()}/full-auto/${id}/stop`, { method: 'post' });
+    ElMessage.info('已停止');
+  } catch (err) {
+    ElMessage.error(err.message || '没有停止');
+  }
+}
+function promptMemoryKey() {
+  const importId = selectedBoard.value?.importId;
+  if (!projectKey() || !importId) return '';
+  return `cartoon-prompt-fails:${projectKey()}:${importId}`;
+}
+function restorePromptSummary() {
+  lastPromptSummary.value = null;
+  promptFailRows.value = [];
+  const key = promptMemoryKey();
+  if (!key) return;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+    if (!saved) return;
+    lastPromptSummary.value = {
+      succeeded: Number(saved.succeeded) || 0,
+      failed: Number(saved.failed) || 0,
+      skipped: Number(saved.skipped) || 0,
+    };
+    promptFailRows.value = Array.isArray(saved.rows) ? saved.rows : [];
+  } catch {
+    lastPromptSummary.value = null;
+  }
+}
+function rememberPromptRun(succeeded, failed, skipped, rows) {
+  lastPromptSummary.value = { succeeded, failed, skipped };
+  promptFailRows.value = rows;
+  const key = promptMemoryKey();
+  if (!key) return;
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ succeeded, failed, skipped, rows }));
+  } catch {
+    // 浏览器不让写时，这一页仍看得到
+  }
+}
+async function loadPromptFails() {
+  const importId = selectedBoard.value?.importId;
+  if (!projectKey() || !importId) return;
+  promptFailLoading.value = true;
+  try {
+    const rows = await request(`/projects/${projectKey()}/imports/${importId}/prompt-failures`);
+    promptFailRows.value = Array.isArray(rows) ? rows : [];
+  } catch (err) {
+    ElMessage.error(err.message || '失败原因没有读出来');
+  } finally {
+    promptFailLoading.value = false;
+  }
+}
+async function openPromptFails(preferMemory) {
+  promptFailOpen.value = true;
+  if (preferMemory && promptFailRows.value.length) return;
+  await loadPromptFails();
+}
 watch(selectedImportKey, () => {
   scriptPage.value = 1;
   boardPage.value = 1;
+  restorePromptSummary();
 });
 watch(boardShots, (rows) => {
   const max = Math.max(1, Math.ceil(rows.length / boardPageSize.value));
@@ -2574,9 +2786,9 @@ async function generateShotOutline(item) {
   } finally {
     stopWatch();
     clearLlmPin();
-    if (note?.id) await pullSliceLog(note.id).catch(() => {});
     outliningId.value = null;
     unlockJob(token);
+    if (note?.id) await pullSliceLog(note.id).catch(() => {});
   }
 }
 async function clearScriptShots(item) {
@@ -3067,12 +3279,26 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
       const parts = [ `成功 ${succeeded}` ];
       if (failed) parts.push(`失败 ${failed}`);
       if (skipped) parts.push(`跳过 ${skipped}`);
+      if (mode === 'prompt' || mode === 'all') {
+        const rows = queue
+          .map(item => item.record)
+          .filter(row => row?.result === '失败')
+          .map(row => ({ shot_code: row.shotCode, title: row.action, reason: row.reason }));
+        rememberPromptRun(succeeded, failed, skipped, rows);
+        if (failed) promptFailOpen.value = true;
+      }
       if (failed) ElMessage.warning(`执行结束，${parts.join('，')}`);
       else if (skipped) ElMessage.success(`执行结束，${parts.join('，')}`);
       else ElMessage.success('执行结束');
     }
   } finally {
     clearLlmPin();
+    if (token === runMark.token) {
+      if (mode === 'prompt') promptBatchLive.value = false;
+      else autoRunning.value = false;
+    }
+    if (runMark.controller === controller) runMark.controller = null;
+    unlockJob(jobToken);
     if (noteId) {
       const status = stopped || signal.aborted ? 'stopped' : (failed ? 'failed' : 'success');
       const message = handedOff
@@ -3080,12 +3306,6 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
         : `成功 ${succeeded}，失败 ${failed}，跳过 ${skipped}`;
       await finishFlowNote(noteId, status, message);
     }
-    if (token === runMark.token) {
-      if (mode === 'prompt') promptBatchLive.value = false;
-      else autoRunning.value = false;
-    }
-    if (runMark.controller === controller) runMark.controller = null;
-    unlockJob(jobToken);
   }
   return { stopped: stopped || signal.aborted, failed, skipped, succeeded };
 }
@@ -3194,6 +3414,7 @@ watch(step, (value, previous) => {
 let serverRunTimer = null;
 let serverRunFlying = false;
 let serverRunAlive = true;
+let serverRunMisses = 0;
 const serverPollKey = '__cartoonServerRunTimer';
 function stopServerPoll() {
   const previous = window[serverPollKey];
@@ -3266,8 +3487,19 @@ async function syncServerRuns() {
     }
     const textLive = liveRuns.value.some(item => [ 'script', 'outline', 'prompt', 'prompt-form' ].includes(item.kind));
     busy = Boolean(runMark.running || runMark.promptLive || runMark.videoLive || textLive || jobRunning || tasksLive);
+    serverRunMisses = 0;
   } catch {
-    busy = Boolean(serverRunTimer);
+    serverRunMisses += 1;
+    if (serverRunMisses >= 3) {
+      liveRuns.value = [];
+      runMark.promptLive = false;
+      runMark.prompt.active = 0;
+      if (!runMark.controller && !promptBatchLive.value && !autoRunning.value) {
+        runMark.videoLive = false;
+        runMark.video.active = 0;
+      }
+    }
+    busy = serverRunMisses < 3 || promptBatchLive.value || autoRunning.value || Boolean(runMark.controller);
   } finally {
     serverRunFlying = false;
     if (!serverRunAlive || !busy) stopServerPoll();

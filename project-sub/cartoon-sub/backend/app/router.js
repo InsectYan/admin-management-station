@@ -149,6 +149,7 @@ module.exports = app => {
   router.put('/api/shots/:id/disabled', controller.project.setShotDisabled);
   router.put('/api/shots/:id', controller.project.updateShot);
   router.get('/api/shots/:id/prompt-traces', controller.project.promptTraces);
+  router.get('/api/projects/:id/imports/:importId/prompt-failures', controller.project.promptFailures);
   router.post('/api/projects/:id/shots/:shotId/frame', controller.project.saveFrame);
   router.get('/api/projects/:id/shots/:shotId/frame/:which', controller.project.frameFile);
   router.get('/api/projects/:id/audio', controller.project.audioBoard);
@@ -162,6 +163,7 @@ module.exports = app => {
   router.get('/api/projects/:id/full-auto/active', controller.fullAuto.active);
   router.get('/api/projects/:id/full-auto', controller.fullAuto.index);
   router.post('/api/projects/:id/full-auto', controller.fullAuto.start);
+  router.post('/api/projects/:id/snapshot-batch', controller.fullAuto.startSnapshotBatch);
   router.post('/api/projects/:id/full-auto/notes', controller.fullAuto.openNote);
   router.post('/api/projects/:id/full-auto/notes/:noteId', controller.fullAuto.patchNote);
   router.get('/api/projects/:id/full-auto/jobs/:jobId', controller.fullAuto.showJob);
