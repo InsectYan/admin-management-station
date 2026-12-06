@@ -50,6 +50,14 @@ class DirectorController extends Controller {
     }
   }
 
+  async stop() {
+    try {
+      ok(this.ctx, await this.ctx.service.director.stop(this.ctx.params.id));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
   async remove() {
     try {
       ok(this.ctx, await this.ctx.service.director.remove(this.ctx.params.id));

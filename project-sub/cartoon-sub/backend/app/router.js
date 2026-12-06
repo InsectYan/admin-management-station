@@ -159,6 +159,9 @@ module.exports = app => {
   router.post('/api/shots/:id/promote', controller.project.promoteShot);
   router.get('/api/generate-inputs', controller.project.generateInputs);
   router.get('/api/projects/:id/runs', controller.project.runs);
+  router.get('/api/local-queue', controller.project.localQueue);
+  router.post('/api/projects/:id/runs/stop', controller.project.stopRun);
+  router.post('/api/projects/:id/auto-jobs/stop', controller.project.stopAutoJobs);
   router.post('/api/projects/:id/generate/stop', controller.project.stopGenerate);
   router.get('/api/projects/:id/full-auto/active', controller.fullAuto.active);
   router.get('/api/projects/:id/full-auto', controller.fullAuto.index);
@@ -167,6 +170,7 @@ module.exports = app => {
   router.post('/api/projects/:id/full-auto/notes', controller.fullAuto.openNote);
   router.post('/api/projects/:id/full-auto/notes/:noteId', controller.fullAuto.patchNote);
   router.get('/api/projects/:id/full-auto/jobs/:jobId', controller.fullAuto.showJob);
+  router.post('/api/projects/:id/full-auto/stop-match', controller.fullAuto.stopMatch);
   router.post('/api/projects/:id/full-auto/jobs/:jobId/stop', controller.fullAuto.stopJob);
   router.get('/api/projects/:id/full-auto/:runId', controller.fullAuto.show);
   router.post('/api/projects/:id/full-auto/:runId/stop', controller.fullAuto.stop);
@@ -194,5 +198,6 @@ module.exports = app => {
   router.post('/api/projects/:id/director-takes', controller.director.create);
   router.put('/api/director-takes/:id', controller.director.update);
   router.post('/api/director-takes/:id/generate', controller.director.generate);
+  router.post('/api/director-takes/:id/stop', controller.director.stop);
   router.delete('/api/director-takes/:id', controller.director.remove);
 };

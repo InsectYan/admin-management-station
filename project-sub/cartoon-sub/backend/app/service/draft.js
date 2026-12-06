@@ -445,6 +445,14 @@ class DraftService extends Service {
   async suggestScript(projectId, importId) {
     const claim = begin(this.app, { projectId, kind: 'script', targetId: importId });
     if (claim.joined) return claim.done;
+    if (!this.ctx.state.localChain?.chainId) {
+      this.ctx.state.localChain = {
+        projectId,
+        chainId: `script:${importId}`,
+        chainLabel: '生成剧本',
+        content: '生成剧本',
+      };
+    }
     this.paceRow = claim.row;
     try {
       const result = await this.composeScript(projectId, importId, claim.signal);
@@ -681,6 +689,14 @@ class DraftService extends Service {
   async suggestShotOutline(projectId, importId, payload = {}) {
     const claim = begin(this.app, { projectId, kind: 'outline', targetId: importId });
     if (claim.joined) return claim.done;
+    if (!this.ctx.state.localChain?.chainId) {
+      this.ctx.state.localChain = {
+        projectId,
+        chainId: `outline:${importId}`,
+        chainLabel: '拆分镜头',
+        content: '拆分镜头',
+      };
+    }
     this.paceRow = claim.row;
     try {
       const result = await this.composeOutline(projectId, importId, payload, claim.signal);
@@ -890,6 +906,17 @@ class DraftService extends Service {
     if (sibling) return sibling.done;
     const claim = begin(this.app, { projectId: project.id, kind: fill ? 'prompt-fill' : 'prompt', targetId: existing.id });
     if (claim.joined) return claim.done;
+    if (payload.httpSignal) {
+      payload.httpSignal.addEventListener('abort', () => claim.controller.abort(), { once: true });
+    }
+    if (!this.ctx.state.localChain?.chainId) {
+      this.ctx.state.localChain = {
+        projectId: project.id,
+        chainId: String(payload.chain_id || `prompt:${existing.id}`),
+        chainLabel: payload.chain_label || (fill ? '自动生成视频' : '生成分镜提示词'),
+        content: '写提示词',
+      };
+    }
     this.paceRow = claim.row;
     const stop = {
       signal: claim.signal,

@@ -89,6 +89,7 @@ class AutoJobService extends Service {
       skipped_count: job.skipped_count,
       data_kind: job.data_kind || '',
       data_seq: Number(job.data_seq) || 0,
+      source: job.source || 'video',
       items: items.map(item => ({
         id: item.id,
         sort_order: item.sort_order,
@@ -119,7 +120,14 @@ class AutoJobService extends Service {
       order: [[ 'id', 'DESC' ]],
     });
     if (!job) return null;
-    return this.present(job, await this.itemsOf(job.id));
+    const live = await this.ctx.model.AutoJob.findAll({
+      where: { project_id: projectId, status: 'running' },
+      attributes: [ 'source' ],
+    });
+    return {
+      ...this.present(job, await this.itemsOf(job.id)),
+      running_sources: live.map(row => row.source || 'video'),
+    };
   }
 
   async recount(job) {
@@ -196,23 +204,13 @@ class AutoJobService extends Service {
     }
   }
 
-  async start(projectId, shotIds, videoCountValue, generateEnd, fresh) {
+  async start(projectId, shotIds, videoCountValue, generateEnd, fresh, source) {
     const project = await this.ctx.model.Project.findByPk(projectId);
     if (!project) this.ctx.throw(404, '项目不存在');
     const ids = [ ...new Set((Array.isArray(shotIds) ? shotIds : []).map(id => Number(id)).filter(id => id > 0)) ];
     if (!ids.length) this.ctx.throw(400, '请选择镜头');
     const perShot = Math.round(Number(videoCountValue == null || videoCountValue === '' ? 1 : videoCountValue));
     if (!Number.isInteger(perShot) || perShot < 1 || perShot > 8) this.ctx.throw(400, '每个镜头的视频条数需要是 1 到 8');
-    const active = await this.ctx.model.AutoJob.findOne({ where: { project_id: project.id, status: 'running' } });
-    if (active) this.ctx.throw(409, '已有自动生成在后台执行');
-    const liveVideo = await this.ctx.model.Task.findOne({
-      where: {
-        project_id: project.id,
-        status: [ 'queued', 'running', 'saving' ],
-        kind: VIDEO_KINDS,
-      },
-    });
-    if (liveVideo) this.ctx.throw(409, '上一条视频还没结束');
     const shots = await this.ctx.model.Shot.findAll({ where: { project_id: project.id, id: ids } });
     const byId = new Map(shots.map(shot => [ shot.id, shot ]));
     const ordered = ids.map(id => byId.get(id));
@@ -235,6 +233,7 @@ class AutoJobService extends Service {
       video_count: perShot,
       generate_end: generateEnd !== false,
       fresh: fresh === true || fresh === 1 || fresh === '1' || fresh === 'true',
+      source: source === 'all' ? 'all' : 'video',
       ...this.ctx.service.fullAuto.llmColumns(),
     });
     await this.ctx.model.AutoJobItem.bulkCreate(runnable.map((shot, index) => ({
@@ -253,14 +252,23 @@ class AutoJobService extends Service {
     return this.show(job.id);
   }
 
-  async halt(projectId) {
-    const jobs = await this.ctx.model.AutoJob.findAll({ where: { project_id: projectId, status: 'running' } });
+  async halt(projectId, options = {}) {
+    const where = { project_id: projectId, status: 'running' };
+    if (options.jobId) where.id = Number(options.jobId);
+    if (options.source === 'video') {
+      const { Op } = this.app.Sequelize;
+      where.source = { [Op.in]: [ 'video', '' ] };
+    } else if (options.source) {
+      where.source = options.source;
+    }
+    const jobs = await this.ctx.model.AutoJob.findAll({ where });
     for (const job of jobs) {
       this.ctx.service.fullAuto.abort(`job:${job.id}`);
+      await this.ctx.service.localQueue.cancelChain(`job:${job.id}`);
       await job.update({ status: 'stopped' });
       await this.ctx.model.AutoJobItem.update(
         { status: 'stopped', reason: '已停止' },
-        { where: { job_id: job.id, status: 'pending' } },
+        { where: { job_id: job.id, status: [ 'pending', 'running' ] } },
       );
     }
     return jobs.length;
@@ -394,6 +402,11 @@ class AutoJobService extends Service {
     const job = await this.ctx.model.AutoJob.findByPk(jobId);
     if (!job || job.status !== 'running') return;
     this.ctx.service.fullAuto.bindRunLlm(job);
+    this.ctx.state.localChain = {
+      projectId: job.project_id,
+      chainId: `job:${job.id}`,
+      chainLabel: job.source === 'all' ? '全自动执行' : '自动生成视频',
+    };
     const perShot = Math.max(1, Math.min(8, Math.round(Number(job.video_count) || 1)));
     for (let round = 0; round < perShot; round += 1) {
       const items = await this.itemsOf(job.id);

@@ -22,6 +22,10 @@
       </button>
     </aside>
     <RegionLoad class="cartoon-workbench__main" :loading="entryLoading || voiceLoading">
+      <div class="cartoon-pipeline-bar cartoon-local-bar">
+        <button type="button" class="cartoon-local-bar__queue" @click="openLocalQueue">{{ localQueueText }}</button>
+        <el-button size="small" type="danger" plain @click="stopAllWork">停止全部</el-button>
+      </div>
       <div v-if="pipeline?.status === 'running'" class="cartoon-pipeline-bar">
         <span class="cartoon-pipeline-bar__text">{{ pipeline.message || '全流程正在执行' }}<i class="cartoon-pipeline-bar__dots"></i></span>
         <span v-if="pipelineElapsed" class="cartoon-pipeline-bar__time">已进行 {{ pipelineElapsed }}</span>
@@ -34,17 +38,21 @@
           <el-button v-for="item in customNodes" :key="item.node_key" @click="runCustom(item)">运行{{ item.title }}</el-button>
         </div>
       </section>
-      <ProjectDetailPage v-if="scriptStep" :key="projectId" :forced-step="scriptStep" :nav-target="navTarget" :launch-shot-id="launchShotId" :pipeline-running="pipelineRunning" :pipeline-run="pipeline" @saved="load(false)" />
-      <DirectorPage v-else-if="node === 'director'" />
+      <ProjectDetailPage v-if="scriptStep" :key="projectId" :forced-step="scriptStep" :nav-target="navTarget" :launch-shot-id="launchShotId" :pipeline-running="pipelineRunning" :pipeline-run="pipeline" :stop-all-token="stopAllToken" @saved="load(false)" />
+      <DirectorPage v-else-if="node === 'director'" :stop-all-token="stopAllToken" />
       <FullAutoPage v-else-if="node === 'pipeline'" />
       <section v-else-if="node === 'assets'" class="cartoon-module cartoon-asset-page">
         <div class="cartoon-asset-head">
           <h3 class="cartoon-module__title">资产</h3>
           <div class="cartoon-asset-head__actions">
-            <el-button type="primary" plain :disabled="pipelineRunning" @click="startAssetProfiles">生成资产描述</el-button>
             <el-button-group>
-              <el-button type="primary" plain :disabled="!scriptImport || pipelineRunning" @click="openAssetGenerate(false)">自动生成</el-button>
-              <el-button type="primary" plain :disabled="!scriptImport || pipelineRunning" @click="openAssetGenerate(true)">重置</el-button>
+              <el-button type="primary" plain @click="startAssetProfiles">生成资产描述</el-button>
+              <el-button type="danger" plain :disabled="!profilesLive" @click="stopAssetProfiles">停止</el-button>
+            </el-button-group>
+            <el-button-group>
+              <el-button type="primary" plain :disabled="!scriptImport" @click="openAssetGenerate(false)">自动生成</el-button>
+              <el-button type="primary" plain :disabled="!scriptImport" @click="openAssetGenerate(true)">重置</el-button>
+              <el-button type="danger" plain :disabled="!assetsLive" @click="stopAssetPictures">停止</el-button>
             </el-button-group>
             <el-button type="primary" @click="openAssetCreate">新增</el-button>
             <el-button type="danger" plain :disabled="!assets.length" @click="clearAssets">一键清除</el-button>
@@ -464,6 +472,16 @@
         <LoadMask :loading="workflowLoading" />
       </div>
     </el-dialog>
+    <el-dialog v-model="localQueueOpen" title="本地排队" width="760px" append-to-body>
+      <el-table :data="localQueue.items || []" empty-text="没有本地任务" size="small">
+        <el-table-column prop="project_name" label="项目" min-width="140" />
+        <el-table-column prop="chain_label" label="工作流或单独任务" min-width="160" />
+        <el-table-column prop="content" label="任务内容" min-width="120" />
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">{{ row.status === 'running' ? '执行中' : '排队' }}</template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
   </div>
 </template>
 
@@ -785,6 +803,22 @@ const node = computed(() => {
 const scriptStep = computed(() => stepByNode[node.value] || 0);
 const pipeline = ref(null);
 const pipelineRunning = computed(() => pipeline.value?.status === 'running');
+const stopAllToken = ref(0);
+const localQueue = ref({ items: [] });
+const localQueueOpen = ref(false);
+const runningKinds = computed(() => {
+  const kinds = pipeline.value?.running_kinds;
+  if (Array.isArray(kinds) && kinds.length) return kinds;
+  return pipeline.value?.status === 'running' && pipeline.value?.run_kind ? [ pipeline.value.run_kind ] : [];
+});
+const profilesLive = computed(() => runningKinds.value.includes('profiles'));
+const assetsLive = computed(() => runningKinds.value.includes('assets'));
+const localQueueText = computed(() => {
+  const items = localQueue.value?.items || [];
+  if (!items.length) return '本地任务空闲';
+  const waiting = items.filter(item => item.status !== 'running').length;
+  return `本地排队 ${waiting}`;
+});
 const nowTick = ref(Date.now());
 let pipelineTimer = 0;
 let pipelineClock = 0;
@@ -805,9 +839,46 @@ const pipelineElapsed = computed(() => {
   if (!Number.isFinite(start)) return '';
   return formatSpan(nowTick.value - start);
 });
+async function loadLocalQueue() {
+  try {
+    localQueue.value = await request('/local-queue') || { items: [] };
+  } catch {
+    localQueue.value = { items: [] };
+  }
+}
+function openLocalQueue() {
+  localQueueOpen.value = true;
+  loadLocalQueue();
+}
+async function stopAllWork() {
+  stopAllToken.value += 1;
+  try {
+    await request(`/projects/${projectKey()}/generate/stop`, { method: 'post' });
+    await loadPipeline();
+    ElMessage.info('已停止当前项目的全部工作');
+  } catch (err) {
+    ElMessage.error(err.message || '没有停止');
+  }
+}
+async function stopMatched(scopes, doneText) {
+  try {
+    await request(`/projects/${projectKey()}/full-auto/stop-match`, { method: 'post', data: { scopes } });
+    await loadPipeline();
+    ElMessage.info(doneText);
+  } catch (err) {
+    ElMessage.error(err.message || '没有停止');
+  }
+}
+function stopAssetProfiles() {
+  return stopMatched([ 'profiles' ], '已停止生成资产描述');
+}
+function stopAssetPictures() {
+  return stopMatched([ 'assets', 'assets-reset' ], '已停止设定图');
+}
 async function loadPipeline() {
   const id = projectKey();
   if (!id) return;
+  loadLocalQueue();
   try {
     pipeline.value = await request(`/projects/${id}/full-auto/active`);
   } catch {
@@ -819,7 +890,7 @@ async function stopPipeline() {
   try {
     await request(`/projects/${projectKey()}/full-auto/${pipeline.value.id}/stop`, { method: 'post' });
     await loadPipeline();
-    ElMessage.info('已停止全流程');
+    ElMessage.info('已停止这条流程');
   } catch (err) {
     ElMessage.error(err.message || '没有停止');
   }
@@ -1233,15 +1304,13 @@ function assetSizeReady(width, height) {
     && width % 32 === 0 && height % 32 === 0;
 }
 const assetGenerateReady = computed(() => Boolean(scriptImport.value && assetGenerateWorkflowId.value)
-  && assetSizeReady(assetGenerateWidth.value, assetGenerateHeight.value)
-  && !pipelineRunning.value);
+  && assetSizeReady(assetGenerateWidth.value, assetGenerateHeight.value));
 function syncAssetGenerateSize() {
   const row = assetGenerateWorkflows.value.find(item => item.id === assetGenerateWorkflowId.value);
   assetGenerateWidth.value = Number(row?.width) > 0 ? Number(row.width) : 1024;
   assetGenerateHeight.value = Number(row?.height) > 0 ? Number(row.height) : 1024;
 }
 async function startAssetProfiles() {
-  if (pipelineRunning.value) return;
   try {
     await ElMessageBox.confirm(
       '从第一章读到最后一章，写出人物和场景的基础描述。不生图。已经有设定图的描述保持不动。',
@@ -1260,7 +1329,7 @@ async function startAssetProfiles() {
   }
 }
 async function openAssetGenerate(reset = false) {
-  if (!scriptImport.value || pipelineRunning.value) return;
+  if (!scriptImport.value) return;
   assetGenerateReset.value = Boolean(reset);
   assetGenerateOpen.value = true;
   if (assetGenerateWorkflows.value.length) return;
@@ -1558,6 +1627,15 @@ onUnmounted(() => {
   background: #f4f8f5;
   border: 1px solid #d5e6db;
   border-radius: 8px;
+}
+.cartoon-local-bar { justify-content: space-between; }
+.cartoon-local-bar__queue {
+  border: 0;
+  background: transparent;
+  color: #1f3d2c;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
 }
 .cartoon-pipeline-bar__text { color: #1f3d2c; }
 .cartoon-pipeline-bar__dots::after {

@@ -222,6 +222,8 @@ const kindNames = {
   prompt_video: '提示词+视频',
   assets: '设定图',
   profiles: '资产描述',
+  'snapshot-batch': '批量生成',
+  'snapshot-video': '批量视频',
 };
 
 const route = useRoute();

@@ -34,6 +34,7 @@ module.exports = app => {
     llm_profile: { type: STRING(80), allowNull: false, defaultValue: '' },
     max_tokens: { type: INTEGER, allowNull: false, defaultValue: 0 },
     data_kind: { type: STRING(32), allowNull: false, defaultValue: '' },
+    source: { type: STRING(16), allowNull: false, defaultValue: '' },
     data_seq: { type: INTEGER, allowNull: false, defaultValue: 0 },
   }, {
     tableName: 'cartoon_auto_jobs',

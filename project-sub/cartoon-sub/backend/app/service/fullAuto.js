@@ -254,6 +254,22 @@ class FullAutoService extends Service {
     };
   }
 
+  bindLocalChain(run) {
+    const scope = String(run?.scope || '');
+    const chainLabel = scope === 'profiles'
+      ? '资产描述'
+      : (scope === 'assets' || scope === 'assets-reset'
+        ? '设定图'
+        : (scope === 'snapshot-video'
+          ? '批量视频'
+          : (scope === 'snapshot-batch' ? '批量生成' : '全流程')));
+    this.ctx.state.localChain = {
+      projectId: run.project_id,
+      chainId: `full:${run.id}`,
+      chainLabel,
+    };
+  }
+
   bindRunLlm(run) {
     const profile = String(run?.llm_profile || '').trim();
     const maxTokens = Number(run?.max_tokens);
@@ -342,6 +358,11 @@ class FullAutoService extends Service {
     });
     return [ ...rows.map(row => this.summary(row)), ...jobs.map(job => this.jobSummary(job, itemsByJob.get(Number(job.id)) || [])) ]
       .sort((left, right) => new Date(right.created_at || 0) - new Date(left.created_at || 0));
+  }
+
+  isSnapshotRun(run) {
+    const scope = String(run?.scope || '');
+    return scope === 'snapshot-batch' || scope === 'snapshot-video';
   }
 
   kindOf(run) {
@@ -511,11 +532,24 @@ class FullAutoService extends Service {
   }
 
   async active(projectId) {
-    const row = await this.ctx.model.FullRun.findOne({
+    const rows = await this.ctx.model.FullRun.findAll({
       where: this.pipelineWhere(projectId),
       order: [[ 'id', 'DESC' ]],
     });
-    return row ? this.summary(row) : null;
+    if (!rows.length) return null;
+    return {
+      ...this.summary(rows[0]),
+      running_kinds: rows.map(row => this.kindOf(row)),
+      running_batches: rows
+        .filter(row => row.scope === 'snapshot-batch' || row.scope === 'snapshot-video')
+        .map(row => ({
+          id: row.id,
+          scope: row.scope,
+          run_kind: this.kindOf(row),
+          message: row.message || '',
+          import_id: row.import_id,
+        })),
+    };
   }
 
   async show(projectId, runId) {
@@ -543,8 +577,6 @@ class FullAutoService extends Service {
       where: { id: payload.import_id, project_id: project.id },
     });
     if (!chapter || chapter.deleted_at) this.ctx.throw(404, '章节快照不存在');
-    const running = await this.ctx.model.FullRun.findOne({ where: this.pipelineWhere(project.id) });
-    if (running) this.ctx.throw(409, '已有全流程在执行');
     const assetWorkflow = await this.imageChoice(payload.asset_workflow_id);
     const frameWorkflow = await this.imageChoice(payload.frame_workflow_id, { allowReference: true });
     const assetSize = imageSize(payload.asset_width, payload.asset_height);
@@ -596,8 +628,6 @@ class FullAutoService extends Service {
       || (Array.isArray(script.characters) && script.characters.length);
     if (!hasScript) this.ctx.throw(400, '还没有剧本');
     if (!this.sheetPlan(chapter).length) this.ctx.throw(400, '剧本里没有可生成的人物或场景');
-    const running = await this.ctx.model.FullRun.findOne({ where: this.pipelineWhere(project.id) });
-    if (running) this.ctx.throw(409, '已有全流程在执行');
     const assetWorkflow = await this.imageChoice(payload.asset_workflow_id);
     const assetSize = imageSize(payload.asset_width, payload.asset_height);
     const run = await this.ctx.model.FullRun.create({
@@ -641,8 +671,6 @@ class FullAutoService extends Service {
     });
     const first = chapters.find(row => String(row.body || '').trim());
     if (!first) this.ctx.throw(400, '没有可读取的章节正文');
-    const running = await this.ctx.model.FullRun.findOne({ where: this.pipelineWhere(project.id) });
-    if (running) this.ctx.throw(409, '已有全流程在执行');
     const run = await this.ctx.model.FullRun.create({
       project_id: project.id,
       import_id: first.id,
@@ -686,9 +714,13 @@ class FullAutoService extends Service {
     const project = await this.ctx.model.Project.findByPk(projectId);
     if (!project) this.ctx.throw(404, '项目不存在');
     const order = [ 'script', 'profiles', 'assets', 'storyboard', 'prompts', 'video' ];
+    const videoOnly = payload.mode === 'video';
+    const dropped = new Set([ 'script', 'profiles', 'storyboard', 'prompts' ]);
     const picked = new Set((Array.isArray(payload.steps) ? payload.steps : []).map(item => String(item)));
-    const steps = order.filter(key => picked.has(key));
+    const steps = order.filter(key => picked.has(key) && (!videoOnly || !dropped.has(key)));
     if (!steps.length) this.ctx.throw(400, '至少勾选一项');
+    const scope = videoOnly ? 'snapshot-video' : 'snapshot-batch';
+    const batchName = videoOnly ? '批量视频' : '批量生成';
     const wanted = [];
     const seen = new Set();
     (Array.isArray(payload.import_ids) ? payload.import_ids : []).forEach(id => {
@@ -704,8 +736,6 @@ class FullAutoService extends Service {
     const byId = new Map(chapters.map(row => [ Number(row.id), row ]));
     const list = wanted.map(id => byId.get(id)).filter(Boolean);
     if (list.length !== wanted.length) this.ctx.throw(404, '有快照不在这个项目里');
-    const running = await this.ctx.model.FullRun.findOne({ where: this.pipelineWhere(project.id) });
-    if (running) this.ctx.throw(409, '已有全流程在执行');
     let assetWorkflow = null;
     let assetSize = { width: 0, height: 0 };
     if (steps.includes('assets')) {
@@ -722,6 +752,10 @@ class FullAutoService extends Service {
       frameWorkflow = assetWorkflow || await this.defaultImageWorkflow();
     }
     const first = list[0];
+    const live = await this.ctx.model.FullRun.findOne({
+      where: { project_id: project.id, status: 'running', scope },
+    });
+    if (live) this.ctx.throw(409, videoOnly ? '已有批量视频在执行' : '已有批量生成在执行');
     const plan = { import_ids: list.map(row => row.id), steps, cursor: 0, issues: [] };
     const run = await this.ctx.model.FullRun.create({
       project_id: project.id,
@@ -729,7 +763,7 @@ class FullAutoService extends Service {
       chapter_title: first.chapter_title || '未命名章节',
       status: 'running',
       current_node: steps[0],
-      message: `准备批量生成，共 ${list.length} 个快照`,
+      message: `准备${batchName}，共 ${list.length} 个快照`,
       nodes: JSON.stringify({ _plan: plan }),
       log: '[]',
       asset_workflow_id: assetWorkflow?.id || 0,
@@ -743,14 +777,14 @@ class FullAutoService extends Service {
       frame_width: videoSize.width,
       frame_height: videoSize.height,
       fresh: false,
-      scope: 'snapshot-batch',
-      run_kind: 'snapshot-batch',
+      scope,
+      run_kind: scope,
       ...this.llmColumns(),
     });
     const runId = run.id;
     setImmediate(() => {
       this.app.createAnonymousContext().service.fullAuto.walk(runId)
-        .catch(err => this.app.logger.error('[cartoon] 批量生成中断 %s', err));
+        .catch(err => this.app.logger.error('[cartoon] %s中断 %s', batchName, err));
     });
     return this.summary(run);
   }
@@ -906,15 +940,36 @@ class FullAutoService extends Service {
       await this.pushLog(run, run.current_node || 'script', '已停止');
     }
     if (!live.length) return { stopped: notes.length };
-    cancelProject(this.app, projectId);
+    if (!runId) cancelProject(this.app, projectId);
     for (const run of live) {
-      this.abort(run.id);
+      this.abort(this.signalKey(run));
+      await this.ctx.service.localQueue.cancelChain(this.signalKey(run).startsWith('job:') ? this.signalKey(run) : `full:${run.id}`);
       await run.update({ status: 'stopped', message: '已停止' });
       await this.cancelTasks(run);
       await this.dropTemp(run);
       await this.pushLog(run, run.current_node || 'video', '已停止');
     }
     return { stopped: runs.length };
+  }
+
+  async stopMatch(projectId, payload = {}) {
+    const where = {
+      project_id: projectId,
+      status: 'running',
+      scope: { [Op.ne]: 'note' },
+    };
+    if (payload.import_id) where.import_id = Number(payload.import_id) || 0;
+    const runs = await this.ctx.model.FullRun.findAll({ where });
+    const scopes = (Array.isArray(payload.scopes) ? payload.scopes : []).map(item => String(item));
+    const picked = scopes.length
+      ? runs.filter(run => scopes.includes(String(run.scope || 'all')))
+      : runs;
+    let stopped = 0;
+    for (const run of picked) {
+      const result = await this.stop(projectId, run.id);
+      stopped += Number(result?.stopped) || 0;
+    }
+    return { stopped };
   }
 
   async resume() {
@@ -1146,7 +1201,8 @@ class FullAutoService extends Service {
     const nodes = read();
     const issues = Array.isArray(nodes._plan?.issues) ? nodes._plan.issues : [];
     const hadFault = this.hadFault(nodes) || issues.length > 0;
-    const message = hadFault ? '批量生成已走完，有单条失败已跳过' : '批量生成已完成';
+    const batchName = run.scope === 'snapshot-video' ? '批量视频' : '批量生成';
+    const message = hadFault ? `${batchName}已走完，有单条失败已跳过` : `${batchName}已完成`;
     await run.update({
       status: hadFault ? 'exception' : 'success',
       current_node: 'done',
@@ -1167,11 +1223,12 @@ class FullAutoService extends Service {
     }
     try {
       this.bindRunLlm(run);
+      this.bindLocalChain(run);
       const modelText = this.modelLine(run);
       if (modelText && !parseJson(run.log, []).some(line => String(line?.text || '').startsWith('本次模型'))) {
         await this.pushLog(run, run.current_node || 'script', modelText);
       }
-      if (run.scope === 'snapshot-batch') {
+      if (this.isSnapshotRun(run)) {
         await this.walkSnapshotBatch(run);
         return;
       }
@@ -1251,7 +1308,7 @@ class FullAutoService extends Service {
   async stepScript(run) {
     const current = await this.ctx.model.Import.findByPk(run.import_id);
     const existing = current?.script_data?.scenes;
-    const rewrite = run.fresh || run.scope === 'snapshot-batch';
+    const rewrite = run.fresh || this.isSnapshotRun(run);
     if (!rewrite && Array.isArray(existing) && existing.length) {
       const source = String(current.body || '');
       const settled = settleScript(current.script_data, source, 0);
@@ -1490,7 +1547,7 @@ class FullAutoService extends Service {
     const count = await this.ctx.model.Shot.count({
       where: { project_id: run.project_id, import_id: run.import_id },
     });
-    if (!run.fresh && run.scope !== 'snapshot-batch' && count) {
+    if (!run.fresh && !this.isSnapshotRun(run) && count) {
       await this.pushLog(run, 'storyboard', `已有 ${count} 条分镜`);
       return;
     }
@@ -1578,7 +1635,7 @@ class FullAutoService extends Service {
 
   async shotVideoChoice(shot, run) {
     const code = shot.shot_code || shot.id;
-    if (run?.scope === 'snapshot-batch' && Number(run.video_workflow_id) > 0) {
+    if (this.isSnapshotRun(run) && Number(run.video_workflow_id) > 0) {
       const rows = await this.ctx.service.generate.choices();
       const chosen = rows.find(item => item.id === Number(run.video_workflow_id) && item.media === 'video');
       if (!chosen) throw new Error('这一轮选的不是生视频工作流');
@@ -1696,7 +1753,7 @@ class FullAutoService extends Service {
         try {
           const hadWorkflow = Number(shot.workflow_id) || 0;
           videoChoice = await this.shotVideoChoice(shot, run);
-          if (run.scope === 'snapshot-batch' && Number(run.video_workflow_id) > 0) {
+          if (this.isSnapshotRun(run) && Number(run.video_workflow_id) > 0) {
             await this.pushLog(run, 'video', `${code} 使用「${videoChoice.name}」`);
           } else if (!hadWorkflow) {
             await this.pushLog(run, 'video', `${code} 没有单独指定工作流，使用「${videoChoice.name}」`);
@@ -1836,8 +1893,8 @@ class FullAutoService extends Service {
           return fitDurationSec(proposed, shot.dialogue, proposed);
         })(),
         seed: this.takeSeed(run),
-        width: run.scope === 'snapshot-batch' ? run.frame_width : undefined,
-        height: run.scope === 'snapshot-batch' ? run.frame_height : undefined,
+        width: this.isSnapshotRun(run) ? run.frame_width : undefined,
+        height: this.isSnapshotRun(run) ? run.frame_height : undefined,
         generate_end: wantEnd,
         chain_batch: batchIndex,
         chain_tail: tailIndex,

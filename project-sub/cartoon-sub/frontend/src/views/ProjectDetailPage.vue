@@ -78,11 +78,16 @@
         <div class="cartoon-module__head">
           <h3 class="cartoon-module__title">已有快照</h3>
           <div class="cartoon-page-extra">
-            <el-button v-if="snapshotBatchLive" type="danger" plain @click="stopSnapshotBatch">停止</el-button>
-            <el-button type="primary" :disabled="snapshotBatchLive" @click="openSnapshotBatch">批量生成</el-button>
+            <el-button-group>
+              <el-button type="primary" :disabled="snapshotBatchLive" @click="openSnapshotBatch('generate')">批量生成</el-button>
+              <el-button type="danger" plain :disabled="!snapshotBatchLive" @click="stopSnapshotBatch">停止</el-button>
+              <el-button type="primary" :disabled="snapshotVideoLive" @click="openSnapshotBatch('video')">批量视频</el-button>
+              <el-button type="danger" plain :disabled="!snapshotVideoLive" @click="stopSnapshotVideo">停止</el-button>
+            </el-button-group>
           </div>
         </div>
-        <p v-if="snapshotBatchLive" class="cartoon-module__hint">{{ pipelineRun?.message || '批量生成进行中' }}</p>
+        <p v-if="snapshotBatchLive" class="cartoon-module__hint">{{ batchRunMessage('snapshot-batch') }}</p>
+        <p v-if="snapshotVideoLive" class="cartoon-module__hint">{{ batchRunMessage('snapshot-video') }}</p>
         <el-table :data="liveImports" row-key="id" class="cartoon-snap-table" empty-text="还没有章节快照">
           <el-table-column label="章节名称" min-width="180">
             <template #default="{ row }">
@@ -133,12 +138,12 @@
           <el-table-column label="操作" width="460" fixed="right" class-name="cartoon-ops-cell">
             <template #default="{ row }">
               <div class="cartoon-snap__actions">
-                <el-button type="primary" :disabled="!canMake() || autoModeId === row.id || flowBusy || scriptBusy(row.id)" :loading="scriptBusy(row.id)" @click="generateScript(row)">生成剧本</el-button>
+                <el-button type="primary" :disabled="!canMake() || autoModeId === row.id || scriptBusy(row.id)" :loading="scriptBusy(row.id)" @click="generateScript(row)">生成剧本</el-button>
                 <span v-if="paceText('script', row.id)" class="cartoon-pace">{{ paceText('script', row.id) }}</span>
-                <el-button v-if="scriptBusy(row.id) || outlineBusy(row.id)" type="danger" plain @click="stopWork">停止</el-button>
+                <el-button v-if="chapterFlowLive(row)" type="danger" plain @click="stopChapterFlow(row)">停止</el-button>
                 <el-button-group>
-                  <el-button :disabled="!canMake() || autoModeId === row.id || flowBusy || scriptBusy(row.id) || outlineBusy(row.id)" title="从剧本一直做到视频" @click="runFullAuto(row)">全流程</el-button>
-                  <el-button type="primary" :disabled="!canMake() || flowBusy || scriptBusy(row.id) || outlineBusy(row.id)" :loading="autoModeId === row.id || scriptBusy(row.id) || outlineBusy(row.id)" title="先生成剧本，再按剧本拆分分镜" @click="runSemiAuto(row)">到分镜</el-button>
+                  <el-button :disabled="!canMake() || autoModeId === row.id || scriptBusy(row.id) || outlineBusy(row.id)" title="从剧本一直做到视频" @click="runFullAuto(row)">全流程</el-button>
+                  <el-button type="primary" :disabled="!canMake() || scriptBusy(row.id) || outlineBusy(row.id)" :loading="autoModeId === row.id || scriptBusy(row.id) || outlineBusy(row.id)" title="先生成剧本，再按剧本拆分分镜" @click="runSemiAuto(row)">到分镜</el-button>
                 </el-button-group>
                 <el-button v-if="hasScript(row)" type="primary" plain @click="openScriptPage(row)">查看剧本</el-button>
                 <el-button type="danger" plain :disabled="!canMake()" @click="removeSnapshot(row)">删除快照</el-button>
@@ -155,7 +160,7 @@
           <div style="display: flex; flex-wrap: wrap; gap: 8px">
           <el-button @click="goSnapshotPage">返回快照页</el-button>
           <el-button type="primary" plain @click="goShotsPage">镜头</el-button>
-          <el-button type="danger" plain :disabled="!canStop" @click="stopWork">停止</el-button>
+          <el-button type="danger" plain :disabled="!canStop" @click="stopWork">停止全部</el-button>
         </div>
       </div>
       <div class="cartoon-board">
@@ -185,14 +190,14 @@
               <el-button
                 type="primary"
                 plain
-                :disabled="!canMake() || flowBusy || scriptBusy(scriptSnapshot.id)"
+                :disabled="!canMake() || scriptBusy(scriptSnapshot.id)"
                 :loading="scriptBusy(scriptSnapshot.id)"
                 @click="generateScript(scriptSnapshot)"
               >重新生成剧本</el-button>
               <span v-if="paceText('script', scriptSnapshot.id)" class="cartoon-pace">{{ paceText('script', scriptSnapshot.id) }}</span>
               <el-button
                 type="primary"
-                :disabled="!canMake() || flowBusy || outlineBusy(scriptSnapshot.id) || !(scriptSnapshot.script_data?.scenes || []).length"
+                :disabled="!canMake() || outlineBusy(scriptSnapshot.id) || !(scriptSnapshot.script_data?.scenes || []).length"
                 :loading="outlineBusy(scriptSnapshot.id)"
                 @click="generateShotOutline(scriptSnapshot)"
               >拆分分镜</el-button>
@@ -215,7 +220,7 @@
                 <div class="cartoon-board__head">
                   <el-button :disabled="!canMake()" @click="openRoster('character')">新增人物</el-button>
                   <el-button :disabled="!canMake()" @click="openRoster('scene')">新增场景</el-button>
-                  <el-button type="primary" plain :disabled="!canMake() || flowBusy || !missingRoster.length" @click="ensureRosterAssets">补齐缺少的资产</el-button>
+                  <el-button type="primary" plain :disabled="!canMake() || !missingRoster.length" @click="ensureRosterAssets">补齐缺少的资产</el-button>
                 </div>
                 <h4>人物</h4>
                 <el-empty v-if="!(activeScriptData.characters || []).length" description="还没有人物" />
@@ -345,7 +350,7 @@
                     active-text="启用"
                     inactive-text="停用"
                     :loading="shotSwitchingId === row.id"
-                    :disabled="!canMake() || autoRunning || promptBatchLive || runMark.videoLive || flowBusy || shotSwitchingId === row.id"
+                    :disabled="!canMake() || autoRunning || promptBatchLive || runMark.videoLive || shotSwitchingId === row.id"
                     @change="value => toggleShotEnabled(row, value)"
                   />
                 </template>
@@ -355,7 +360,7 @@
                   <el-button
                     link
                     type="primary"
-                    :disabled="!canMake() || flowBusy || promptBusy(row.id) || row.disabled"
+                    :disabled="!canMake() || promptBusy(row.id) || row.disabled"
                     @click="expandOutlineRow(row)"
                   >生成分镜提示词</el-button>
                   <el-button link type="danger" :disabled="!canMake() || row.disabled" @click="removeShot(row)">删除</el-button>
@@ -432,20 +437,23 @@
           <p v-if="!selectedBoard" class="cartoon-module__hint">先在左侧选择一条章节快照。</p>
           <div v-if="selectedBoard" class="cartoon-entry-actions">
             <el-button-group>
-              <el-button :disabled="flowBusy || autoRunning || promptBatchLive" :loading="promptBatchLive" @click="runAuto('prompt')">生成分镜提示词</el-button>
+              <el-button :loading="promptBatchLive" @click="runAuto('prompt')">生成分镜提示词</el-button>
               <el-button :disabled="!selectedBoard?.importId" @click="openPromptFails()">查看失败原因</el-button>
               <span v-if="promptBatchLive && paceText('prompt')" class="cartoon-pace">{{ paceText('prompt') }}</span>
-              <el-button :disabled="flowBusy || autoRunning || promptBatchLive" @click="resetAuto('prompt')">重置</el-button>
+              <el-button @click="resetAuto('prompt')">重置</el-button>
+              <el-button type="danger" plain :disabled="!promptBatchLive" @click="stopPromptGroup">停止</el-button>
             </el-button-group>
             <el-button-group>
-              <el-button :disabled="flowBusy || autoRunning || runMark.videoLive" @click="openVideoAuto">自动生成视频</el-button>
-              <el-button :disabled="flowBusy || autoRunning || runMark.videoLive" @click="openVideoReset">重置</el-button>
+              <el-button @click="openVideoAuto">自动生成视频</el-button>
+              <el-button @click="openVideoReset">重置</el-button>
+              <el-button type="danger" plain :disabled="!videoGroupLive" @click="stopVideoGroup">停止</el-button>
             </el-button-group>
             <el-button-group>
-              <el-button type="primary" plain :disabled="flowBusy || autoRunning || promptBatchLive || runMark.videoLive" @click="runAuto('all')">全自动执行</el-button>
-              <el-button type="primary" plain :disabled="flowBusy || autoRunning || promptBatchLive || runMark.videoLive" @click="openAllReset">重置</el-button>
+              <el-button type="primary" plain @click="runAuto('all')">全自动执行</el-button>
+              <el-button type="primary" plain @click="openAllReset">重置</el-button>
+              <el-button type="danger" plain :disabled="!allGroupLive" @click="stopAllGroup">停止</el-button>
             </el-button-group>
-            <el-button type="danger" plain :disabled="!canStop" @click="stopWork">停止</el-button>
+            <el-button type="danger" plain :disabled="!canStop" @click="stopWork">停止全部</el-button>
             <el-button type="primary" plain :disabled="!selectedBoard" @click="openDirector">导演台</el-button>
           </div>
           <p v-if="selectedBoard && lastPromptSummary" class="cartoon-module__hint cartoon-prompt-summary">
@@ -560,7 +568,7 @@
                   active-text="启用"
                   inactive-text="停用"
                   :loading="shotSwitchingId === row.id"
-                  :disabled="!canMake() || autoRunning || promptBatchLive || runMark.videoLive || flowBusy || shotSwitchingId === row.id"
+                  :disabled="!canMake() || autoRunning || promptBatchLive || runMark.videoLive || shotSwitchingId === row.id"
                   @change="value => toggleShotEnabled(row, value)"
                 />
               </template>
@@ -679,8 +687,8 @@
             />
             <p v-if="shotPanel?.jobLive" class="cartoon-module__hint">{{ shotPanel.jobNote }}</p>
             <div class="cartoon-drawer-footer__actions">
-              <el-button v-if="shotPanel?.jobLive || shotPanel?.generating" type="danger" plain @click="stopWork">停止</el-button>
-              <el-button type="primary" :disabled="!canMake() || flowBusy || shotPanel?.jobLive || shotPanel?.generating || viewedShot?.disabled" :loading="shotPanel?.generating || shotPanel?.jobLive" @click="shotPanel?.generate()">生成</el-button>
+              <el-button v-if="shotPanel?.jobLive || shotPanel?.generating" type="danger" plain @click="shotPanel?.haltJob()">停止</el-button>
+              <el-button type="primary" :disabled="!canMake() || shotPanel?.jobLive || shotPanel?.generating || viewedShot?.disabled" :loading="shotPanel?.generating || shotPanel?.jobLive" @click="shotPanel?.generate()">生成</el-button>
               <el-button @click="shotPanel?.openAssets()">查看资产</el-button>
               <el-button @click="openShotOutputs">查看产物</el-button>
             </div>
@@ -691,7 +699,7 @@
         </div>
       </template>
     </el-drawer>
-    <el-dialog v-model="batchOpen" title="批量生成" width="640px" append-to-body :close-on-click-modal="false">
+    <el-dialog v-model="batchOpen" :title="batchMode === 'video' ? '批量视频' : '批量生成'" width="640px" append-to-body :close-on-click-modal="false">
       <p class="cartoon-module__hint">按所选快照一轮一轮做。一个快照里勾选的步骤全部结束，才开始下一个快照。</p>
       <el-form label-position="top">
         <el-form-item label="快照">
@@ -701,12 +709,7 @@
         </el-form-item>
         <el-form-item label="功能">
           <el-checkbox-group v-model="batchSteps" class="cartoon-batch-steps">
-            <el-checkbox value="script">生成剧本</el-checkbox>
-            <el-checkbox value="profiles">资产描述</el-checkbox>
-            <el-checkbox value="assets">资产生图</el-checkbox>
-            <el-checkbox value="storyboard">拆分镜头</el-checkbox>
-            <el-checkbox value="prompts">生成提示词</el-checkbox>
-            <el-checkbox value="video">生成视频</el-checkbox>
+            <el-checkbox v-for="item in batchStepOptions" :key="item.value" :value="item.value">{{ item.label }}</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
         <el-form-item v-if="batchSteps.includes('assets')" label="资产生图">
@@ -1002,11 +1005,13 @@ const props = defineProps({
   launchShotId: { type: String, default: '' },
   pipelineRunning: { type: Boolean, default: false },
   pipelineRun: { type: Object, default: null },
+  stopAllToken: { type: Number, default: 0 },
 });
 const route = useRoute();
 const router = useRouter();
 let heldProjectId = '';
 let jobLock = '';
+let jobLockCount = 0;
 function projectKey() {
   if (jobLock) return jobLock;
   const live = String(route.params.id || '');
@@ -1014,14 +1019,17 @@ function projectKey() {
   return heldProjectId;
 }
 function lockJob() {
-  if (jobLock) return '';
   const live = String(route.params.id || '');
   if (live) heldProjectId = live;
+  if (!heldProjectId) return 0;
   jobLock = heldProjectId;
-  return jobLock;
+  jobLockCount += 1;
+  return jobLockCount;
 }
 function unlockJob(token) {
-  if (token && jobLock === token) jobLock = '';
+  if (!token) return;
+  jobLockCount = Math.max(0, jobLockCount - 1);
+  if (!jobLockCount) jobLock = '';
 }
 const region = useRegionLoad();
 const steps = [
@@ -1151,7 +1159,15 @@ const autoRunning = computed({
   get: () => runMark.running,
   set: value => { runMark.running = value; },
 });
-const promptBatchLive = ref(false);
+const stopRev = ref(0);
+const promptStops = new Set();
+const allStops = new Set();
+function bumpStops() { stopRev.value += 1; }
+const promptBatchLive = computed(() => { void stopRev.value; return promptStops.size > 0; });
+const allClientLive = computed(() => { void stopRev.value; return allStops.size > 0; });
+const videoGroupLive = ref(false);
+const allJobLive = ref(false);
+const allGroupLive = computed(() => allClientLive.value || allJobLive.value);
 const shotTab = ref('table');
 const videoAutoOpen = ref(false);
 const videoAutoGenerateEnd = ref(true);
@@ -1167,13 +1183,9 @@ const recordPage = ref(1);
 const autoPrompt = runMark.prompt;
 const autoVideo = runMark.video;
 const manualJob = ref(false);
-const canStop = computed(() => autoRunning.value || promptBatchLive.value || runMark.videoLive || runMark.promptLive || Boolean(expandingKey.value) || manualJob.value || Boolean(shotPanel.value?.jobLive) || Boolean(shotPanel.value?.generating) || Boolean(draftingId.value) || Boolean(outliningId.value) || liveRuns.value.some(item => [ 'script', 'outline', 'prompt', 'prompt-form' ].includes(item.kind)));
+const canStop = computed(() => flowBusy.value || autoRunning.value || promptBatchLive.value || videoGroupLive.value || allGroupLive.value || runMark.videoLive || runMark.promptLive || Boolean(expandingKey.value) || manualJob.value || Boolean(shotPanel.value?.jobLive) || Boolean(shotPanel.value?.generating) || Boolean(draftingId.value) || Boolean(outliningId.value) || liveRuns.value.some(item => [ 'script', 'outline', 'prompt', 'prompt-form' ].includes(item.kind)));
 function onShotRunning(payload) {
   manualJob.value = Boolean(payload?.live);
-}
-function ensureController() {
-  if (!runMark.controller) runMark.controller = new AbortController();
-  return runMark.controller;
 }
 function stopError() {
   const err = new Error('已停止');
@@ -1221,21 +1233,91 @@ function pause(ms, signal) {
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
-async function stopWork() {
-  if (!canStop.value) return;
+function abortSet(set) {
+  set.forEach(controller => controller.abort());
+  set.clear();
+  bumpStops();
+}
+function abortClientLoops() {
+  abortSet(promptStops);
+  abortSet(allStops);
   runMark.controller?.abort();
   runMark.controller = null;
+  runMark.running = false;
   shotPanel.value?.haltJob?.();
   manualJob.value = false;
+}
+function noteJobSources(job, running) {
+  const sources = running
+    ? (Array.isArray(job?.running_sources) && job.running_sources.length ? job.running_sources : [ job?.source || 'video' ])
+    : [];
+  videoGroupLive.value = sources.some(item => item !== 'all');
+  allJobLive.value = sources.includes('all');
+}
+async function stopWork() {
+  abortClientLoops();
   try {
     await request(`/projects/${projectKey()}/generate/stop`, { method: 'post' });
     await load();
     await syncServerRuns();
-    ElMessage.info('已停止');
+    ElMessage.info('已停止当前项目的全部工作');
   } catch (err) {
     if (!isStop(err)) ElMessage.error(err.message || '没有停止');
   }
 }
+async function stopPromptGroup() {
+  abortSet(promptStops);
+  ElMessage.info('已停止生成分镜提示词');
+}
+async function stopVideoGroup() {
+  try {
+    await request(`/projects/${projectKey()}/auto-jobs/stop`, { method: 'post', data: { source: 'video' } });
+    videoGroupLive.value = false;
+    await syncServerRuns();
+    ElMessage.info('已停止自动生成视频');
+  } catch (err) {
+    if (!isStop(err)) ElMessage.error(err.message || '没有停止');
+  }
+}
+async function stopAllGroup() {
+  abortSet(allStops);
+  runMark.running = false;
+  try {
+    await request(`/projects/${projectKey()}/auto-jobs/stop`, { method: 'post', data: { source: 'all' } });
+    allJobLive.value = false;
+    await syncServerRuns();
+    ElMessage.info('已停止全自动执行');
+  } catch (err) {
+    if (!isStop(err)) ElMessage.error(err.message || '没有停止');
+  }
+}
+function chapterFlowLive(row) {
+  if (!row) return false;
+  if (scriptBusy(row.id) || outlineBusy(row.id) || String(autoModeId.value || '') === String(row.id)) return true;
+  const run = props.pipelineRun;
+  if (!run || run.status !== 'running') return false;
+  if (String(run.import_id || '') !== String(row.id)) return false;
+  const kind = run.run_kind || 'full';
+  return kind === 'full' || kind === 'all';
+}
+async function stopChapterFlow(row) {
+  const id = projectKey();
+  try {
+    await request(`/projects/${id}/runs/stop`, { method: 'post', data: { kind: 'script', target_id: row.id } });
+    await request(`/projects/${id}/runs/stop`, { method: 'post', data: { kind: 'outline', target_id: row.id } });
+    await request(`/projects/${id}/full-auto/stop-match`, { method: 'post', data: { import_id: row.id, scopes: [ 'all' ] } });
+    if (String(autoModeId.value || '') === String(row.id)) autoModeId.value = null;
+    ElMessage.info('已停止这一章的流程');
+    await load();
+  } catch (err) {
+    ElMessage.error(err.message || '没有停止');
+  }
+}
+watch(() => props.stopAllToken, (value, prev) => {
+  if (!value || value === prev) return;
+  abortClientLoops();
+  syncServerRuns().catch(() => {});
+});
 function progressPart(bucket, live, label, hold) {
   if (hold) return null;
   const done = Number(bucket.done) || 0;
@@ -1630,8 +1712,23 @@ watch(videoAutoIds, (ids) => {
   videoAutoSome.value = count > 0 && count < total;
 }, { deep: true });
 const batchOpen = ref(false);
+const batchMode = ref('generate');
 const batchImportIds = ref([]);
 const batchSteps = ref([]);
+const batchStepCatalog = [
+  { value: 'script', label: '生成剧本' },
+  { value: 'profiles', label: '资产描述' },
+  { value: 'assets', label: '资产生图' },
+  { value: 'storyboard', label: '拆分镜头' },
+  { value: 'prompts', label: '生成提示词' },
+  { value: 'video', label: '生成视频' },
+];
+const batchVideoSteps = new Set([ 'assets', 'video' ]);
+const batchStepOptions = computed(() => (
+  batchMode.value === 'video'
+    ? batchStepCatalog.filter(item => batchVideoSteps.has(item.value))
+    : batchStepCatalog
+));
 const batchAssetWorkflowId = ref(null);
 const batchVideoWorkflowId = ref(null);
 const batchAssetWidth = ref(1024);
@@ -1643,11 +1740,24 @@ const promptFailOpen = ref(false);
 const promptFailRows = ref([]);
 const promptFailLoading = ref(false);
 const lastPromptSummary = ref(null);
-const snapshotBatchLive = computed(() => props.pipelineRun?.status === 'running' && props.pipelineRun?.run_kind === 'snapshot-batch');
+const runningBatches = computed(() => {
+  const listed = props.pipelineRun?.running_batches;
+  if (Array.isArray(listed)) return listed;
+  const run = props.pipelineRun;
+  if (run?.status === 'running' && (run.run_kind === 'snapshot-batch' || run.run_kind === 'snapshot-video')) return [ run ];
+  return [];
+});
+const snapshotBatchLive = computed(() => runningBatches.value.some(item => item.run_kind === 'snapshot-batch' || item.scope === 'snapshot-batch'));
+const snapshotVideoLive = computed(() => runningBatches.value.some(item => item.run_kind === 'snapshot-video' || item.scope === 'snapshot-video'));
+function batchRunMessage(kind) {
+  const row = runningBatches.value.find(item => item.run_kind === kind || item.scope === kind);
+  if (row?.message) return row.message;
+  return kind === 'snapshot-video' ? '批量视频进行中' : '批量生成进行中';
+}
 const batchImageWorkflows = computed(() => workflowChoices.value.filter(item => item.media === 'image' && !/反推|改图|图生图/.test(item.name || '')));
 const batchVideoWorkflows = computed(() => workflowChoices.value.filter(item => item.media === 'video'));
 const batchReady = computed(() => {
-  if (!batchImportIds.value.length || !batchSteps.value.length || batchStarting.value || snapshotBatchLive.value) return false;
+  if (!batchImportIds.value.length || !batchSteps.value.length || batchStarting.value) return false;
   if (batchSteps.value.includes('assets') && (!batchAssetWorkflowId.value || !sizeReady(batchAssetWidth.value, batchAssetHeight.value))) return false;
   if (batchSteps.value.includes('video') && (!batchVideoWorkflowId.value || !sizeReady(batchVideoWidth.value, batchVideoHeight.value))) return false;
   return true;
@@ -1671,7 +1781,10 @@ function syncBatchSize(kind) {
     batchVideoHeight.value = height;
   }
 }
-async function openSnapshotBatch() {
+async function openSnapshotBatch(mode = 'generate') {
+  batchMode.value = mode === 'video' ? 'video' : 'generate';
+  const allowed = new Set(batchStepOptions.value.map(item => item.value));
+  batchSteps.value = batchSteps.value.filter(step => allowed.has(step));
   batchOpen.value = true;
   if (workflowChoices.value.length) return;
   try {
@@ -1690,6 +1803,7 @@ async function submitSnapshotBatch() {
       data: {
         import_ids: batchImportIds.value,
         steps: batchSteps.value,
+        mode: batchMode.value === 'video' ? 'video' : 'generate',
         asset_workflow_id: batchAssetWorkflowId.value,
         asset_width: batchAssetWidth.value,
         asset_height: batchAssetHeight.value,
@@ -1699,7 +1813,9 @@ async function submitSnapshotBatch() {
       },
     });
     batchOpen.value = false;
-    ElMessage.success('批量生成已开始，一个快照做完再进入下一个');
+    ElMessage.success(batchMode.value === 'video'
+      ? '批量视频已开始，一个快照做完再进入下一个'
+      : '批量生成已开始，一个快照做完再进入下一个');
   } catch (err) {
     ElMessage.error(err.message || '没有开始');
   } finally {
@@ -1707,11 +1823,23 @@ async function submitSnapshotBatch() {
   }
 }
 async function stopSnapshotBatch() {
-  const id = props.pipelineRun?.id;
-  if (!id || props.pipelineRun?.run_kind !== 'snapshot-batch') return;
   try {
-    await request(`/projects/${projectKey()}/full-auto/${id}/stop`, { method: 'post' });
-    ElMessage.info('已停止');
+    await request(`/projects/${projectKey()}/full-auto/stop-match`, {
+      method: 'post',
+      data: { scopes: [ 'snapshot-batch' ] },
+    });
+    ElMessage.info('已停止批量生成');
+  } catch (err) {
+    ElMessage.error(err.message || '没有停止');
+  }
+}
+async function stopSnapshotVideo() {
+  try {
+    await request(`/projects/${projectKey()}/full-auto/stop-match`, {
+      method: 'post',
+      data: { scopes: [ 'snapshot-video' ] },
+    });
+    ElMessage.info('已停止批量视频');
   } catch (err) {
     ElMessage.error(err.message || '没有停止');
   }
@@ -2546,7 +2674,6 @@ function syncFullAutoSize(kind) {
   fullAutoAssetHeight.value = height;
 }
 async function runFullAuto(item) {
-  if (flowBusy.value) return;
   fullAutoFresh.value = false;
   fullAutoVideoCount.value = 1;
   fullAutoGenerateEnd.value = true;
@@ -2662,6 +2789,10 @@ async function runSemiAuto(item) {
     await nextTick();
     document.getElementById('script-shot-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
+    if (isStop(err)) {
+      await finishFlowNote(note?.id, 'stopped', '已停止');
+      return;
+    }
     await finishFlowNote(note?.id, 'failed', err.message || '到分镜失败');
     ElMessage.error(err.message);
   } finally {
@@ -2718,7 +2849,7 @@ async function generateScript(item) {
     await load();
     ElMessage.success('剧本已生成，可点「查看剧本」');
   } catch (err) {
-    ElMessage.error(err.message);
+    if (!isStop(err)) ElMessage.error(err.message);
   } finally {
     draftingId.value = null;
     unlockJob(token);
@@ -2781,6 +2912,10 @@ async function generateShotOutline(item) {
     await nextTick();
     document.getElementById('script-shot-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
+    if (isStop(err)) {
+      await finishFlowNote(note?.id, 'stopped', '已停止');
+      return;
+    }
     await finishFlowNote(note?.id, 'failed', err.message || '拆分分镜失败');
     ElMessage.error(err.message);
   } finally {
@@ -2963,7 +3098,6 @@ function toggleVideoAutoAll(checked) {
   videoAutoIds.value = checked ? runnableShots(boardShots.value).map(row => row.id) : [];
 }
 async function openVideoAuto() {
-  if (flowBusy.value || autoRunning.value || runMark.videoLive) return;
   const shots = runnableShots(boardShots.value);
   if (!shots.length) {
     ElMessage.error(boardShots.value.length ? '这些镜头都已停用' : '当前快照没有镜头');
@@ -3045,7 +3179,7 @@ function continuingBatch(liveTasks) {
   }
   return null;
 }
-async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fresh = false) {
+async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fresh = false, source = 'video') {
   const count = Math.min(8, Math.max(1, Math.round(Number(videoCount) || 1)));
   try {
     const job = await request(`/projects/${projectKey()}/auto-jobs`, {
@@ -3055,6 +3189,7 @@ async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fre
         video_count: count,
         generate_end: generateEnd !== false,
         fresh: fresh === true,
+        source: source === 'all' ? 'all' : 'video',
       },
     });
     applyAutoJob(job);
@@ -3081,7 +3216,6 @@ function confirmVideoAuto() {
   });
 }
 function openVideoReset() {
-  if (flowBusy.value || autoRunning.value || runMark.videoLive) return;
   if (!boardShots.value.length) {
     ElMessage.error('当前快照没有镜头');
     return;
@@ -3091,7 +3225,6 @@ function openVideoReset() {
   videoResetOpen.value = true;
 }
 function openAllReset() {
-  if (flowBusy.value || autoRunning.value || promptBatchLive.value || runMark.videoLive) return;
   if (!boardShots.value.length) {
     ElMessage.error('当前快照没有镜头');
     return;
@@ -3114,10 +3247,11 @@ async function confirmAllReset() {
   }
   allResetOpen.value = false;
   if (skipped) ElMessage.info(`已跳过 ${skipped} 条停用镜头`);
-  const outcome = await runAuto('prompt', null, true, { quiet: true });
-  if (!outcome || outcome.stopped) return;
-  if (outcome.failed) ElMessage.warning(`有 ${outcome.failed} 条提示词没写成，视频仍会按次数提交`);
-  await startServerVideo(shots.map(row => row.id), count, allResetGenerateEnd.value, true);
+  await runAuto('all', null, true, {
+    videoCount: count,
+    generateEnd: allResetGenerateEnd.value,
+    quiet: true,
+  });
 }
 async function confirmVideoReset() {
   const shots = runnableShots(boardShots.value);
@@ -3136,9 +3270,6 @@ async function confirmVideoReset() {
   await startServerVideo(shots.map(row => row.id), count, videoResetGenerateEnd.value, true);
 }
 async function resetAuto(mode) {
-  if (flowBusy.value || autoRunning.value) return;
-  if (mode === 'prompt' && promptBatchLive.value) return;
-  if (mode !== 'prompt' && runMark.videoLive) return;
   const shots = boardShots.value;
   if (!shots.length) {
     ElMessage.error('当前快照没有镜头');
@@ -3161,11 +3292,6 @@ async function resetAuto(mode) {
   runAuto(mode, null, true);
 }
 async function runAuto(mode, selectedIds, fresh = false, options = {}) {
-  const blocked = flowBusy.value
-    || (mode === 'prompt' && (promptBatchLive.value || autoRunning.value))
-    || (mode === 'video' && (runMark.videoLive || autoRunning.value))
-    || (mode !== 'prompt' && mode !== 'video' && (autoRunning.value || promptBatchLive.value || runMark.videoLive));
-  if (blocked) return { stopped: true, failed: 0, skipped: 0, succeeded: 0 };
   if (!projectKey()) {
     ElMessage.error('项目编号丢了');
     return { stopped: true, failed: 0, skipped: 0, succeeded: 0 };
@@ -3196,10 +3322,14 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
   }
   const jobToken = lockJob();
   const token = ++runMark.token;
-  const controller = ensureController();
+  const controller = new AbortController();
   const signal = controller.signal;
-  if (mode === 'prompt') promptBatchLive.value = true;
-  else autoRunning.value = true;
+  if (mode === 'prompt') promptStops.add(controller);
+  else {
+    allStops.add(controller);
+    runMark.running = true;
+  }
+  bumpStops();
   recordPage.value = 1;
   autoPrompt.done = 0;
   autoPrompt.total = mode === 'video' ? 0 : shots.length;
@@ -3241,7 +3371,7 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
       if (note) pinLlmSession(note);
     }
     for (const item of queue) {
-      if (token !== runMark.token || signal.aborted) break;
+      if (signal.aborted) break;
       const record = openRecord(item);
       item.record = record;
       try {
@@ -3274,7 +3404,8 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
     }
     if (mode === 'all' && !stopped && !signal.aborted) {
       if (failed && !options.quiet) ElMessage.warning(`有 ${failed} 条提示词没写成，视频仍会按指定首帧或上镜尾帧提交`);
-      handedOff = Boolean(await startServerVideo(shots.map(row => row.id), 1, options.generateEnd !== false, fresh));
+      const count = Math.min(8, Math.max(1, Math.round(Number(options.videoCount) || 1)));
+      handedOff = Boolean(await startServerVideo(shots.map(row => row.id), count, options.generateEnd !== false, fresh, 'all'));
     } else if (!options.quiet && !stopped && !signal.aborted) {
       const parts = [ `成功 ${succeeded}` ];
       if (failed) parts.push(`失败 ${failed}`);
@@ -3293,11 +3424,12 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
     }
   } finally {
     clearLlmPin();
-    if (token === runMark.token) {
-      if (mode === 'prompt') promptBatchLive.value = false;
-      else autoRunning.value = false;
+    if (mode === 'prompt') promptStops.delete(controller);
+    else {
+      allStops.delete(controller);
+      runMark.running = allStops.size > 0;
     }
-    if (runMark.controller === controller) runMark.controller = null;
+    bumpStops();
     unlockJob(jobToken);
     if (noteId) {
       const status = stopped || signal.aborted ? 'stopped' : (failed ? 'failed' : 'success');
@@ -3451,10 +3583,11 @@ async function syncServerRuns() {
     const tasksLive = tasks.length > 0;
     runMark.promptLive = promptRuns.length > 0;
     runMark.prompt.active = promptRuns.length;
+    noteJobSources(job, jobRunning);
     if (jobRunning) {
       applyAutoJob(job);
       takeJobPulse(job?.data_seq, job?.data_kind, refreshForPulse);
-    } else if (!runMark.controller) {
+    } else if (!allStops.size) {
       if (job && (!autoRecords.value.length || String(autoRecords.value[0]?.id || '').startsWith('job-'))) {
         autoRecords.value = jobRecords(job);
       }
@@ -3464,7 +3597,7 @@ async function syncServerRuns() {
         autoVideo.total = resumed?.total || 0;
         autoVideo.active = 0;
       }
-      autoRunning.value = false;
+      if (!allStops.size) autoRunning.value = false;
       runMark.videoLive = tasksLive;
       runMark.video.active = tasksLive ? tasks.length : 0;
       if (runMark.videoLive && !autoVideo.total) {
@@ -3494,7 +3627,7 @@ async function syncServerRuns() {
       liveRuns.value = [];
       runMark.promptLive = false;
       runMark.prompt.active = 0;
-      if (!runMark.controller && !promptBatchLive.value && !autoRunning.value) {
+      if (!allStops.size && !promptStops.size) {
         runMark.videoLive = false;
         runMark.video.active = 0;
       }

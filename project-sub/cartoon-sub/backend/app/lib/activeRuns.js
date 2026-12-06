@@ -94,6 +94,13 @@ function list(app, projectId) {
     .map(present);
 }
 
+function cancelOne(app, projectId, kind, targetId) {
+  const row = bucket(app).get(keyOf(projectId, kind, targetId));
+  if (!row || row.status !== 'running') return 0;
+  row.controller.abort();
+  return 1;
+}
+
 function cancelProject(app, projectId) {
   let count = 0;
   for (const row of bucket(app).values()) {
@@ -104,4 +111,4 @@ function cancelProject(app, projectId) {
   return count;
 }
 
-module.exports = { begin, current, finish, list, cancelProject, notePace };
+module.exports = { begin, current, finish, list, cancelOne, cancelProject, notePace };

@@ -500,6 +500,7 @@ class CaptionService extends Service {
   async stop(projectId) {
     const id = Number(projectId);
     this.stoppedProjects().add(id);
+    await this.ctx.service.localQueue.cancelChain(`caption:${id}`);
     try {
       const cards = await this.cardsOf(projectId);
       const promptIds = cards
@@ -573,6 +574,14 @@ class CaptionService extends Service {
   }
 
   async finish(card) {
+    const ticket = await this.ctx.service.localQueue.acquire({
+      projectId: card.project_id,
+      chainId: `caption:${card.project_id}`,
+      chainLabel: '反推',
+      content: card.media_kind === 'video' ? '视频反推' : '图片反推',
+      engine: 'comfy',
+    });
+    try {
     let current = await card.reload();
     if (![ 'queued', 'running' ].includes(current.status)) return;
     if (current.status === 'queued' || !current.prompt_id) current = await this.submit(current);
@@ -588,6 +597,9 @@ class CaptionService extends Service {
     const error = new Error('反推超时');
     error.status = 504;
     throw error;
+    } finally {
+      this.ctx.service.localQueue.release(ticket);
+    }
   }
 
   async submit(card) {

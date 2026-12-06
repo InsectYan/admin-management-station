@@ -47,5 +47,13 @@ module.exports = app => {
     } catch (err) {
       app.logger.warn('[cartoon] 预检工作流未登记：%s', err.message);
     }
+    if (!app.cartoonLocalPump) {
+      app.cartoonLocalPump = setInterval(() => {
+        app.createAnonymousContext().service.localQueue.pump().catch(err => {
+          app.logger.warn('[cartoon] 本地队列 %s', err.message);
+        });
+      }, 3000);
+      if (typeof app.cartoonLocalPump.unref === 'function') app.cartoonLocalPump.unref();
+    }
   });
 };

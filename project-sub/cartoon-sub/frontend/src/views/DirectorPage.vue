@@ -9,6 +9,7 @@
             <el-button @click="saveCurrent('model')">用模型编排</el-button>
           </el-tooltip>
           <el-button type="primary" :loading="generating" :disabled="!form.segments.length" @click="generateCurrent">提交采样</el-button>
+          <el-button v-if="directorBusy" type="danger" plain :loading="takeStopping" @click="stopCurrent">停止</el-button>
           <el-button v-if="form.id" type="danger" plain @click="removeCurrent">删除</el-button>
         </div>
       </header>
@@ -185,7 +186,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { QuestionFilled } from '@element-plus/icons-vue';
@@ -201,6 +202,9 @@ const TASKS = [
   { value: 'mixed', label: '混合' },
 ];
 
+const props = defineProps({
+  stopAllToken: { type: Number, default: 0 },
+});
 const route = useRoute();
 const takes = ref([]);
 const candidates = ref([]);
@@ -209,6 +213,11 @@ const videos = ref([]);
 const pickedIds = ref([]);
 const saving = ref(false);
 const generating = ref(false);
+const takeStopping = ref(false);
+const directorBusy = computed(() => {
+  const status = activeTake.value?.task?.status || activeTake.value?.status;
+  return generating.value || [ 'running', 'queued', 'saving' ].includes(status);
+});
 let pollTimer = 0;
 
 const form = reactive(blankForm());
@@ -271,7 +280,7 @@ function taskLabel(value) {
   return TASKS.find(item => item.value === value)?.label || value || '';
 }
 function statusText(status) {
-  return { draft: '草稿', running: '生成中', queued: '排队', saving: '保存中', success: '完成', failed: '失败', cancelled: '已取消' }[status] || status || '草稿';
+  return { draft: '草稿', running: '生成中', queued: '排队', saving: '保存中', success: '完成', failed: '失败', cancelled: '已取消', stopped: '已停止' }[status] || status || '草稿';
 }
 function shotOption(item) {
   const code = item.shot_code || `#${item.id}`;
@@ -526,6 +535,24 @@ async function generateCurrent() {
     generating.value = false;
   }
 }
+async function stopCurrent() {
+  if (!form.id) return;
+  takeStopping.value = true;
+  try {
+    const take = await request(`/director-takes/${form.id}/stop`, { method: 'post' });
+    await loadAll();
+    if (take?.id) applyTake(take);
+    ElMessage.info('已停止这一次采样');
+  } catch (err) {
+    ElMessage.error(err.message || '没有停止');
+  } finally {
+    takeStopping.value = false;
+  }
+}
+watch(() => props.stopAllToken, (value, prev) => {
+  if (!value || value === prev) return;
+  loadAll().catch(() => {});
+});
 async function removeCurrent() {
   if (!form.id) return;
   try {

@@ -337,7 +337,16 @@ class ProjectController extends Controller {
 
   async draftShotExpand() {
     try {
-      ok(this.ctx, await this.ctx.service.draft.expandShot(this.ctx.params.id, this.ctx.params.importId, this.ctx.request.body || {}));
+      const { clientAbort } = require('../lib/clientAbort');
+      const stop = clientAbort(this.ctx);
+      try {
+        ok(this.ctx, await this.ctx.service.draft.expandShot(this.ctx.params.id, this.ctx.params.importId, {
+          ...(this.ctx.request.body || {}),
+          httpSignal: stop.signal,
+        }));
+      } finally {
+        stop.release();
+      }
     } catch (err) {
       fail(this.ctx, err);
     }
@@ -648,7 +657,7 @@ class ProjectController extends Controller {
   async startAutoJob() {
     try {
       const body = this.ctx.request.body || {};
-      ok(this.ctx, await this.ctx.service.autoJob.start(this.ctx.params.id, body.shot_ids, body.video_count, body.generate_end, body.fresh));
+      ok(this.ctx, await this.ctx.service.autoJob.start(this.ctx.params.id, body.shot_ids, body.video_count, body.generate_end, body.fresh, body.source));
     } catch (err) {
       fail(this.ctx, err);
     }
@@ -665,13 +674,45 @@ class ProjectController extends Controller {
   async generate() {
     const kinds = [ 'image', 'video', 'i2v', 'edit', 'refmod', 't2v' ];
     const kind = kinds.includes(this.ctx.query.kind) ? this.ctx.query.kind : 'image';
+    const { clientAbort } = require('../lib/clientAbort');
+    const stop = clientAbort(this.ctx);
     try {
       ok(this.ctx, await this.ctx.service.generate.start(
         this.ctx.params.id,
         this.ctx.params.shotId,
-        this.ctx.request.body || {},
+        { ...(this.ctx.request.body || {}), httpSignal: stop.signal },
         kind,
       ));
+    } catch (err) {
+      fail(this.ctx, err);
+    } finally {
+      stop.release();
+    }
+  }
+
+  async localQueue() {
+    try {
+      ok(this.ctx, await this.ctx.service.localQueue.list());
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async stopRun() {
+    try {
+      const { cancelOne } = require('../lib/activeRuns');
+      const body = this.ctx.request.body || {};
+      const stopped = cancelOne(this.app, this.ctx.params.id, body.kind, body.target_id);
+      ok(this.ctx, { stopped });
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async stopAutoJobs() {
+    try {
+      const source = this.ctx.request.body?.source;
+      ok(this.ctx, { stopped: await this.ctx.service.autoJob.halt(this.ctx.params.id, source ? { source } : {}) });
     } catch (err) {
       fail(this.ctx, err);
     }

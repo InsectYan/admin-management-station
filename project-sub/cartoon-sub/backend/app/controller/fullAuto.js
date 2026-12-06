@@ -58,7 +58,15 @@ class FullAutoController extends Controller {
 
   async stopJob() {
     try {
-      ok(this.ctx, { stopped: await this.ctx.service.autoJob.halt(this.ctx.params.id) });
+      ok(this.ctx, { stopped: await this.ctx.service.autoJob.halt(this.ctx.params.id, { jobId: this.ctx.params.jobId }) });
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async stopMatch() {
+    try {
+      ok(this.ctx, await this.ctx.service.fullAuto.stopMatch(this.ctx.params.id, this.ctx.request.body || {}));
     } catch (err) {
       fail(this.ctx, err);
     }

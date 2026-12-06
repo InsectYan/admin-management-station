@@ -119,9 +119,36 @@ function consumeSse(buffer, onEvent) {
   return rest;
 }
 
+function skillContent(skill) {
+  const name = String(skill || '');
+  if (name.includes('prompt')) return '写提示词';
+  if (name.includes('storyboard') || name.includes('outline')) return '拆分镜头';
+  if (name.includes('script') || name.includes('novel')) return '生成剧本';
+  if (name.includes('profile') || name.includes('asset') || name.includes('desc')) return '资产描述';
+  return '模型生成';
+}
+
 async function invokeSkill(ctx, options) {
-  if (typeof options?.onPace === 'function') return invokeSkillStream(ctx, options);
-  return invokeSkillJson(ctx, options);
+  const { isLocalProfile } = require('./localGate');
+  const local = isLocalProfile(ctx.state?.llmSession?.llm_profile);
+  let ticket = null;
+  if (local) {
+    const chain = ctx.state?.localChain || {};
+    ticket = await ctx.service.localQueue.acquire({
+      projectId: chain.projectId,
+      chainId: chain.chainId || `skill:${options?.skill || 'llm'}`,
+      chainLabel: chain.chainLabel || '模型任务',
+      content: chain.content || skillContent(options?.skill),
+      engine: 'ollama',
+      signal: options?.signal,
+    });
+  }
+  try {
+    if (typeof options?.onPace === 'function') return await invokeSkillStream(ctx, options);
+    return await invokeSkillJson(ctx, options);
+  } finally {
+    if (ticket) ctx.service.localQueue.release(ticket);
+  }
 }
 
 async function invokeSkillStream(ctx, { skill, action, payload, timeoutMs, signal, onPace }) {

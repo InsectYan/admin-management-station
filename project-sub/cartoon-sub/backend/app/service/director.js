@@ -289,6 +289,15 @@ class DirectorService extends Service {
       audios,
       segments,
     };
+    const ticket = await this.ctx.service.localQueue.acquire({
+      projectId: take.project_id,
+      chainId: `director:${take.id}`,
+      chainLabel: '导演台',
+      content: this.taskContent(take.task_type),
+      engine: 'comfy',
+    });
+    let submitted = false;
+    try {
     const res = await fetch(`${this.precheckBase()}/api/workflows/${take.precheck_workflow_id}/preview`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -298,7 +307,7 @@ class DirectorService extends Service {
         values: [],
         director,
       }),
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.any([ AbortSignal.timeout(120000), ticket.signal ]),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) this.ctx.throw(res.status >= 400 && res.status < 500 ? res.status : 502, body.message || '预检没有提交导演台');
@@ -353,6 +362,34 @@ class DirectorService extends Service {
       },
     });
     await take.update({ status: 'running', task_id: task.id, precheck_run_id: run.id });
+    ticket.onCancel = () => this.ctx.service.generate.dropComfyPrompts([ run.prompt_id ]);
+    this.ctx.service.localQueue.attach(ticket, task.id);
+    submitted = true;
+    return this.present(await take.reload());
+    } finally {
+      if (!submitted) this.ctx.service.localQueue.release(ticket);
+    }
+  }
+
+  taskContent(taskType) {
+    if (taskType === 't2v') return '文生视频';
+    if (taskType === 'v2v' || taskType === 'rv2v') return '视频改写';
+    return '图生视频';
+  }
+
+  async stop(takeId) {
+    const take = await this.ctx.model.DirectorTake.findByPk(takeId);
+    if (!take) this.ctx.throw(404, '导演台组合不存在');
+    await this.ctx.service.localQueue.cancelChain(`director:${take.id}`);
+    if (take.task_id) {
+      const task = await this.ctx.model.Task.findByPk(take.task_id);
+      if (task && [ 'pending', 'queued', 'running', 'saving' ].includes(task.status)) {
+        if (task.prompt_id) await this.ctx.service.generate.dropComfyPrompts([ task.prompt_id ]);
+        await task.update({ status: 'cancelled', error_message: '已停止' });
+        this.ctx.service.localQueue.releaseTask(task.id);
+      }
+    }
+    if ([ 'running', 'queued', 'saving' ].includes(take.status)) await take.update({ status: 'stopped' });
     return this.present(await take.reload());
   }
 
