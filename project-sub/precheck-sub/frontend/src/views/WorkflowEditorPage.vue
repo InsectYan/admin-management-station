@@ -16,17 +16,23 @@
             <el-form-item label="建议显存（GB）">
               <el-input v-model="suggestedVram" placeholder="留空表示不限制" />
             </el-form-item>
-            <el-form-item v-if="showSize" class="precheck-workflow-steps" label="出图尺寸">
+            <el-form-item v-if="showSize && h3Image" class="precheck-workflow-steps" label="分辨率">
+              <el-select v-model="sizeChoice" style="width: 280px" @change="writeSizeChoice">
+                <el-option v-for="item in h3SizeOptions" :key="item.value" :label="item.label" :value="item.value" />
+              </el-select>
+              <p class="precheck-module__hint">约 1MP 从 1024 和 1344×768 起，2048 约 4MP，4096 约 16MP。图生图可以跟随要改的图。改完后点保存，预览和之后的生成才用新尺寸。</p>
+            </el-form-item>
+            <el-form-item v-else-if="showSize" class="precheck-workflow-steps" label="出图尺寸">
               <div class="precheck-workflow-size">
                 <el-input-number v-model="width" :min="64" :max="4096" :step="32" :controls="false" @change="writeSize" />
                 <span>×</span>
                 <el-input-number v-model="height" :min="64" :max="4096" :step="32" :controls="false" @change="writeSize" />
               </div>
-              <p class="precheck-module__hint">宽和高分开记在工作流里。封面可以用 768×1024，横版视频可以用 1344×768。Qwen-Image 2.1 按这里的宽高出图，参考图仍按较长边缩放。MiniMax 会把画面收到短边约 768、总像素不超过 768×1344，并按 32 对齐。</p>
+              <p class="precheck-module__hint">宽和高分开记在工作流里。封面可以用 768×1024，横版视频可以用 1344×768。Qwen-Image 2.1 按这里的宽高出图，参考图仍按较长边缩放。</p>
             </el-form-item>
             <el-form-item v-if="stepNodeIds.length" class="precheck-workflow-steps" label="默认步数">
               <el-input-number v-model="steps" :min="1" :max="50" :step="1" :controls="false" @change="writeSteps" />
-              <p class="precheck-module__hint">写入采样器的 steps。Z-Image Turbo 和 Qwen-Image 2.1 Turbo 用 8 步，Qwen-Image 2.1 用 25 步。MiniMax H3 生图是 6 步蒸馏，步数保持 6。预览里还可以临时改这一次的步数。</p>
+              <p class="precheck-module__hint">写入采样器的 steps。Z-Image Turbo 和 Qwen-Image 2.1 Turbo 用 8 步，Qwen-Image 2.1 用 25 步。MiniMax H3 生图是 6 步蒸馏，噪声表用生图自己的 6 档，步数保持 6。预览里还可以临时改这一次的步数。</p>
             </el-form-item>
             <el-form-item v-for="item in choiceTargets" :key="`${item.id}:${item.key}`" class="precheck-workflow-steps" :label="choiceLabel(item)">
               <el-select :model-value="item.value" filterable style="width: 280px" @change="value => writeChoice(item, value)">
@@ -74,7 +80,7 @@
       <el-tab-pane label="预览" name="preview">
         <div class="precheck-module">
           <p class="precheck-module__hint">改提示词、宽高或时长。每次生成都会留下一条，可以删除。</p>
-          <WorkflowPreview :workflow-id="workflowId" :api-json="previewJson" :refmod="name.includes('[RefMod]')" :dual-sample="dualSample" :dual-scale="dualScale" />
+          <WorkflowPreview :workflow-id="workflowId" :api-json="previewJson" :refmod="name.includes('[RefMod]')" :dual-sample="dualSample" :dual-scale="dualScale" @saved="onPreviewSaved" />
         </div>
       </el-tab-pane>
     </el-tabs>
@@ -92,6 +98,7 @@ import ModelCascader from '../components/ModelCascader.vue';
 import { request } from '../services/apiConfig.js';
 import { WORKFLOW_CATEGORIES } from '../lib/workflowCategory.js';
 import { FOLDER_LABEL, modelSlots } from '../lib/modelFolders.js';
+import { h3ImageSizeOptions } from '../lib/h3ImageSize.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -112,6 +119,7 @@ const dualScale = ref(2);
 const DUAL_SCALES = [ 1.5, 2, 2.5, 3 ];
 const width = ref(1024);
 const height = ref(1024);
+const sizeChoice = ref('1024x1024');
 const SIZE_CATEGORIES = new Set([ 'text_to_image', 'image_edit', 'text_to_video', 'image_to_video' ]);
 
 function sizeTargets(apiJson) {
@@ -151,6 +159,14 @@ function sizeTargets(apiJson) {
 const showSize = computed(() => {
   const size = sizeTargets(parseRawQuiet());
   return SIZE_CATEGORIES.has(category.value) || size.width != null || size.height != null;
+});
+const h3Image = computed(() => Object.values(parseRawQuiet() || {}).some(node => (
+  node?.class_type === 'MiniMaxH3ImageConditioning' || /minimax_h3_image/i.test(String(node?.inputs?.unet_name || ''))
+)));
+const h3SizeOptions = computed(() => {
+  const graph = parseRawQuiet() || {};
+  const edit = Object.values(graph).some(node => Object.keys(node?.inputs || {}).some(key => /^images\.image_\d+$/.test(key)));
+  return h3ImageSizeOptions(width.value, height.value, edit || (width.value === 0 && height.value === 0));
 });
 
 function stepNodeIdsOf(apiJson) {
@@ -274,6 +290,19 @@ function syncSize() {
   const size = sizeTargets(parseRawQuiet());
   if (size.width != null) width.value = size.width;
   if (size.height != null) height.value = size.height;
+  sizeChoice.value = `${Number(width.value) || 0}x${Number(height.value) || 0}`;
+}
+function writeSizeChoice(value) {
+  const found = h3SizeOptions.value.find(item => item.value === value);
+  if (!found) return;
+  width.value = found.width;
+  height.value = found.height;
+  writeSize();
+}
+function onPreviewSaved(graph) {
+  raw.value = JSON.stringify(graph, null, 2);
+  previewJson.value = graph;
+  syncSize();
 }
 function writeSize() {
   const nextWidth = Number(width.value);

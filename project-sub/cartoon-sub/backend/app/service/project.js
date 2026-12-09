@@ -2115,7 +2115,6 @@ class ProjectService extends Service {
       bytes = decoded.bytes;
     }
     if (!bytes?.length) this.ctx.throw(400, '没有图片');
-    if (bytes.length > 12 * 1024 * 1024) this.ctx.throw(400, target === 'end' ? '尾帧图片过大' : '首帧图片过大');
     const relative = target === 'end'
       ? `frames/${projectId}/${shot.id}/end.png`
       : `frames/${projectId}/${shot.id}/manual.png`;

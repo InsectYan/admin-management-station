@@ -62,7 +62,7 @@
               >
                 <el-button type="primary" plain :disabled="!projectId" :loading="uploading">批量上传</el-button>
               </el-upload>
-              <p class="cartoon-module__hint">可以一次选多张图片或多个视频。图片不超过 12MB，视频不超过 64MB。</p>
+              <p class="cartoon-module__hint">可以一次选多张图片或多个视频。</p>
             </el-form-item>
             <el-form-item label="公共补充提示">
               <el-input v-model="shared" type="textarea" :rows="3" placeholder="可以不填。卡片没有单独补充提示时用这一段" />

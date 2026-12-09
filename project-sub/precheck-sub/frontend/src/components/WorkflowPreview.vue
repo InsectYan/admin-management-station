@@ -39,7 +39,7 @@
     </el-form>
     <el-empty v-if="!fields.length && loaded" description="这份工作流没有可改的提示词或尺寸参数，仍可直接生成" />
     <el-form v-else label-position="top" class="precheck-preview-form">
-      <el-form-item v-if="refmod" class="precheck-preview-duration" label="检测包">
+      <el-form-item v-if="showRefmod" class="precheck-preview-duration" label="检测包">
         <el-select v-model="refmodIds" multiple placeholder="选择人物或场景" style="width: 100%">
           <el-option-group label="人物">
             <el-option v-for="pack in characterPacks" :key="pack.id" :label="`${pack.name}（${pack.image_count} 张）`" :value="pack.id" />
@@ -48,7 +48,7 @@
             <el-option v-for="pack in scenePacks" :key="pack.id" :label="`${pack.name}（${pack.image_count} 张）`" :value="pack.id" />
           </el-option-group>
         </el-select>
-        <p class="precheck-preview-hint precheck-preview-hint-picture">按选择顺序对应 &lt;Picture 1&gt;、&lt;Picture 2&gt;。人物和场景可以一起选。也可以不选包，直接上传最多 9 张参考图。总共不超过 9 张。首尾帧工作流不使用这个包。</p>
+        <p class="precheck-preview-hint precheck-preview-hint-picture">{{ refmodHint }}</p>
         <el-upload
           v-model:file-list="refFileList"
           class="precheck-image-upload"
@@ -118,6 +118,13 @@
           :disabled="field.disabled"
           placeholder="留空使用文件真实帧率"
         />
+        <template v-else-if="field.type === 'resolution'">
+          <el-select v-model="field.value" style="width: 100%">
+            <el-option v-for="item in field.options || []" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+          <p class="precheck-preview-hint">{{ field.hint }}</p>
+          <el-button size="small" :disabled="!workflowId" :loading="savingSize" @click="saveResolution(field)">保存分辨率</el-button>
+        </template>
         <template v-else-if="samplerChoice(field)">
           <el-select v-model="field.value" filterable style="width: 100%">
             <el-option v-for="name in choiceOptions(field)" :key="name" :label="name" :value="name" />
@@ -311,6 +318,7 @@ import MediaFileList from './MediaFileList.vue';
 import { QuestionFilled } from '@element-plus/icons-vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 
+const emit = defineEmits([ 'saved' ]);
 const props = defineProps({
   workflowId: { type: [String, Number], default: '' },
   apiJson: { type: Object, default: null },
@@ -331,6 +339,29 @@ const BATCH_MAX = 8;
 const IMAGE_TYPES = new Set([ 'image/png', 'image/jpeg', 'image/webp' ]);
 const VIDEO_TYPES = new Set([ 'video/mp4', 'video/webm', 'video/quicktime' ]);
 const fields = ref([]);
+const savingSize = ref(false);
+async function saveResolution(field) {
+  if (!props.workflowId || !props.apiJson) return;
+  const option = (field.options || []).find(item => item.value === field.value);
+  const width = option ? option.width : Number(String(field.value).split('x')[0]);
+  const height = option ? option.height : Number(String(field.value).split('x')[1]);
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return;
+  const graph = JSON.parse(JSON.stringify(props.apiJson));
+  const node = graph[String(field.node_id)];
+  if (!node?.inputs) return;
+  node.inputs.width = width;
+  node.inputs.height = height;
+  savingSize.value = true;
+  try {
+    await request(`/workflows/${props.workflowId}`, { method: 'put', data: { api_json: graph } });
+    emit('saved', graph);
+    ElMessage.success('分辨率已保存');
+  } catch (err) {
+    ElMessage.error(err.message || '没有保存');
+  } finally {
+    savingSize.value = false;
+  }
+}
 const widgetChoices = ref({});
 const SAMPLER_KEYS = new Set([ 'sampler_name', 'scheduler', 'sampler' ]);
 function samplerChoice(field) {
@@ -358,6 +389,19 @@ const scenePacks = computed(() => packs.value.filter(item => item.kind === 'scen
 const refmodIds = ref([]);
 const refFileList = ref([]);
 const refImages = ref([]);
+function graphTakesRefmod(apiJson) {
+  return Object.values(apiJson || {}).some(node => node?.class_type === 'MiniMaxH3ReferenceToVideo' || node?.class_type === 'MiniMaxH3ImageConditioning');
+}
+const showRefmod = computed(() => props.refmod || graphTakesRefmod(props.apiJson));
+const refmodHint = computed(() => {
+  const node = Object.values(props.apiJson || {}).find(item => item?.class_type === 'MiniMaxH3ImageConditioning');
+  const used = node ? Object.keys(node.inputs || {}).filter(key => /^images\.image_\d+$/.test(key)).length : 0;
+  const start = used + 1;
+  const order = used
+    ? `要改的图占了前 ${used} 张，检测包从 <Picture ${start}> 接着排。`
+    : '按选择顺序对应 <Picture 1>、<Picture 2>。';
+  return `${order}人物和场景可以一起选。也可以不选包，直接上传最多 9 张参考图。总共不超过 9 张。首尾帧工作流不使用这个包。`;
+});
 const imageLists = reactive({});
 const loaded = ref(false);
 const frameBackup = ref(null);
@@ -1054,8 +1098,8 @@ async function generate() {
     const data = {
       values: fields.value,
       api_json: props.apiJson,
-      refmod_ids: refmodIds.value,
-      ref_images: refImages.value,
+      refmod_ids: showRefmod.value ? refmodIds.value : [],
+      ref_images: showRefmod.value ? refImages.value : [],
       batch: seeds.length || 1,
       seeds,
       style_prompt: stylePrompt.value,
@@ -1091,7 +1135,7 @@ watch(layerIds, composeStylePrompt);
 watch(seedFilled, filled => { if (filled) batchCount.value = 1; });
 watch(durationWatch, () => { if (loaded.value) syncFrames(); });
 watch(() => props.apiJson, () => { loadFields(); }, { immediate: true });
-watch(() => props.refmod, async enabled => {
+watch(showRefmod, async enabled => {
   if (!enabled) return;
   packs.value = await request('/refmods') || [];
 }, { immediate: true });

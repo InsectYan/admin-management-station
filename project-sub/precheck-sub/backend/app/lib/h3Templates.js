@@ -411,8 +411,8 @@ const H3_TEMPLATES = [
     suggested_vram_gb: 64,
     api_json: h3ImageGraph({
       prompt: PROMPT_IMAGE,
-      width: 2048,
-      height: 2048,
+      width: 4096,
+      height: 4096,
       prefix: 'image/h3-image-t2i',
     }),
   },

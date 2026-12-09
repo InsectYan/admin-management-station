@@ -237,8 +237,30 @@ function pinBatchSize(graph) {
   return graph;
 }
 
+const { h3ImageSizeOptions } = require('./h3ImageSize');
+
 function h3ImageGraph(apiJson) {
   return Object.values(apiJson || {}).some(node => /minimax_h3_image/i.test(String(node?.inputs?.unet_name || '')));
+}
+
+function h3ImageSizeField(apiJson) {
+  const found = Object.entries(apiJson || {}).find(([, node]) => node?.class_type === 'MiniMaxH3ImageConditioning');
+  if (!found) return null;
+  const [ nodeId, node ] = found;
+  const width = Number(node.inputs?.width) || 0;
+  const height = Number(node.inputs?.height) || 0;
+  const follow = (width === 0 && height === 0) || Object.keys(node.inputs || {}).some(key => /^images\.image_\d+$/.test(key));
+  return {
+    id: `${nodeId}.resolution`,
+    node_id: String(nodeId),
+    class_type: node.class_type,
+    key: 'resolution',
+    type: 'resolution',
+    label: '分辨率',
+    value: `${width}x${height}`,
+    options: h3ImageSizeOptions(width, height, follow),
+    hint: '约 1MP 从 1024 和 1344×768 起，2048 约 4MP，4096 约 16MP。改完可保存到这条工作流，之后的生成用保存的尺寸。',
+  };
 }
 
 function listPreviewFields(apiJson) {
@@ -251,6 +273,7 @@ function listPreviewFields(apiJson) {
     const inputs = node.inputs || {};
     Object.entries(inputs).forEach(([ key, value ]) => {
       if (image && key === 'batch_size') return;
+      if (h3Image && node.class_type === 'MiniMaxH3ImageConditioning' && (key === 'width' || key === 'height')) return;
       if (Array.isArray(value) || value == null || typeof value === 'object') return;
       const type = fieldType(key, value);
       if (!type) return;
@@ -258,7 +281,7 @@ function listPreviewFields(apiJson) {
       const role = type === 'text' && !namedPrompt ? roles.get(String(nodeId)) : '';
       const director = /MiniMaxH3Director/.test(node.class_type || '');
       let hint = director ? DIRECTOR_HINT[key] : '';
-      if (!hint && key === 'steps' && h3Image) hint = '生图权重里有 6 个蒸馏头。步数保持 6，每一步对应一个头。';
+      if (!hint && key === 'steps' && h3Image) hint = '生图权重有 6 个蒸馏头，噪声表是生图自己的 6 档。步数保持 6。';
       fields.push({
         id: `${nodeId}.${key}`,
         node_id: String(nodeId),
@@ -272,6 +295,10 @@ function listPreviewFields(apiJson) {
       });
     });
   });
+  if (h3Image) {
+    const size = h3ImageSizeField(apiJson);
+    if (size) fields.unshift(size);
+  }
   if (isVideoWorkflow(apiJson)) {
     const frameField = fields.find(field => FRAME_KEYS.has(field.key));
     const align = frameField ? frameAlign(frameField.class_type) : 'round';
@@ -418,6 +445,15 @@ function applyPreviewValues(apiJson, values) {
     if (item.type === 'image' || item.type === 'video') return;
     const node = graph[String(item.node_id)];
     if (!node?.inputs || Array.isArray(node.inputs[item.key])) return;
+    if (item.type === 'resolution') {
+      const [ widthText, heightText ] = String(item.value || '').split('x');
+      const width = Number(widthText);
+      const height = Number(heightText);
+      if (!node?.inputs || !Number.isFinite(width) || !Number.isFinite(height)) return;
+      node.inputs.width = width;
+      node.inputs.height = height;
+      return;
+    }
     if (item.type === 'number') {
       const number = Number(item.value);
       if (Number.isFinite(number)) node.inputs[item.key] = number;

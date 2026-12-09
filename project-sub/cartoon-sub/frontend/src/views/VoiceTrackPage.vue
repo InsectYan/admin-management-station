@@ -59,7 +59,7 @@
     </el-dialog>
 
     <el-drawer v-model="drawerOpen" title="视频抽离" size="480px" append-to-body>
-      <p class="cartoon-module__hint">导入一条视频，抽出音轨后保存成音色。视频不超过 64MB。</p>
+      <p class="cartoon-module__hint">导入一条视频，抽出音轨后保存成音色。</p>
       <el-form label-position="top">
         <el-form-item label="音色名称">
           <el-input v-model="form.name" placeholder="留空则使用视频文件名" />

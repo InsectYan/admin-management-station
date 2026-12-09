@@ -271,12 +271,6 @@ class WorkflowPreviewService extends Service {
       error.status = 400;
       throw error;
     }
-    const limit = video ? 512 * 1024 * 1024 : (audio ? 64 * 1024 * 1024 : 12 * 1024 * 1024);
-    if (bytes.length > limit) {
-      const error = new Error(video ? '视频超过 64MB' : (audio ? '音频超过 64MB' : '图片超过 12MB'));
-      error.status = 400;
-      throw error;
-    }
     if (audio) {
       const ext = String(file.filename || '').toLowerCase().match(/\.(mp3|wav|flac|m4a|ogg|aac|wma)$/);
       if (!ext) {
@@ -373,14 +367,12 @@ class WorkflowPreviewService extends Service {
     }
     let source = row.api_json;
     const refImages = Array.isArray(payload.ref_images) ? payload.ref_images : [];
-    if (refImages.length) {
-      const uploaded = [];
-      for (const file of refImages) uploaded.push(await this.uploadImage(file, 'refmod'));
-      source = applyRefmod(source, uploaded);
-    }
+    const uploadedRefs = [];
+    for (const file of refImages) uploadedRefs.push(await this.uploadImage(file, 'refmod'));
     const resolved = await this.imageNames(source, payload.images || []);
     let graph = applySeed(applyCallInputs(source, { positive, negative, imageNames: resolved.names }), payload.seed);
     graph = expandReferenceImages(graph, describeCallInputs(source).images, resolved.extras);
+    if (uploadedRefs.length) graph = applyRefmod(graph, uploadedRefs);
     writeMiniMaxNegative(graph, negative);
     foldMiniMaxNegative(graph);
     applyQwen21OutputSize(graph);
@@ -486,9 +478,7 @@ class WorkflowPreviewService extends Service {
       }
     }
     const needsReference = Object.values(apiJson || {}).some(node => node?.class_type === 'MiniMaxH3ReferenceToVideo');
-    if (referenceFiles.length) {
-      source = applyRefmod(apiJson, referenceFiles.slice(0, 9));
-    } else if (needsReference && describeCallInputs(apiJson).images.length === 0) {
+    if (!referenceFiles.length && needsReference && describeCallInputs(apiJson).images.length === 0) {
       this.ctx.throw(400, '请选择检测包或上传参考图');
     }
     const resolved = await this.imageNames(source, (values || []).filter(item => item?.type === 'image' || item?.type === 'video'));
@@ -523,6 +513,7 @@ class WorkflowPreviewService extends Service {
         describeCallInputs(source).images,
         resolved.extras,
       );
+      if (referenceFiles.length) graph = applyRefmod(graph, referenceFiles.slice(0, 9));
       foldMiniMaxNegative(graph);
       applyQwen21OutputSize(graph);
       if (preparedDirector) graph = applyDirector(graph, preparedDirector);

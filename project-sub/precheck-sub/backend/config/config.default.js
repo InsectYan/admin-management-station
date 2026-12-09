@@ -36,7 +36,7 @@ module.exports = appInfo => {
       hostname: '0.0.0.0',
     },
   };
-  config.bodyParser = { jsonLimit: '96mb', formLimit: '96mb' };
+  config.bodyParser = { jsonLimit: '2048mb', formLimit: '2048mb', textLimit: '2048mb' };
   config.cartoonApi = {
     baseUrl: process.env.CARTOON_API_ORIGIN || 'http://host.docker.internal:5205',
   };

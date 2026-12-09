@@ -37,12 +37,6 @@ function decodeMedia(file) {
     error.status = 400;
     throw error;
   }
-  const limit = video ? 64 * 1024 * 1024 : 12 * 1024 * 1024;
-  if (bytes.length > limit) {
-    const error = new Error(video ? '视频超过 64MB' : '图片超过 12MB');
-    error.status = 400;
-    throw error;
-  }
   const ext = video ? video[0] : (lower.endsWith('.png') ? '.png' : lower.endsWith('.webp') ? '.webp' : '.jpg');
   return { bytes, ext, media_kind: video ? 'video' : 'image', original_name: original.slice(0, 240) };
 }

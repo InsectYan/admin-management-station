@@ -64,6 +64,30 @@ function seedOf(graph) {
   return Number.isSafeInteger(n) && n >= 0 ? n : 0;
 }
 
+const IMAGE_PASS = {
+  ImageScaleBy: 'image',
+  ImageScale: 'image',
+};
+
+function decodeChain(graph, link) {
+  let current = link;
+  let hook = null;
+  const seen = new Set();
+  while (isLink(current)) {
+    const id = String(current[0]);
+    if (seen.has(id)) return null;
+    seen.add(id);
+    const node = graph[id];
+    if (!node) return null;
+    if (node.class_type === FACE || node.class_type === 'VAEDecode') return { id, node, hook };
+    const key = IMAGE_PASS[node.class_type];
+    if (!key || !isLink(node.inputs?.[key])) return null;
+    hook = { node, key };
+    current = node.inputs[key];
+  }
+  return null;
+}
+
 function faceNode(graph, decodeId, decode, enabled) {
   const vae = decode.inputs?.vae;
   const model = modelLink(graph);
@@ -97,20 +121,20 @@ function applyVideoFace(graph, enabled) {
   for (const [, create] of creates) {
     const images = create.inputs?.images;
     if (!isLink(images)) continue;
-    const sourceId = String(images[0]);
-    const source = graph[sourceId];
-    if (!source) continue;
-    if (source.class_type === FACE) {
-      source.inputs.enabled = enabled === true;
+    const chain = decodeChain(graph, images);
+    if (!chain) continue;
+    if (chain.node.class_type === FACE) {
+      chain.node.inputs.enabled = enabled === true;
       wired += 1;
       continue;
     }
-    if (source.class_type !== 'VAEDecode') continue;
-    const built = faceNode(graph, sourceId, source, enabled);
+    if (chain.node.class_type !== 'VAEDecode') continue;
+    const built = faceNode(graph, chain.id, chain.node, enabled);
     if (!built) return { applied: false, reason: 'unwired' };
     const id = nextId(graph);
     graph[id] = built;
-    create.inputs.images = [ id, 0 ];
+    if (chain.hook) chain.hook.node.inputs[chain.hook.key] = [ id, 0 ];
+    else create.inputs.images = [ id, 0 ];
     wired += 1;
   }
   if (!wired) return { applied: false, reason: 'unwired' };

@@ -46,10 +46,10 @@ module.exports = appInfo => {
       hostname: '0.0.0.0',
     },
   };
-  config.bodyParser = { jsonLimit: '96mb', formLimit: '96mb' };
+  config.bodyParser = { jsonLimit: '2048mb', formLimit: '2048mb', textLimit: '2048mb' };
   config.multipart = {
     mode: 'file',
-    fileSize: '512mb',
+    fileSize: '2048mb',
     whitelist: [ '.mp4', '.webm', '.mov', '.mkv' ],
   };
   config.main = {

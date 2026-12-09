@@ -178,7 +178,6 @@ class VoiceLibraryService extends Service {
     const video = original.toLowerCase().match(/\.(mp4|webm|mov)$/);
     if (!video) this.ctx.throw(400, '请上传 mp4、webm 或 mov 视频');
     if (!bytes.length) this.ctx.throw(400, '视频是空的');
-    if (bytes.length > 64 * 1024 * 1024) this.ctx.throw(400, '视频超过 64MB');
     return { bytes, ext: video[0], original };
   }
 
