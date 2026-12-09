@@ -167,7 +167,7 @@ class AutoJobService extends Service {
     };
   }
 
-  async mediaPlan(project) {
+  async mediaPlan(project, frameWorkflowId) {
     const workflows = await this.ctx.service.generate.choices();
     const images = workflows.filter(entry => entry.media === 'image' && !/反推|改图/.test(entry.name || ''));
     const runs = await this.ctx.model.FullRun.findAll({
@@ -176,14 +176,22 @@ class AutoJobService extends Service {
       limit: 30,
     });
     const lastFrame = runs.find(row => Number(row.frame_workflow_id) > 0);
-    let frame = lastFrame && images.find(entry => entry.id === Number(lastFrame.frame_workflow_id));
-    if (!frame) {
-      frame = images.find(entry => /图生图/.test(entry.name) && /heretic/i.test(entry.name))
-        || images.find(entry => /图生图/.test(entry.name))
-        || images.find(entry => !/图生图/.test(entry.name));
+    const requested = Number(frameWorkflowId);
+    const explicit = Number.isInteger(requested) && requested > 0;
+    let frame = null;
+    if (explicit) {
+      frame = images.find(entry => entry.id === requested) || null;
+      if (!frame) this.ctx.throw(400, '请选择生图工作流');
+    } else {
+      frame = lastFrame && images.find(entry => entry.id === Number(lastFrame.frame_workflow_id));
+      if (!frame) {
+        frame = images.find(entry => /图生图/.test(entry.name) && /heretic/i.test(entry.name))
+          || images.find(entry => /图生图/.test(entry.name))
+          || images.find(entry => !/图生图/.test(entry.name));
+      }
     }
     if (!frame) this.ctx.throw(400, '没有找到首尾帧出图工作流');
-    const frameSize = lastFrame && Number(lastFrame.frame_workflow_id) === Number(frame.id)
+    const frameSize = !explicit && lastFrame && Number(lastFrame.frame_workflow_id) === Number(frame.id)
       ? alignedSize(lastFrame.frame_width, lastFrame.frame_height)
       : alignedSize(frame.width, frame.height);
     const lastAsset = runs.find(row => Number(row.asset_workflow_id) > 0);
@@ -204,7 +212,7 @@ class AutoJobService extends Service {
     }
   }
 
-  async start(projectId, shotIds, videoCountValue, generateEnd, fresh, source, faceRefine) {
+  async start(projectId, shotIds, videoCountValue, generateEnd, fresh, source, faceRefine, frameWorkflowId) {
     const project = await this.ctx.model.Project.findByPk(projectId);
     if (!project) this.ctx.throw(404, '项目不存在');
     const ids = [ ...new Set((Array.isArray(shotIds) ? shotIds : []).map(id => Number(id)).filter(id => id > 0)) ];
@@ -218,7 +226,7 @@ class AutoJobService extends Service {
     ordered.sort(compareShots);
     const runnable = ordered.filter(shot => !shot.disabled);
     if (!runnable.length) this.ctx.throw(400, '选中的镜头都已停用');
-    const plan = await this.mediaPlan(project);
+    const plan = await this.mediaPlan(project, frameWorkflowId);
     const job = await this.ctx.model.AutoJob.create({
       project_id: project.id,
       status: 'running',

@@ -823,6 +823,17 @@
           <el-checkbox v-model="videoResetGenerateEnd">生成尾帧</el-checkbox>
           <p class="cartoon-module__hint">勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不单独生成尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
         </el-form-item>
+        <el-form-item label="首尾帧生图工作流">
+          <el-select v-model="videoResetFrameId" clearable filterable placeholder="不选则沿用上次的首尾帧工作流" style="width: 100%" :loading="videoResetLoading">
+            <el-option-group label="文生图">
+              <el-option v-for="item in videoResetTextWorkflows" :key="`reset-text-${item.id}`" :label="item.name" :value="item.id" />
+            </el-option-group>
+            <el-option-group label="图生图">
+              <el-option v-for="item in videoResetEditWorkflows" :key="`reset-edit-${item.id}`" :label="item.name" :value="item.id" />
+            </el-option-group>
+          </el-select>
+          <p class="cartoon-module__hint">可以不选。选了只决定这一轮补首尾帧用哪条生图工作流，不改镜头上已经挂好的生视频工作流。</p>
+        </el-form-item>
         <el-form-item label="脸部修复">
           <el-switch v-model="videoResetFace" />
           <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
@@ -2580,6 +2591,11 @@ const videoResetOpen = ref(false);
 const videoResetCount = ref(1);
 const videoResetGenerateEnd = ref(true);
 const videoResetFace = ref(true);
+const videoResetFrameId = ref(null);
+const videoResetWorkflows = ref([]);
+const videoResetLoading = ref(false);
+const videoResetTextWorkflows = computed(() => videoResetWorkflows.value.filter(row => !/图生图/.test(row.name || '')));
+const videoResetEditWorkflows = computed(() => videoResetWorkflows.value.filter(row => /图生图/.test(row.name || '')));
 const allResetFace = ref(true);
 const allResetOpen = ref(false);
 const allResetCount = ref(1);
@@ -3119,8 +3135,9 @@ function continuingBatch(liveTasks) {
   }
   return null;
 }
-async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fresh = false, source = 'video', faceRefine = true) {
+async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fresh = false, source = 'video', faceRefine = true, frameWorkflowId = null) {
   const count = Math.min(8, Math.max(1, Math.round(Number(videoCount) || 1)));
+  const frameId = Number(frameWorkflowId);
   try {
     const job = await request(`/projects/${projectKey()}/auto-jobs`, {
       method: 'post',
@@ -3131,6 +3148,7 @@ async function startServerVideo(shotIds, videoCount = 1, generateEnd = true, fre
         fresh: fresh === true,
         source: source === 'all' ? 'all' : 'video',
         face_refine: faceRefine !== false,
+        ...(Number.isInteger(frameId) && frameId > 0 ? { frame_workflow_id: frameId } : {}),
       },
     });
     applyAutoJob(job);
@@ -3157,7 +3175,7 @@ function confirmVideoAuto() {
     faceRefine: videoAutoFace.value,
   });
 }
-function openVideoReset() {
+async function openVideoReset() {
   if (!boardShots.value.length) {
     ElMessage.error('当前快照没有镜头');
     return;
@@ -3165,7 +3183,18 @@ function openVideoReset() {
   videoResetCount.value = 1;
   videoResetGenerateEnd.value = true;
   videoResetFace.value = true;
+  videoResetFrameId.value = null;
   videoResetOpen.value = true;
+  if (videoResetWorkflows.value.length) return;
+  videoResetLoading.value = true;
+  try {
+    const data = await request('/generate-inputs');
+    videoResetWorkflows.value = (data?.workflows || []).filter(row => row.media === 'image' && !/反推|改图/.test(row.name || ''));
+  } catch (err) {
+    ElMessage.error(err.message || '没有读到生图工作流');
+  } finally {
+    videoResetLoading.value = false;
+  }
 }
 function openAllReset() {
   if (!boardShots.value.length) {
@@ -3212,7 +3241,7 @@ async function confirmVideoReset() {
   }
   videoResetOpen.value = false;
   if (skipped) ElMessage.info(`已跳过 ${skipped} 条停用镜头`);
-  await startServerVideo(shots.map(row => row.id), count, videoResetGenerateEnd.value, true, 'video', videoResetFace.value);
+  await startServerVideo(shots.map(row => row.id), count, videoResetGenerateEnd.value, true, 'video', videoResetFace.value, videoResetFrameId.value);
 }
 async function resetAuto(mode) {
   const shots = boardShots.value;

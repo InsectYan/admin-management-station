@@ -117,7 +117,7 @@ function blockingReason(diff, workflowId) {
   return formatPrecheckBlock({ ...diff, low_vram: false }, workflowId);
 }
 
-const VIDEO_CLASS = /video|wan|vhs_|svd|hunyuan|ltxv|animatediff|mochi|minimax|createvideo|savevideo/i;
+const VIDEO_CLASS = /video|wan|vhs_|svd|hunyuan|ltxv|animatediff|mochi|createvideo|savevideo/i;
 const FRAME_KEYS = [ 'length', 'frames', 'num_frames', 'frame_count', 'fps', 'frame_rate' ];
 
 function looksLikeVideo(apiJson) {
