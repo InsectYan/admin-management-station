@@ -1733,7 +1733,7 @@ class ProjectService extends Service {
       assets,
       script: this.scriptOf(importById.get(shot.import_id)),
       boundIds,
-    });
+    }).filter(item => item.state === 'have');
   }
 
   async fillMentionedAssets(projectId, shots, assets, importById, promptByShot, bindings) {
@@ -1829,7 +1829,7 @@ class ProjectService extends Service {
       script: this.scriptOf(chapter),
       boundIds: assetIds,
     });
-    return { marks, asset_ids: assetIds };
+    return { marks: marks.filter(item => item.state === 'have'), asset_ids: assetIds };
   }
 
   async bindMatchedAssets(projectId, shotId, text) {

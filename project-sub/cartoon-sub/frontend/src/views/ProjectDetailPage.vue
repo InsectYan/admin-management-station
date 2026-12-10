@@ -529,12 +529,11 @@
             </el-table-column>
             <el-table-column label="关联资产" width="320">
               <template #default="{ row }">
-                <div v-if="row.asset_marks?.length" class="cartoon-asset-marks">
+                <div v-if="linkedAssetMarks(row).length" class="cartoon-asset-marks">
                   <span
-                    v-for="item in row.asset_marks"
+                    v-for="item in linkedAssetMarks(row)"
                     :key="`${item.asset_id || 'x'}-${item.name}`"
-                    class="cartoon-asset-mark"
-                    :class="item.state === 'have' ? 'is-have' : 'is-miss'"
+                    class="cartoon-asset-mark is-have"
                   >{{ item.name }}</span>
                 </div>
                 <span v-else>—</span>
@@ -2291,6 +2290,9 @@ function scenePurposes(row, script) {
   const purpose = index ? scenes[index - 1]?.purpose : '';
   const text = Array.isArray(purpose) ? purpose.join('、') : String(purpose || '');
   return SCENE_PURPOSES.filter(name => text.includes(name));
+}
+function linkedAssetMarks(row) {
+  return (row?.asset_marks || []).filter(item => item?.state !== 'miss' && item?.name);
 }
 function sceneCell(row, script) {
   const scenes = Array.isArray(script?.scenes) ? script.scenes : [];

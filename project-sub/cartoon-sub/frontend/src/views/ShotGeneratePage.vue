@@ -48,16 +48,26 @@
           <el-input v-model="negativeText" type="textarea" :rows="4" :readonly="readOnly" />
         </el-form-item>
         <el-form-item v-for="row in stageRows" :key="row.key" :label="row.label">
-          <p v-if="readOnly" style="margin: 0; white-space: pre-wrap; color: #5c6b62; line-height: 1.6">{{ shownStage(row) }}</p>
-          <el-input
-            v-else
-            v-model="stageNotes[row.bucket][row.name]"
-            type="textarea"
-            :rows="2"
-            maxlength="500"
-            placeholder="留空则使用资产说明。这里只写这一章不一样的地方"
-            @change="persistStage"
-          />
+          <el-tooltip
+            :content="shownStage(row)"
+            placement="top-start"
+            :disabled="!stageOverflow(row)"
+            :show-after="400"
+            popper-class="cartoon-stage-tip"
+          >
+            <p v-if="readOnly" class="cartoon-stage-clamp">{{ shownStage(row) }}</p>
+            <el-input
+              v-else
+              v-model="stageNotes[row.bucket][row.name]"
+              class="cartoon-stage-clamp"
+              type="textarea"
+              :rows="2"
+              resize="none"
+              maxlength="500"
+              placeholder="留空则使用资产说明。这里只写这一章不一样的地方"
+              @change="persistStage"
+            />
+          </el-tooltip>
         </el-form-item>
         <el-form-item v-if="conditionAssets.length || stageLineText" :label="media === 'video' ? '送给模型的提示词' : '这次的生成条件'">
           <el-input :model-value="conditionPreview" type="textarea" :rows="6" readonly />
@@ -79,15 +89,7 @@
               <el-option v-for="item in group.items" :key="item.id" :label="item.name" :value="item.id" />
             </el-option-group>
           </el-select>
-          <div v-if="assetMarks.length" class="cartoon-asset-marks">
-            <span
-              v-for="item in assetMarks"
-              :key="`${item.asset_id || 'x'}-${item.name}`"
-              class="cartoon-asset-mark"
-              :class="item.state === 'have' ? 'is-have' : 'is-miss'"
-            >{{ item.name }}</span>
-          </div>
-          <p class="cartoon-module__hint">绿色是已经关联的资产。红色是当前剧情或提示词里还没有关联上的，没有资产记录的名字也不能选。</p>
+          <p v-if="!readOnly" class="cartoon-module__hint">改这里会写到镜头表的关联资产。去掉的资产就是这一镜不用。</p>
           <div v-if="linkedSheets.length" class="cartoon-linked-sheets">
             <figure v-for="(item, index) in linkedSheets" :key="item.key">
               <el-image
@@ -101,7 +103,7 @@
               <figcaption>{{ kindLabel(item.kind) }} · {{ item.name }}</figcaption>
             </figure>
           </div>
-          <p v-if="!readOnly" class="cartoon-module__hint">生图按选择顺序带上人物、场景、道具的描述，这次选中的首帧或尾帧提示词附在最后。生视频只要选中角色（含剧情里自动关联上的），就把该角色的 RefMod 锁定写在提示词开头。保存时按当前提示词和剧情再校验一次。</p>
+          <p v-if="!readOnly" class="cartoon-module__hint">生图按选择顺序带上人物、场景、道具的描述，这次选中的首帧或尾帧提示词附在最后。生视频只要选中角色，就把该角色的 RefMod 锁定写在提示词开头。</p>
           <div v-if="refmodChoices.length" class="cartoon-refmod-pick">
             <p class="cartoon-module__hint">勾选这镜要用的参考图。说明写在资产的 RefMod 里，生成时按编号分开写。</p>
             <div v-for="item in refmodChoices" :key="item.id" class="cartoon-refmod-pick__asset">
@@ -191,11 +193,12 @@
             <el-input v-model="framePrompt" type="textarea" :rows="8" />
           </el-form-item>
           <el-form-item label="关联资产">
-            <p v-if="!frameUsedAssets.length" class="cartoon-module__hint">当前{{ imageFrame === 'end' ? '尾帧' : '首帧' }}提示词里没有点到角色、场景或道具。</p>
-            <div v-else class="cartoon-asset-marks">
-              <span v-for="item in frameUsedAssets" :key="`frame-used-${item.id}`" class="cartoon-asset-mark is-have">{{ item.name }}</span>
-            </div>
-            <p class="cartoon-module__hint">只关联这段提示词里点到的名字，不带视频提示词里的其他资产。</p>
+            <el-select v-model="frameSideAssetIds" multiple filterable placeholder="可单独选择这一帧的角色、场景、道具" style="width: 100%">
+              <el-option-group v-for="group in assetGroups" :key="`frame-asset-${group.kind}`" :label="group.label">
+                <el-option v-for="item in group.items" :key="`frame-asset-${item.id}`" :label="item.name" :value="item.id" />
+              </el-option-group>
+            </el-select>
+            <p class="cartoon-module__hint">这一帧单独选用。改这里不会改镜头表里的关联资产。</p>
             <div v-if="frameLinkedSheets.length" class="cartoon-linked-sheets">
               <figure v-for="(item, index) in frameLinkedSheets" :key="`frame-sheet-${item.key}`">
                 <el-image
@@ -219,16 +222,20 @@
                 <el-option v-for="item in frameEditWorkflows" :key="`frame-edit-${item.id}`" :label="workflowLabel(item)" :value="item.id" />
               </el-option-group>
             </el-select>
-            <p v-if="frameWorkflowIsEdit" class="cartoon-module__hint">图生图只送这段提示词里点到的角色和场景设定图。{{ frameRefCapText }}</p>
+            <p v-if="frameWorkflowIsEdit" class="cartoon-module__hint">图生图只送这一帧选中的角色和场景设定图。{{ frameRefCapText }}</p>
             <p v-else-if="frameWorkflowId" class="cartoon-module__hint">文生图只按提示词生成，不使用参考图。</p>
           </el-form-item>
-          <el-form-item label="宽高">
-            <div class="cartoon-full-size">
+          <el-form-item :label="frameH3 ? '分辨率' : '宽高'">
+            <el-select v-if="frameH3" v-model="frameSizeChoice" filterable style="width: 100%">
+              <el-option v-for="item in frameSizeOptions" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+            <div v-else class="cartoon-full-size">
               <span>宽</span>
               <el-input-number v-model="frameWidth" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
               <span>高</span>
               <el-input-number v-model="frameHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
             </div>
+            <p v-if="frameH3" class="cartoon-module__hint">约 1MP 从 1024 和 1344×768 起，2048 约 4MP，4096 约 16MP。{{ frameWorkflowIsEdit ? '图生图可以跟随要改的图。' : '' }}这里选的尺寸只用于这一次首尾帧。</p>
           </el-form-item>
           <el-form-item label="种子">
             <RandomSeedField ref="frameSeedField" v-model="frameSeed" />
@@ -295,6 +302,7 @@ import { useRegionLoad } from '../lib/useRegionLoad.js';
 import { canMake } from '../lib/appAccess.js';
 import { fitDurationSec, promptCoveredMs } from '../lib/promptDuration.js';
 import { collapseFrameStyle, referenceUseLine, withReferenceUse } from '../lib/framePrompt.js';
+import { h3ImageSizeOptions } from '../lib/h3ImageSize.js';
 
 const props = defineProps({
   plain: { type: Boolean, default: false },
@@ -346,6 +354,11 @@ const packs = ref([]);
 const projectAssets = ref([]);
 const assetIds = ref([]);
 const assetMarks = ref([]);
+let savedAssetKey = '';
+let assetSaveTimer = null;
+function assetKey(ids) {
+  return [ ...(ids || []) ].map(id => Number(id)).filter(id => id > 0).sort((a, b) => a - b).join(',');
+}
 const refmodPicks = ref({});
 const savingAssets = ref(false);
 const refmodDetailOpen = ref(false);
@@ -368,6 +381,21 @@ const frameTextWorkflows = computed(() => imageWorkflows.value.filter(item => !S
 const frameEditWorkflows = computed(() => imageWorkflows.value.filter(item => String(item.name || '').includes('图生图')));
 const frameWorkflow = computed(() => imageWorkflows.value.find(item => item.id === frameWorkflowId.value) || null);
 const frameWorkflowIsEdit = computed(() => String(frameWorkflow.value?.name || '').includes('图生图'));
+const frameH3 = computed(() => /minimax/i.test(String(frameWorkflow.value?.name || '')));
+const frameSizeOptions = computed(() => h3ImageSizeOptions(
+  frameWidth.value,
+  frameHeight.value,
+  frameWorkflowIsEdit.value || (Number(frameWidth.value) === 0 && Number(frameHeight.value) === 0),
+));
+const frameSizeChoice = computed({
+  get() { return `${Number(frameWidth.value) || 0}x${Number(frameHeight.value) || 0}`; },
+  set(value) {
+    const found = frameSizeOptions.value.find(item => item.value === value);
+    if (!found) return;
+    frameWidth.value = found.width;
+    frameHeight.value = found.height;
+  },
+});
 const selected = computed(() => choices.value.find(item => item.id === workflowId.value) || null);
 const slots = computed(() => selected.value?.images || []);
 const pictureSlots = computed(() => slots.value.filter(slot => slot.role !== 'audio'));
@@ -455,10 +483,31 @@ const lockVisuals = computed(() => {
   }
   return ids.map(id => visualAssets.value.find(item => item.id === id)).filter(Boolean);
 });
-const frameUsedAssets = computed(() => {
-  const ids = mentionedVisualIds(framePrompt.value, visualAssets.value, [ 'character', 'scene', 'prop' ]);
-  return ids.map(id => visualAssets.value.find(item => item.id === id)).filter(Boolean);
+const frameAssetIds = reactive({ start: [], end: [] });
+const frameAssetTouched = reactive({ start: false, end: false });
+function assetsFromIds(ids) {
+  return (ids || []).map(id => visualAssets.value.find(item => item.id === id)).filter(Boolean);
+}
+function mentionedAssets(text) {
+  return assetsFromIds(mentionedVisualIds(text, visualAssets.value, [ 'character', 'scene', 'prop' ]));
+}
+function syncFrameAssets(side) {
+  if (frameAssetTouched[side]) return;
+  const text = side === 'end' ? frameEndText.value : frameStartText.value;
+  frameAssetIds[side] = mentionedAssets(text).map(item => item.id);
+}
+const frameSideAssetIds = computed({
+  get() {
+    const side = imageFrame.value === 'end' ? 'end' : 'start';
+    return frameAssetIds[side];
+  },
+  set(ids) {
+    const side = imageFrame.value === 'end' ? 'end' : 'start';
+    frameAssetTouched[side] = true;
+    frameAssetIds[side] = (Array.isArray(ids) ? ids : []).map(id => Number(id)).filter(id => id > 0);
+  },
 });
+const frameUsedAssets = computed(() => assetsFromIds(frameSideAssetIds.value));
 const frameLinkedSheets = computed(() => {
   const rows = [];
   frameUsedAssets.value.forEach(asset => {
@@ -474,7 +523,7 @@ const frameLinkedSheets = computed(() => {
   return rows;
 });
 const frameLinkedPreview = computed(() => frameLinkedSheets.value.map(item => item.url));
-const conditionAssets = computed(() => (media.value === 'video' ? lockVisuals.value : frameUsedAssets.value));
+const conditionAssets = computed(() => (media.value === 'video' ? lockVisuals.value : mentionedAssets(activePrompt.value)));
 function packOf(assetId) {
   return packs.value.find(item => item.asset_id === assetId) || null;
 }
@@ -575,6 +624,11 @@ function shownStage(row) {
   if (note) return note;
   const kind = row.bucket === 'places' ? 'scene' : 'character';
   return assetText(kind, row.name) || '未填写本章说明';
+}
+function stageOverflow(row) {
+  const text = shownStage(row);
+  if (!text || text === '未填写本章说明') return false;
+  return text.split('\n').length > 2 || text.length > 56;
 }
 const stageLineText = computed(() => {
   const lines = [];
@@ -953,8 +1007,10 @@ async function load() {
   const bound = (detail.bindings || [])
     .filter(item => String(item.shot_id) === String(found.id))
     .map(item => item.asset_id);
-  assetIds.value = bound.filter(id => projectAssets.value.some(asset => asset.id === id && [ 'character', 'scene', 'prop' ].includes(asset.kind) && !asset.disabled));
-  assetMarks.value = Array.isArray(found.asset_marks) ? found.asset_marks : [];
+  const nextAssetIds = bound.filter(id => projectAssets.value.some(asset => asset.id === id && [ 'character', 'scene', 'prop' ].includes(asset.kind) && !asset.disabled));
+  savedAssetKey = assetKey(nextAssetIds);
+  assetIds.value = nextAssetIds;
+  assetMarks.value = (Array.isArray(found.asset_marks) ? found.asset_marks : []).filter(item => item.state === 'have');
   const picks = {};
   (detail.bindings || []).filter(item => String(item.shot_id) === String(found.id)).forEach(item => {
     if (item.refmod_files == null || item.refmod_files === '') return;
@@ -969,6 +1025,10 @@ async function load() {
   promptText.value = found.prompt?.positive_zh || '';
   frameStartText.value = found.prompt?.frame_start_zh || '';
   frameEndText.value = found.prompt?.frame_end_zh || '';
+  frameAssetTouched.start = false;
+  frameAssetTouched.end = false;
+  syncFrameAssets('start');
+  syncFrameAssets('end');
   negativeText.value = found.prompt?.negative_zh || '';
   shotSizes.value = Array.isArray(found.shot_sizes) && found.shot_sizes.length ? found.shot_sizes.slice() : [ '中景' ];
   cameraMoves.value = Array.isArray(found.camera_moves) && found.camera_moves.length
@@ -1158,6 +1218,32 @@ function haltJob() {
   jobNote.value = '已停止';
   publishRunning(false, activeTaskId);
 }
+async function persistAssetLinks() {
+  if (readOnly.value || !shotId.value || !projectId.value) return;
+  const key = assetKey(assetIds.value);
+  if (key === savedAssetKey) return;
+  try {
+    const saved = await request(`/projects/${projectId.value}/shots/${shotId.value}/assets`, {
+      method: 'put',
+      data: {
+        asset_ids: assetIds.value,
+        refmod_files: refmodFilesPayload(),
+      },
+    });
+    savedAssetKey = key;
+    assetMarks.value = (saved?.marks || []).filter(item => item.state === 'have');
+    const fields = new Set(Array.isArray(shot.value?.overridden_fields) ? shot.value.overridden_fields : []);
+    fields.add('assets');
+    if (shot.value) shot.value.overridden_fields = [ ...fields ];
+    emit('saved');
+  } catch (err) {
+    ElMessage.error(err.message || '关联资产没有保存');
+  }
+}
+function scheduleAssetSave() {
+  clearTimeout(assetSaveTimer);
+  assetSaveTimer = setTimeout(() => { persistAssetLinks(); }, 350);
+}
 async function saveAssets() {
   savingAssets.value = true;
   try {
@@ -1189,9 +1275,9 @@ async function saveAssets() {
         refmod_files: refmodFilesPayload(),
       },
     });
-    assetMarks.value = saved?.marks || [];
-    if (assetMarks.value.some(item => item.state === 'miss')) ElMessage.warning('已保存，还有没对上的资产');
-    else ElMessage.success('已保存');
+    assetMarks.value = (saved?.marks || []).filter(item => item.state === 'have');
+    savedAssetKey = assetKey(assetIds.value);
+    ElMessage.success('已保存');
     emit('saved');
   } catch (err) {
     ElMessage.error(err.message);
@@ -1218,11 +1304,11 @@ function frameAssetLabel(asset) {
   const kind = asset.kind === 'scene' ? '场景' : (asset.kind === 'prop' ? '道具' : '人物');
   return `${kind}「${asset.name}」`;
 }
-function frameRefsFor(workflow) {
+function frameRefsFor(workflow, assets = frameUsedAssets.value) {
   if (!String(workflow?.name || '').includes('图生图')) return [];
   const cap = frameRefCap(workflow);
   if (!cap) return [];
-  return frameUsedAssets.value
+  return (assets || [])
     .filter(asset => (asset.kind === 'character' || asset.kind === 'scene' || asset.kind === 'prop') && String(asset.reference_path || '').trim())
     .slice(0, cap)
     .map(asset => ({
@@ -1262,8 +1348,15 @@ const frameSubmitPreview = computed(() => {
 });
 function syncFrameSize() {
   const workflow = frameWorkflow.value;
-  if (Number(workflow?.width) > 0) frameWidth.value = workflow.width;
-  if (Number(workflow?.height) > 0) frameHeight.value = workflow.height;
+  if (!workflow) return;
+  const h3 = /minimax/i.test(String(workflow.name || ''));
+  if (h3 && !(Number(workflow.width) > 0) && !(Number(workflow.height) > 0)) {
+    frameWidth.value = 0;
+    frameHeight.value = 0;
+    return;
+  }
+  if (Number(workflow.width) > 0) frameWidth.value = workflow.width;
+  if (Number(workflow.height) > 0) frameHeight.value = workflow.height;
 }
 function ensureFrameWorkflow() {
   if (frameWorkflowId.value && imageWorkflows.value.some(item => item.id === frameWorkflowId.value)) {
@@ -1292,9 +1385,10 @@ async function generateFrame() {
   }
   const width = Number(frameWidth.value);
   const height = Number(frameHeight.value);
-  const sizeOk = [ width, height ].every(value => Number.isInteger(value) && value >= 64 && value <= 2048 && value % 32 === 0);
+  const h3Size = frameH3.value && frameSizeOptions.value.some(item => item.width === width && item.height === height);
+  const sizeOk = h3Size || [ width, height ].every(value => Number.isInteger(value) && value >= 64 && value <= 2048 && value % 32 === 0);
   if (!sizeOk) {
-    ElMessage.warning('宽高需要是 64 到 2048 之间的 32 倍数');
+    ElMessage.warning(frameH3.value ? '请选择分辨率' : '宽高需要是 64 到 2048 之间的 32 倍数');
     return;
   }
   const nextSeed = frameSeedField.value?.takeSeed?.() ?? frameSeed.value;
@@ -1454,8 +1548,8 @@ async function generate() {
         })),
         workflow_id: workflowId.value,
         stage_notes: stagePayload(),
-        asset_ids: media.value === 'image' ? frameUsedAssets.value.map(item => item.id) : assetIds.value,
-        reference_asset_ids: media.value === 'image' ? frameRefsFor(selected.value).map(item => item.id) : undefined,
+        asset_ids: media.value === 'image' ? mentionedAssets(activePrompt.value).map(item => item.id) : assetIds.value,
+        reference_asset_ids: media.value === 'image' ? frameRefsFor(selected.value, mentionedAssets(activePrompt.value)).map(item => item.id) : undefined,
         voice_inserts: audioSlots.value
           .filter(slot => voicePicks[slot.id])
           .map(slot => ({ slot_id: slot.id, asset_id: voicePicks[slot.id] })),
@@ -1506,6 +1600,17 @@ watch(frameWorkflowId, (id) => {
   if (id) imageWorkflowId.value = id;
   syncFrameSize();
 });
+watch(assetIds, () => {
+  if (readOnly.value) return;
+  if (assetKey(assetIds.value) === savedAssetKey) return;
+  scheduleAssetSave();
+}, { deep: true });
+watch(frameStartText, () => syncFrameAssets('start'));
+watch(frameEndText, () => syncFrameAssets('end'));
+watch(visualAssets, () => {
+  syncFrameAssets('start');
+  syncFrameAssets('end');
+});
 watch(slots, next => {
   (next || []).forEach(slot => ensureList(slot.id));
 }, { immediate: true });
@@ -1539,7 +1644,35 @@ defineExpose({
 .cartoon-asset-marks { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .cartoon-asset-mark { padding: 0 8px; border-radius: 6px; line-height: 22px; font-size: 12px; }
 .cartoon-asset-mark.is-have { color: #1f7a45; background: #e7f6ee; }
-.cartoon-asset-mark.is-miss { color: #c45656; background: #fdecec; }
+.cartoon-stage-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  color: #5c6b62;
+  line-height: 1.6;
+  max-height: 3.2em;
+  word-break: break-word;
+}
+.cartoon-stage-clamp :deep(.el-textarea__inner) {
+  line-height: 1.6;
+  height: 3.2em;
+  min-height: 3.2em;
+  max-height: 3.2em;
+  overflow: hidden;
+  resize: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.cartoon-stage-clamp :deep(.el-textarea__inner:focus) {
+  display: block;
+  -webkit-line-clamp: unset;
+  height: auto;
+  max-height: 8.2em;
+  overflow: auto;
+}
 .cartoon-linked-sheets,
 .cartoon-frame-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .cartoon-linked-sheets figure,
@@ -1620,5 +1753,12 @@ defineExpose({
 .cartoon-image-upload :deep(.el-upload-list--picture .el-upload-list__item) {
   border-radius: 10px;
   border-color: rgba(47, 138, 91, 0.16);
+}
+</style>
+
+<style>
+.cartoon-stage-tip {
+  max-width: 420px;
+  white-space: pre-wrap;
 }
 </style>
