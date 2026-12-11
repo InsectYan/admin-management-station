@@ -6,9 +6,18 @@
     </template>
     <section class="cartoon-module">
       <p class="cartoon-module__hint">{{ chapterTitle }}</p>
+      <div v-if="jobLive" class="cartoon-job-progress">
+        <el-progress
+          :percentage="jobPercent"
+          :indeterminate="jobWaiting"
+          :stroke-width="8"
+          color="#2f8a5b"
+        />
+        <p class="cartoon-module__hint">{{ jobHeading }} {{ jobNote || '排队' }}</p>
+      </div>
       <el-form label-position="top">
         <el-tabs v-model="formTab">
-        <el-tab-pane label="文本" name="text" :lazy="false">
+        <el-tab-pane v-if="surface !== 'frames'" label="文本" name="text" :lazy="false">
         <el-form-item label="类型">
           <el-button :type="media === 'image' ? 'primary' : 'default'" :disabled="readOnly" @click="media = 'image'">生图</el-button>
           <el-button :type="media === 'video' ? 'primary' : 'default'" :disabled="readOnly" @click="media = 'video'">生视频</el-button>
@@ -82,7 +91,7 @@
         </el-form-item>
         <p v-if="contractError" class="cartoon-module__hint is-error">{{ contractError }}</p>
         </el-tab-pane>
-        <el-tab-pane label="图片" name="image" :lazy="false">
+        <el-tab-pane v-if="surface !== 'frames'" label="图片" name="image" :lazy="false">
         <el-form-item label="关联资产">
           <el-select v-model="assetIds" multiple filterable :disabled="readOnly" placeholder="可多选角色、场景、道具" style="width: 100%">
             <el-option-group v-for="group in assetGroups" :key="group.kind" :label="group.label">
@@ -142,11 +151,11 @@
           <div class="cartoon-frame-row">
             <figure v-if="frameSrc('manual')">
               <el-image :src="frameSrc('manual')" fit="contain" :preview-src-list="[frameSrc('manual')]" preview-teleported hide-on-click-modal :style="frameBox('manual')" />
-              <figcaption>生成的首帧</figcaption>
+              <figcaption>指定首帧</figcaption>
             </figure>
             <figure v-if="frameSrc('end')">
               <el-image :src="frameSrc('end')" fit="contain" :preview-src-list="[frameSrc('end')]" preview-teleported hide-on-click-modal :style="frameBox('end')" />
-              <figcaption>生成的尾帧</figcaption>
+              <figcaption>指定尾帧</figcaption>
             </figure>
             <figure v-if="frameSrc('auto')">
               <el-image :src="frameSrc('auto')" fit="contain" :preview-src-list="[frameSrc('auto')]" preview-teleported hide-on-click-modal :style="frameBox('auto')" />
@@ -180,38 +189,20 @@
             >
               <el-button type="primary" plain>选择图片</el-button>
             </el-upload>
-            <p class="cartoon-module__hint">{{ slot.role === 'end' ? '尾帧可以不传。不传就只按首帧生成。' : (slot.role === 'start' ? '上传后记为指定首帧，生成时优先于上镜尾帧。' : slot.spec) }}</p>
+            <p class="cartoon-module__hint">{{ slot.role === 'end' ? '上传后记为指定尾帧。有指定尾帧时，单独生成和自动化都优先用它。' : (slot.role === 'start' ? '上传后记为指定首帧，生成时优先于上镜尾帧。' : slot.spec) }}</p>
           </div>
         </el-form-item>
         </el-tab-pane>
-        <el-tab-pane label="首尾帧" name="frames" :lazy="false">
+        <el-tab-pane v-if="surface === 'all'" label="首尾帧" name="frames" :lazy="false">
+          <p class="cartoon-module__hint">首尾帧的文本和图片在单独的首尾帧抽屉里修改并保存。</p>
+        </el-tab-pane>
+        <el-tab-pane v-if="surface === 'frames'" label="文本" name="frame-text" :lazy="false">
           <el-form-item label="这次生成">
             <el-button :type="imageFrame === 'start' ? 'primary' : 'default'" @click="imageFrame = 'start'">首帧</el-button>
             <el-button :type="imageFrame === 'end' ? 'primary' : 'default'" @click="imageFrame = 'end'">尾帧</el-button>
           </el-form-item>
           <el-form-item :label="imageFrame === 'end' ? '尾帧提示词' : '首帧提示词'">
             <el-input v-model="framePrompt" type="textarea" :rows="8" />
-          </el-form-item>
-          <el-form-item label="关联资产">
-            <el-select v-model="frameSideAssetIds" multiple filterable placeholder="可单独选择这一帧的角色、场景、道具" style="width: 100%">
-              <el-option-group v-for="group in assetGroups" :key="`frame-asset-${group.kind}`" :label="group.label">
-                <el-option v-for="item in group.items" :key="`frame-asset-${item.id}`" :label="item.name" :value="item.id" />
-              </el-option-group>
-            </el-select>
-            <p class="cartoon-module__hint">这一帧单独选用。改这里不会改镜头表里的关联资产。</p>
-            <div v-if="frameLinkedSheets.length" class="cartoon-linked-sheets">
-              <figure v-for="(item, index) in frameLinkedSheets" :key="`frame-sheet-${item.key}`">
-                <el-image
-                  :src="item.url"
-                  fit="cover"
-                  :preview-src-list="frameLinkedPreview"
-                  :initial-index="index"
-                  preview-teleported
-                  hide-on-click-modal
-                />
-                <figcaption>{{ kindLabel(item.kind) }} · {{ item.name }}</figcaption>
-              </figure>
-            </div>
           </el-form-item>
           <el-form-item label="工作流">
             <el-select v-model="frameWorkflowId" filterable placeholder="选择生图工作流" style="width: 100%">
@@ -222,7 +213,7 @@
                 <el-option v-for="item in frameEditWorkflows" :key="`frame-edit-${item.id}`" :label="workflowLabel(item)" :value="item.id" />
               </el-option-group>
             </el-select>
-            <p v-if="frameWorkflowIsEdit" class="cartoon-module__hint">图生图只送这一帧选中的角色和场景设定图。{{ frameRefCapText }}</p>
+            <p v-if="frameWorkflowIsEdit" class="cartoon-module__hint">图生图按图片页勾选的 RefMod 图集送图，和生视频同一套图。{{ frameRefCapText }}</p>
             <p v-else-if="frameWorkflowId" class="cartoon-module__hint">文生图只按提示词生成，不使用参考图。</p>
           </el-form-item>
           <el-form-item :label="frameH3 ? '分辨率' : '宽高'">
@@ -235,19 +226,11 @@
               <span>高</span>
               <el-input-number v-model="frameHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
             </div>
-            <p v-if="frameH3" class="cartoon-module__hint">约 1MP 从 1024 和 1344×768 起，2048 约 4MP，4096 约 16MP。{{ frameWorkflowIsEdit ? '图生图可以跟随要改的图。' : '' }}这里选的尺寸只用于这一次首尾帧。</p>
+            <p v-if="frameH3" class="cartoon-module__hint">约 1MP 从 1024 和 1344×768 起，2048 约 4MP，4096 约 16MP。{{ frameWorkflowIsEdit ? '图生图可以跟随要改的图。' : '' }}保存后，这一侧以后生成都用这个分辨率。</p>
           </el-form-item>
           <el-form-item label="种子">
             <RandomSeedField ref="frameSeedField" v-model="frameSeed" />
             <p class="cartoon-module__hint">打开随机时，每次点击生成都会换一个新种子。</p>
-          </el-form-item>
-          <el-form-item v-if="frameRefAssets.length" label="准备提交的参考图">
-            <div class="cartoon-linked-sheets">
-              <figure v-for="item in frameRefAssets" :key="item.id">
-                <el-image :src="item.url" fit="cover" :preview-src-list="frameRefAssets.map(row => row.url)" preview-teleported hide-on-click-modal />
-                <figcaption>{{ item.label }}</figcaption>
-              </figure>
-            </div>
           </el-form-item>
           <el-form-item label="准备提交的提示词">
             <el-input :model-value="frameSubmitPreview" type="textarea" :rows="8" readonly />
@@ -276,6 +259,37 @@
               {{ imageFrame === 'end' ? '替换指定尾帧' : '替换指定首帧' }}
             </el-button>
           </div>
+        </el-tab-pane>
+        <el-tab-pane v-if="surface === 'frames'" label="图片" name="frame-image" :lazy="false">
+          <el-form-item label="这次编辑">
+            <el-button :type="imageFrame === 'start' ? 'primary' : 'default'" @click="imageFrame = 'start'">首帧</el-button>
+            <el-button :type="imageFrame === 'end' ? 'primary' : 'default'" @click="imageFrame = 'end'">尾帧</el-button>
+          </el-form-item>
+          <el-form-item label="关联资产">
+            <el-select v-model="frameSideAssetIds" multiple filterable placeholder="可单独选择这一帧的角色、场景、道具" style="width: 100%">
+              <el-option-group v-for="group in assetGroups" :key="`frame-asset-${group.kind}`" :label="group.label">
+                <el-option v-for="item in group.items" :key="`frame-asset-${item.id}`" :label="item.name" :value="item.id" />
+              </el-option-group>
+            </el-select>
+            <p class="cartoon-module__hint">只作用于这一侧。点保存后写入首尾帧，不改镜头表里的视频关联资产。</p>
+          </el-form-item>
+          <el-form-item label="RefMod 图集">
+            <p v-if="!frameRefmodChoices.length" class="cartoon-module__hint">先选已经绑了 RefMod 的角色或场景。没有图集的资产不会送图。</p>
+            <div v-else class="cartoon-refmod-pick">
+              <p class="cartoon-module__hint">勾掉这一侧不用的图。生成首尾帧时按留下的图送，和生视频用的是同一套 RefMod 图集。</p>
+              <div v-for="item in frameRefmodChoices" :key="item.id" class="cartoon-refmod-pick__asset">
+                <p>{{ kindLabel(item.kind) }}「{{ item.name }}」</p>
+                <label v-for="image in item.images" :key="image.name" class="cartoon-refmod-pick__row">
+                  <el-checkbox
+                    :model-value="image.checked"
+                    @change="checked => setFrameRefPick(item.id, image.name, checked)"
+                  />
+                  <img :src="image.url" alt="" />
+                  <span>{{ image.note || '参考图' }}</span>
+                </label>
+              </div>
+            </div>
+          </el-form-item>
         </el-tab-pane>
         </el-tabs>
       </el-form>
@@ -308,11 +322,15 @@ const props = defineProps({
   plain: { type: Boolean, default: false },
   shotIdOverride: { type: [ String, Number ], default: '' },
   mode: { type: String, default: 'detail' },
+  initialTab: { type: String, default: 'text' },
+  surface: { type: String, default: 'all' },
 });
 const emit = defineEmits([ 'saved', 'running' ]);
 const { run: runRegionLoad } = useRegionLoad();
 const readOnly = computed(() => props.mode === 'detail');
-const formTab = ref('text');
+const formTab = ref(props.surface === 'frames'
+  ? 'frame-text'
+  : (props.initialTab === 'frames' ? 'frames' : (props.initialTab === 'image' ? 'image' : 'text')));
 const route = useRoute();
 const router = useRouter();
 const shot = ref(null);
@@ -485,6 +503,8 @@ const lockVisuals = computed(() => {
 });
 const frameAssetIds = reactive({ start: [], end: [] });
 const frameAssetTouched = reactive({ start: false, end: false });
+const frameRefPicks = reactive({ start: {}, end: {} });
+let restoreFrameSize = null;
 function assetsFromIds(ids) {
   return (ids || []).map(id => visualAssets.value.find(item => item.id === id)).filter(Boolean);
 }
@@ -657,12 +677,19 @@ const conditionPreview = computed(() => {
 const usesFrames = computed(() => slots.value.some(slot => slot.role === 'start' || slot.role === 'end'));
 const hasStoredFrames = computed(() => Boolean(frameSrc('manual') || frameSrc('end') || frameSrc('auto')));
 const frameChoiceText = computed(() => {
-  if (files[startSlotId()]?.data_base64 || shot.value?.manual_frame_path) return '这次用指定首帧。尾帧可以不传。';
-  if (shot.value?.first_frame_path) return '这次用上镜尾帧，也就是上一个镜头最新视频的尾帧。尾帧可以不传。';
-  return '还没有首帧。请上传一张，会记为指定首帧。尾帧可以不传。';
+  const start = files[startSlotId()]?.data_base64 || shot.value?.manual_frame_path
+    ? '首帧用指定首帧。'
+    : (shot.value?.first_frame_path ? '首帧用上镜尾帧。' : '还没有首帧。上传后记为指定首帧。');
+  const end = files[endSlotId()]?.data_base64 || shot.value?.end_frame_mtime
+    ? '尾帧用指定尾帧。'
+    : '没有指定尾帧就不传尾帧。';
+  return `${start}${end}`;
 });
 function startSlotId() {
   return slots.value.find(slot => slot.role === 'start')?.id || '';
+}
+function endSlotId() {
+  return slots.value.find(slot => slot.role === 'end')?.id || '';
 }
 function frameSrc(which) {
   if (!shotId.value) return '';
@@ -852,8 +879,16 @@ const replacingFrame = ref(false);
 const frameJobTarget = ref('');
 const jobMax = ref(0);
 const jobNote = ref('');
+const jobKind = ref('');
 const jobWaiting = computed(() => jobLive.value && jobPercent.value === 0 && jobMax.value === 0);
 const frameJobLive = computed(() => jobLive.value && (frameJobTarget.value === 'start' || frameJobTarget.value === 'end'));
+const jobHeading = computed(() => {
+  if (frameJobTarget.value === 'start') return '首帧';
+  if (frameJobTarget.value === 'end') return '尾帧';
+  if (jobKind.value === 'video') return '生视频';
+  if (jobKind.value === 'image') return '生图';
+  return '';
+});
 const shownFrameResult = computed(() => frameResults[imageFrame.value] || null);
 function progressText(task) {
   if (task.status === 'saving') return '正在保存产物';
@@ -927,15 +962,26 @@ function resetFiles() {
 }
 function primeStoredFrames() {
   const start = slots.value.find(slot => slot.role === 'start');
-  if (!start) return;
-  const which = shot.value?.manual_frame_path ? 'manual' : (shot.value?.first_frame_path ? 'auto' : '');
-  if (!which) return;
-  imageLists[start.id] = [{
-    name: which === 'manual' ? '指定首帧' : '上镜尾帧',
-    url: frameSrc(which),
-    status: 'success',
-    uid: which,
-  }];
+  if (start) {
+    const which = shot.value?.manual_frame_path ? 'manual' : (shot.value?.first_frame_path ? 'auto' : '');
+    if (which) {
+      imageLists[start.id] = [{
+        name: which === 'manual' ? '指定首帧' : '上镜尾帧',
+        url: frameSrc(which),
+        status: 'success',
+        uid: which,
+      }];
+    }
+  }
+  const end = slots.value.find(slot => slot.role === 'end');
+  if (end && frameSrc('end')) {
+    imageLists[end.id] = [{
+      name: '指定尾帧',
+      url: frameSrc('end'),
+      status: 'success',
+      uid: 'end',
+    }];
+  }
 }
 function ensureList(slotId) {
   if (!imageLists[slotId]) imageLists[slotId] = [];
@@ -952,7 +998,8 @@ function readImage(slot, file) {
   reader.onload = () => {
     const data = String(reader.result || '');
     files[slot.id] = { filename: file.name, data_base64: data };
-    if (slot.role === 'start') storeManual(data);
+    if (slot.role === 'start') storeManual(data, 'start');
+    if (slot.role === 'end') storeManual(data, 'end');
   };
   reader.readAsDataURL(file);
 }
@@ -963,16 +1010,20 @@ function onImage(slot, uploadFile) {
 function clearImage(slot) {
   delete files[slot.id];
 }
-async function storeManual(dataUrl) {
+async function storeManual(dataUrl, target = 'start') {
   try {
     const saved = await request(`/projects/${projectId.value}/shots/${shotId.value}/frame`, {
       method: 'post',
-      data: { data_base64: dataUrl },
+      data: { data_base64: dataUrl, target },
     });
-    if (shot.value) shot.value.manual_frame_path = saved?.manual_frame_path || 'frames/manual.png';
+    if (shot.value && target === 'end') shot.value.end_frame_mtime = Date.now();
+    else if (shot.value) {
+      shot.value.manual_frame_path = saved?.manual_frame_path || 'frames/manual.png';
+      shot.value.manual_frame_mtime = Date.now();
+    }
     emit('saved');
   } catch (err) {
-    ElMessage.error(err.message || '首帧没有记下');
+    ElMessage.error(err.message || (target === 'end' ? '尾帧没有记下' : '首帧没有记下'));
   }
 }
 function replaceImage(slot, picked) {
@@ -1029,6 +1080,7 @@ async function load() {
   frameAssetTouched.end = false;
   syncFrameAssets('start');
   syncFrameAssets('end');
+  applyFrameForm(found.frame_form);
   negativeText.value = found.prompt?.negative_zh || '';
   shotSizes.value = Array.isArray(found.shot_sizes) && found.shot_sizes.length ? found.shot_sizes.slice() : [ '中景' ];
   cameraMoves.value = Array.isArray(found.camera_moves) && found.camera_moves.length
@@ -1060,6 +1112,9 @@ async function load() {
       .filter(item => String(item.shot_id) === String(found.id) && [ 'queued', 'running', 'saving' ].includes(item.status))
       .sort((a, b) => Number(b.id) - Number(a.id))[0];
     if (live) {
+      const part = live.generation?.part;
+      if (part === 'start' || part === 'end') frameJobTarget.value = part;
+      jobKind.value = [ 'video', 'i2v', 't2v', 'refmod' ].includes(live.kind) ? 'video' : 'image';
       const workflow = (contracts.value.workflows || []).find(item => item.id === live.precheck_workflow_id);
       if (workflow) {
         echoing = true;
@@ -1074,6 +1129,10 @@ async function load() {
   }
   primeStoredFrames();
   ensureFrameWorkflow();
+  if (restoreFrameSize) {
+    frameWidth.value = restoreFrameSize.width;
+    frameHeight.value = restoreFrameSize.height;
+  }
   });
 }
 let echoing = false;
@@ -1115,6 +1174,9 @@ function beginPoll(task) {
   const taskId = task.id;
   activeTaskId = taskId;
   jobLive.value = true;
+  if ([ 'video', 'i2v', 't2v', 'refmod' ].includes(task?.kind)) jobKind.value = 'video';
+  else if (task?.kind === 'image') jobKind.value = 'image';
+  if (task?.generation?.part === 'start' || task?.generation?.part === 'end') frameJobTarget.value = task.generation.part;
   publishRunning(true, taskId);
   jobPercent.value = jobPercentOf(task);
   jobMax.value = Number(task?.progress_max) || 0;
@@ -1285,6 +1347,27 @@ async function saveAssets() {
     savingAssets.value = false;
   }
 }
+async function saveFrame() {
+  savingAssets.value = true;
+  try {
+    await request(`/shots/${shotId.value}`, {
+      method: 'put',
+      data: {
+        ...(frameWorkflowId.value ? { image_workflow_id: frameWorkflowId.value } : {}),
+        frame_start_zh: frameStartText.value,
+        frame_end_zh: frameEndText.value,
+        frame_form: frameFormPayload(),
+      },
+    });
+    if (frameWorkflowId.value) imageWorkflowId.value = frameWorkflowId.value;
+    ElMessage.success('已保存');
+    emit('saved');
+  } catch (err) {
+    ElMessage.error(err.message || '没有保存');
+  } finally {
+    savingAssets.value = false;
+  }
+}
 function frameLead(text) {
   const label = String(projectStyle.value?.label || '').trim();
   const prompt = String(projectStyle.value?.prompt || '').trim();
@@ -1304,26 +1387,111 @@ function frameAssetLabel(asset) {
   const kind = asset.kind === 'scene' ? '场景' : (asset.kind === 'prop' ? '道具' : '人物');
   return `${kind}「${asset.name}」`;
 }
-function frameRefsFor(workflow, assets = frameUsedAssets.value) {
+function framePickedNames(side, assetId, pack) {
+  const bag = frameRefPicks[side] || {};
+  const key = String(assetId);
+  if (!Object.prototype.hasOwnProperty.call(bag, key)) return (pack?.images || []).slice();
+  const allow = new Set(bag[key]);
+  return (pack?.images || []).filter(name => allow.has(name));
+}
+function setFrameRefPick(assetId, name, checked) {
+  const side = imageFrame.value === 'end' ? 'end' : 'start';
+  const pack = packOf(assetId);
+  const names = pack?.images || [];
+  const next = new Set(framePickedNames(side, assetId, pack));
+  if (checked) next.add(name);
+  else next.delete(name);
+  frameRefPicks[side] = {
+    ...frameRefPicks[side],
+    [String(assetId)]: names.filter(item => next.has(item)),
+  };
+}
+function frameSideRefPayload(side) {
+  const out = {};
+  (frameAssetIds[side] || []).forEach(id => {
+    const key = String(id);
+    if (!Object.prototype.hasOwnProperty.call(frameRefPicks[side] || {}, key)) return;
+    const pack = packOf(id);
+    if (!pack?.images?.length) return;
+    out[id] = framePickedNames(side, id, pack);
+  });
+  return out;
+}
+function frameFormPayload() {
+  return {
+    width: Number(frameWidth.value) || 0,
+    height: Number(frameHeight.value) || 0,
+    start_assets: frameAssetIds.start.slice(),
+    end_assets: frameAssetIds.end.slice(),
+    start_refmods: frameSideRefPayload('start'),
+    end_refmods: frameSideRefPayload('end'),
+  };
+}
+function applyFrameForm(raw) {
+  const form = raw && typeof raw === 'object' ? raw : {};
+  [ 'start', 'end' ].forEach(side => {
+    const assets = form[`${side}_assets`];
+    if (Array.isArray(assets)) {
+      frameAssetIds[side] = assets.map(id => Number(id)).filter(id => id > 0);
+      frameAssetTouched[side] = true;
+    }
+    const bag = form[`${side}_refmods`];
+    const next = {};
+    if (bag && typeof bag === 'object') {
+      Object.entries(bag).forEach(([ id, names ]) => {
+        if (Array.isArray(names)) next[String(id)] = names.map(name => String(name));
+      });
+    }
+    frameRefPicks[side] = next;
+  });
+  restoreFrameSize = Number(form.width) > 0 && Number(form.height) > 0
+    ? { width: Number(form.width), height: Number(form.height) }
+    : null;
+}
+const frameRefmodChoices = computed(() => {
+  const side = imageFrame.value === 'end' ? 'end' : 'start';
+  return frameUsedAssets.value.map(asset => {
+    const pack = packOf(asset.id);
+    if (!pack?.images?.length) return null;
+    const picked = new Set(framePickedNames(side, asset.id, pack));
+    return {
+      id: asset.id,
+      name: asset.name,
+      kind: asset.kind,
+      images: pack.images.map(name => ({
+        name,
+        note: pack.notes?.[name] || '',
+        url: packFileUrl(pack, name),
+        checked: picked.has(name),
+      })),
+    };
+  }).filter(Boolean);
+});
+function frameRefsFor(workflow) {
   if (!String(workflow?.name || '').includes('图生图')) return [];
   const cap = frameRefCap(workflow);
   if (!cap) return [];
-  return (assets || [])
-    .filter(asset => (asset.kind === 'character' || asset.kind === 'scene' || asset.kind === 'prop') && String(asset.reference_path || '').trim())
-    .slice(0, cap)
-    .map(asset => ({
-      id: asset.id,
-      label: frameAssetLabel(asset),
-      url: `${resolveApiBase()}${asset.reference_path}`,
-    }));
+  const rows = [];
+  frameRefmodChoices.value.forEach(item => {
+    item.images.filter(image => image.checked).forEach(image => {
+      if (rows.length >= cap) return;
+      const kind = item.kind === 'scene' ? '场景' : (item.kind === 'prop' ? '道具' : '人物');
+      rows.push({
+        id: `${item.id}-${image.name}`,
+        label: `${kind}「${item.name}」`,
+        url: image.url,
+      });
+    });
+  });
+  return rows;
 }
 const frameRefAssets = computed(() => frameRefsFor(frameWorkflow.value));
 const frameRefCapText = computed(() => {
   const cap = frameRefCap(frameWorkflow.value);
   if (!cap) return '';
-  const ready = frameUsedAssets.value.filter(asset => String(asset.reference_path || '').trim()).length;
+  const ready = frameRefmodChoices.value.reduce((sum, item) => sum + item.images.filter(image => image.checked).length, 0);
   if (ready > cap) return `这一条最多 ${cap} 张，多出来的不会送。`;
-  return `这一条最多 ${cap} 张。没有设定图的资产不会送。`;
+  return `这一条最多 ${cap} 张。没有勾选的 RefMod 图不会送。`;
 });
 const frameSubmitPreview = computed(() => {
   const text = String(framePrompt.value || '').trim();
@@ -1401,6 +1569,7 @@ async function generateFrame() {
   generateAbort = new AbortController();
   generating.value = true;
   frameJobTarget.value = target;
+  jobKind.value = 'image';
   frameResults[target] = null;
   jobLive.value = true;
   publishRunning(true);
@@ -1427,7 +1596,8 @@ async function generateFrame() {
         frame_target: imageFrame.value,
         negative_zh: negativeText.value,
         workflow_id: frameWorkflowId.value,
-        reference_asset_ids: frameRefAssets.value.map(item => item.id),
+        reference_asset_ids: (frameAssetIds[target] || []).slice(),
+        refmod_files: frameSideRefPayload(target),
         width,
         height,
         seed: Number(nextSeed),
@@ -1517,6 +1687,7 @@ async function generate() {
   generateAbort = new AbortController();
   generating.value = true;
   jobLive.value = true;
+  jobKind.value = media.value === 'video' ? 'video' : 'image';
   publishRunning(true);
   jobPercent.value = 0;
   jobMax.value = 0;
@@ -1623,12 +1794,14 @@ onUnmounted(() => {
 });
 defineExpose({
   saveAssets,
+  saveFrame,
   generate,
   haltJob,
   openAssets,
   savingAssets,
   generating,
   jobLive,
+  jobHeading,
   jobPercent,
   jobWaiting,
   jobNote,
@@ -1636,6 +1809,7 @@ defineExpose({
 </script>
 
 <style scoped>
+.cartoon-job-progress { margin: 0 0 12px; }
 .cartoon-image-field { width: 100%; max-width: 420px; }
 .cartoon-full-size { display: flex; align-items: center; gap: 8px; }
 .cartoon-full-size span { color: #5c6b62; font-size: 13px; }

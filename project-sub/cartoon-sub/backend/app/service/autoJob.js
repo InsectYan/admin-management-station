@@ -476,7 +476,8 @@ class AutoJobService extends Service {
           const endSlot = (videoChoice.images || []).find(slot => slot.role === 'end') || null;
           const startSlot = (videoChoice.images || []).find(slot => slot.role === 'start') || null;
           const wantEnd = job.generate_end !== false;
-          if (wantEnd && !endSlot) throw new Error(`「${videoChoice.name}」没有尾帧入口`);
+          const designatedEnd = this.ctx.service.fullAuto.frameAbsolute(`frames/${job.project_id}/${shot.id}/end.png`);
+          if (wantEnd && !endSlot && !designatedEnd) throw new Error(`「${videoChoice.name}」没有尾帧入口`);
           const idleAgain = await this.waitForIdleVideo(job);
           if (!idleAgain) {
             await this.finishStopped(job, item, null);

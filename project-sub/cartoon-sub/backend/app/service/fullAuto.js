@@ -1693,17 +1693,6 @@ class FullAutoService extends Service {
     return new Set([ ...counts.keys() ]);
   }
 
-  async dropFreshFrames(run, shot) {
-    const dir = resolveInside(outputRoot(this.app), `frames/${run.project_id}/${shot.id}`);
-    if (dir && fs.existsSync(dir)) {
-      const names = await fs.promises.readdir(dir);
-      await Promise.all(names
-        .filter(name => name === 'manual.png' || name === 'end.png')
-        .map(name => fs.promises.unlink(path.join(dir, name)).catch(() => {})));
-    }
-    if (shot.manual_frame_path) await shot.update({ manual_frame_path: '' });
-  }
-
   async stepVideo(run) {
     const listed = await this.shotsOf(run);
     const shots = listed.filter(shot => !shot.disabled);
@@ -1774,7 +1763,8 @@ class FullAutoService extends Service {
         }
         const endSlot = (videoChoice.images || []).find(slot => slot.role === 'end') || null;
         const startSlot = (videoChoice.images || []).find(slot => slot.role === 'start') || null;
-        if (wantEnd && !endSlot) {
+        const designatedEnd = this.frameAbsolute(`frames/${run.project_id}/${shot.id}/end.png`);
+        if (wantEnd && !endSlot && !designatedEnd) {
           const message = `${code} 的工作流「${videoChoice.name}」没有尾帧入口`;
           await this.noteFailure(run, 'video', message);
           await this.pushLog(run, 'video', `${message}，跳过这一镜，继续下一镜`);
@@ -1791,7 +1781,6 @@ class FullAutoService extends Service {
               ...(since ? { created_at: { [Op.gte]: since } } : {}),
             },
           }) : null;
-          if (run.fresh && !have && !live) await this.dropFreshFrames(run, shot);
           if (run.fresh) {
             const prevShot = await this.previousShot(shot);
             const chain = await this.taskChainIndex(run.project_id, shot, prevShot, startedAt, round);
@@ -1874,11 +1863,17 @@ class FullAutoService extends Service {
       batchIndex: tailIndex,
       chain: sameScene,
     });
-    const endHeld = wantEnd
-      ? await this.ensureEndFrame(run, shot, videoText, frameStart, frameEnd, negative, { batchIndex, regen: true })
-      : null;
+    const endHeld = await this.ensureEndFrame(run, shot, videoText, frameStart, frameEnd, negative, {
+      batchIndex,
+      regen: true,
+      wantEnd,
+    });
     if (!startHeld?.bytes) throw new Error(`${code} 首帧没有生成`);
-    if (wantEnd && !endHeld?.bytes) throw new Error(`${code} 尾帧没有生成`);
+    if (wantEnd && !endHeld?.designated && !endHeld?.bytes) throw new Error(`${code} 尾帧没有生成`);
+    if (endHeld?.designated && !endSlot) {
+      await this.pushLog(run, 'video', `${code} 有指定尾帧，但这条工作流没有尾帧入口，视频继续`);
+    }
+    const generatedEnd = Boolean(endHeld?.bytes && !endHeld.designated && endSlot);
     if (startHeld.ephemeral && !startSlot) {
       await this.pushLog(run, 'video', `${code} 已按首帧提示词补了首帧，这条工作流没有首帧入口，视频继续`);
     }
@@ -1903,7 +1898,7 @@ class FullAutoService extends Service {
         seed: this.takeSeed(run),
         width: this.isSnapshotRun(run) ? run.frame_width : undefined,
         height: this.isSnapshotRun(run) ? run.frame_height : undefined,
-        generate_end: wantEnd,
+        generate_end: generatedEnd,
         face_refine: run.face_refine === true,
         chain_batch: batchIndex,
         chain_tail: tailIndex,
@@ -1920,12 +1915,13 @@ class FullAutoService extends Service {
             label: '首帧',
             persist: false,
           }] : []),
-          ...(wantEnd && endSlot ? [{
+          ...(generatedEnd ? [{
             id: endSlot.id,
             slot_id: endSlot.id,
             filename: 'end.png',
             data_base64: endHeld.bytes.toString('base64'),
             label: '尾帧',
+            persist: false,
           }] : []),
         ],
       }, kind);
@@ -2008,9 +2004,14 @@ class FullAutoService extends Service {
     const prev = neighbor && this.sharesScene(fresh, neighbor) ? neighbor : null;
     const same = Boolean(prev);
     if (same) {
+      const designated = this.frameAbsolute(`frames/${run.project_id}/${prev.id}/end.png`);
+      if (designated) {
+        await this.pushLog(run, 'video', `${code} 使用上镜指定尾帧`);
+        return { bytes: fs.readFileSync(designated), taskId: null, ephemeral: false };
+      }
       const planted = this.sceneTail(run.project_id, prev.id, batchIndex);
       if (planted) {
-        await this.pushLog(run, 'video', `${code} 使用第 ${batchIndex + 1} 条上镜尾帧`);
+        await this.pushLog(run, 'video', `${code} 使用第 ${batchIndex + 1} 条上镜生成尾帧`);
         return { bytes: fs.readFileSync(planted), taskId: null, ephemeral: false };
       }
       await this.pushLog(run, 'video', `${code} 没有第 ${batchIndex + 1} 条上镜尾帧，按首帧提示词补这一条的首帧`);
@@ -2022,20 +2023,22 @@ class FullAutoService extends Service {
       await this.pushLog(run, 'video', `${code} 没有指定首帧，使用上镜尾帧`);
       return { bytes: fs.readFileSync(carried), taskId: null, ephemeral: false };
     }
-    await this.pushLog(run, 'video', `${code} 没有指定首帧和上镜尾帧，按首帧提示词补首帧`);
+    await this.pushLog(run, 'video', `${code} 没有指定首帧和上镜尾帧，按首尾帧工作流生成首帧`);
     const rendered = await this.renderFrame(run, shot, 'start', videoText, frameStart, frameEnd, negative);
-    await this.ctx.service.project.saveManualFrame(run.project_id, shot.id, {
-      filename: 'manual.png',
-      data_base64: rendered.bytes.toString('base64'),
-    });
-    return { ...rendered, ephemeral: false };
+    return { ...rendered, ephemeral: true };
   }
 
   async ensureEndFrame(run, shot, videoText, frameStart, frameEnd, negative, options = {}) {
     const code = shot.shot_code || shot.id;
+    const designated = this.frameAbsolute(`frames/${run.project_id}/${shot.id}/end.png`);
+    if (designated) {
+      await this.pushLog(run, 'video', `${code} 使用指定尾帧`);
+      return { bytes: fs.readFileSync(designated), taskId: null, designated: true };
+    }
+    if (options.wantEnd === false) return null;
     const batchIndex = Number.isInteger(options.batchIndex) ? options.batchIndex : null;
     const relative = batchIndex == null
-      ? `frames/${run.project_id}/${shot.id}/end.png`
+      ? `frames/${run.project_id}/${shot.id}/generated-end.png`
       : `frames/${run.project_id}/${shot.id}/b${batchIndex}-end.png`;
     if (!options.regen) {
       const existing = this.frameAbsolute(relative);
@@ -2067,7 +2070,7 @@ class FullAutoService extends Service {
     const choice = await this.ctx.service.generate.choiceById(run.frame_workflow_id);
     const dedicated = String((target === 'end' ? frameEnd : frameStart) || '').trim();
     const frameText = dedicated || String(videoText || '').trim();
-    const images = await this.frameReferenceImages(run, shot, choice, target, frameText);
+    const frameAssets = await this.frameReferenceAssets(run, shot, choice, target, frameText);
     const project = await this.ctx.model.Project.findByPk(run.project_id);
     const chapter = await this.ctx.model.Import.findByPk(run.import_id);
     const style = await this.ctx.service.draft.styleContext(project, chapter);
@@ -2088,7 +2091,7 @@ class FullAutoService extends Service {
       frame_target: target,
       seed: this.takeSeed(run),
       asset_ids: [],
-      images,
+      reference_asset_ids: frameAssets,
       lead_zh: lead,
       width: run.frame_width,
       height: run.frame_height,
@@ -2113,31 +2116,34 @@ class FullAutoService extends Service {
     return slots.reduce((sum, slot) => sum + (Number(slot.limit) > 0 ? Number(slot.limit) : 1), 0);
   }
 
-  async frameReferenceImages(run, shot, choice, target, frameText) {
-    const slots = this.referenceSlots(choice);
-    const cap = this.referenceCap(choice);
-    if (!cap || !/图生图/.test(choice?.name || '')) return [];
-    const files = await this.shotSheetFiles(run, shot, cap, frameText);
-    const code = shot.shot_code || shot.id;
-    if (!files.length) throw new Error(`${code} ${label}提示词里没有点到可送设定图的人物、场景或道具`);
-    const label = target === 'end' ? '尾帧' : '首帧';
-    await this.pushLog(run, 'video', `${code} ${label}参考 ${files.map(file => file.label).join('、')}（最多 ${cap} 张）`);
-    const slot = slots[0];
-    const batch = files.map((file, index) => ({
-      filename: `ref-${index + 1}${file.ext || '.png'}`,
-      data_base64: file.bytes.toString('base64'),
-      label: file.label,
-    }));
-    if (slot.expand || slots.length === 1) {
-      return [{ id: slot.id, slot_id: slot.id, files: batch }];
+  async frameReferenceAssets(run, shot, choice, target, frameText) {
+    if (!/图生图/.test(choice?.name || '')) return [];
+    const form = shot.frame_form && typeof shot.frame_form === 'object' ? shot.frame_form : {};
+    const saved = Array.isArray(form[target === 'end' ? 'end_assets' : 'start_assets'])
+      ? form[target === 'end' ? 'end_assets' : 'start_assets'].map(id => Number(id)).filter(id => id > 0)
+      : [];
+    const assets = await this.ctx.model.Asset.findAll({
+      where: { project_id: run.project_id, disabled: false, kind: [ 'character', 'scene', 'prop' ] },
+    });
+    const byId = new Map(assets.map(asset => [ Number(asset.id), asset ]));
+    const mentioned = mentionedAssetIds(frameText, assets);
+    const ordered = (saved.length ? saved : mentioned).map(id => byId.get(Number(id))).filter(Boolean);
+    const chapter = await this.ctx.model.Import.findByPk(run.import_id);
+    const project = await this.ctx.model.Project.findByPk(run.project_id);
+    const style = await this.ctx.service.draft.styleContext(project, chapter);
+    const matched = this.sheetPlan(chapter).filter(item => ordered.some(asset => asset.name === item.name && (
+      item.kind === 'scene' ? asset.kind === 'scene' : asset.kind === 'character'
+    )));
+    for (const item of matched) {
+      if (!await this.alive(run)) throw Object.assign(new Error('已停止'), { stop: true });
+      await this.ensureSheet(run, chapter, style, item, { quiet: true, project });
     }
-    return batch.map((file, index) => ({
-      id: slots[index].id,
-      slot_id: slots[index].id,
-      filename: file.filename,
-      data_base64: file.data_base64,
-      label: file.label,
-    }));
+    const label = target === 'end' ? '尾帧' : '首帧';
+    if (!ordered.length) {
+      throw new Error(`${shot.shot_code || shot.id} ${label}提示词里没有点到可送 RefMod 的人物、场景或道具`);
+    }
+    await this.pushLog(run, 'video', `${shot.shot_code || shot.id} ${label}使用 RefMod 图集：${ordered.map(asset => asset.name).join('、')}`);
+    return ordered.map(asset => asset.id);
   }
 
   async shotSheetFiles(run, shot, cap, focusText) {

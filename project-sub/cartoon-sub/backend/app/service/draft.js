@@ -928,14 +928,15 @@ class DraftService extends Service {
     if (payload.httpSignal) {
       payload.httpSignal.addEventListener('abort', () => claim.controller.abort(), { once: true });
     }
-    if (!this.ctx.state.localChain?.chainId) {
-      this.ctx.state.localChain = {
-        projectId: project.id,
-        chainId: String(payload.chain_id || `prompt:${existing.id}`),
-        chainLabel: payload.chain_label || (fill ? '自动生成视频' : '生成分镜提示词'),
-        content: '写提示词',
-      };
-    }
+    const chain = this.ctx.state.localChain || {};
+    this.ctx.state.localChain = {
+      projectId: chain.projectId || project.id,
+      chainId: chain.chainId || String(payload.chain_id || `prompt:${existing.id}`),
+      chainLabel: chain.chainLabel || payload.chain_label || (fill ? '自动生成视频' : '生成分镜提示词'),
+      content: chain.content || '写提示词',
+      shotId: existing.id,
+      detail: '写提示词',
+    };
     noteChain(claim.row, this.ctx.state.localChain?.chainId);
     this.paceRow = claim.row;
     const stop = {

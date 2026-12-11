@@ -578,6 +578,40 @@ class ProjectController extends Controller {
     }
   }
 
+  async confirmFrameBoard() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.confirmFrameBoard(
+        this.ctx.params.id,
+        this.ctx.request.body?.shot_ids,
+      ));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async startBoardSide() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.startBoardSide(
+        this.ctx.params.id,
+        this.ctx.params.shotId,
+        this.ctx.request.body || {},
+      ));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async startFrameBoard() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.startFrameBoard(
+        this.ctx.params.id,
+        this.ctx.request.body || {},
+      ));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
   async saveFrame() {
     try {
       ok(this.ctx, await this.ctx.service.project.saveManualFrame(

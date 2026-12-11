@@ -19,7 +19,7 @@ const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
 const { topicPatch } = require('../lib/topics');
 const { chapterParagraphs, matchExcerpt } = require('../lib/sourceExcerpt');
 const { listOrder, neighborWhere, neighborOrder } = require('../lib/shotList');
-const { list: listRuns } = require('../lib/activeRuns');
+const { list: listRuns, begin, finish, cancelOne, current } = require('../lib/activeRuns');
 const {
   contentType,
   isLocal,
@@ -32,6 +32,55 @@ const {
 
 function clipEraNote(value) {
   return String(value || '').trim().slice(0, 2000);
+}
+
+function frameBoardJobs(app) {
+  if (!app.frameBoardJobs) app.frameBoardJobs = new Map();
+  return app.frameBoardJobs;
+}
+
+function frameSideLocks(app) {
+  if (!app.frameSideLocks) app.frameSideLocks = new Set();
+  return app.frameSideLocks;
+}
+
+function referenceCap(choice) {
+  const slots = (choice?.images || []).filter(slot => slot.role === 'reference' || slot.role === 'image');
+  if (!slots.length) return 0;
+  const expanded = slots.find(slot => slot.expand && Number(slot.limit) > 1);
+  if (expanded) return Number(expanded.limit);
+  return slots.reduce((sum, slot) => sum + (Number(slot.limit) > 0 ? Number(slot.limit) : 1), 0);
+}
+
+function boardSeed() {
+  const digits = 8 + Math.floor(Math.random() * 3);
+  const min = 10 ** (digits - 1);
+  return min + Math.floor(Math.random() * (10 ** digits - min));
+}
+
+function cleanFrameForm(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const ids = value => [ ...new Set((Array.isArray(value) ? value : []).map(id => Number(id)).filter(id => id > 0)) ].slice(0, 40);
+  const picks = value => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    const out = {};
+    Object.entries(value).forEach(([ key, names ]) => {
+      const id = Number(key);
+      if (!id || !Array.isArray(names)) return;
+      out[id] = names.map(name => path.basename(String(name || ''))).filter(Boolean).slice(0, 40);
+    });
+    return out;
+  };
+  const width = Math.round(Number(raw.width));
+  const height = Math.round(Number(raw.height));
+  return {
+    width: Number.isInteger(width) && width >= 0 && width <= 8192 ? width : 0,
+    height: Number.isInteger(height) && height >= 0 && height <= 8192 ? height : 0,
+    start_assets: ids(raw.start_assets),
+    end_assets: ids(raw.end_assets),
+    start_refmods: picks(raw.start_refmods),
+    end_refmods: picks(raw.end_refmods),
+  };
 }
 
 function presentPrompt(row) {
@@ -339,10 +388,12 @@ class ProjectService extends Service {
       const json = shot.toJSON();
       const sizes = normalizeShotSizes(json.shot_size);
       const moves = normalizeCameraMoves(json.camera_move);
-      const [ autoFrame, manualFrame, endFrame ] = await Promise.all([
+      const [ autoFrame, manualFrame, endFrame, boardStart, boardEnd ] = await Promise.all([
         frameFileMeta(this.app, json.first_frame_path),
         frameFileMeta(this.app, json.manual_frame_path),
         frameFileMeta(this.app, `frames/${id}/${shot.id}/end.png`),
+        frameFileMeta(this.app, `frames/${id}/${shot.id}/board-start.png`),
+        frameFileMeta(this.app, `frames/${id}/${shot.id}/board-end.png`),
       ]);
       return {
         ...json,
@@ -359,6 +410,12 @@ class ProjectService extends Service {
         end_frame_mtime: endFrame?.mtime || 0,
         end_frame_width: endFrame?.width || 0,
         end_frame_height: endFrame?.height || 0,
+        board_start_mtime: boardStart?.mtime || 0,
+        board_start_width: boardStart?.width || 0,
+        board_start_height: boardStart?.height || 0,
+        board_end_mtime: boardEnd?.mtime || 0,
+        board_end_width: boardEnd?.width || 0,
+        board_end_height: boardEnd?.height || 0,
         prompt: presentPrompt(promptByShot.get(shot.id)),
         carry_frames: carryFor.get(shot.id) || [],
         asset_marks: this.assetMarksFor(shot, assets, importById, promptByShot, bindings),
@@ -473,10 +530,12 @@ class ProjectService extends Service {
       const json = shot.toJSON();
       const sizes = normalizeShotSizes(json.shot_size);
       const moves = normalizeCameraMoves(json.camera_move);
-      const [ autoFrame, manualFrame, endFrame ] = await Promise.all([
+      const [ autoFrame, manualFrame, endFrame, boardStart, boardEnd ] = await Promise.all([
         frameFileMeta(this.app, json.first_frame_path),
         frameFileMeta(this.app, json.manual_frame_path),
         frameFileMeta(this.app, `frames/${projectId}/${shot.id}/end.png`),
+        frameFileMeta(this.app, `frames/${projectId}/${shot.id}/board-start.png`),
+        frameFileMeta(this.app, `frames/${projectId}/${shot.id}/board-end.png`),
       ]);
       return {
         ...json,
@@ -493,6 +552,8 @@ class ProjectService extends Service {
         end_frame_mtime: endFrame?.mtime || 0,
         end_frame_width: endFrame?.width || 0,
         end_frame_height: endFrame?.height || 0,
+        board_start_mtime: boardStart?.mtime || 0,
+        board_end_mtime: boardEnd?.mtime || 0,
         prompt: presentPrompt(promptByShot.get(shot.id)),
       };
     }));
@@ -2094,13 +2155,391 @@ class ProjectService extends Service {
     return lines.join('\n');
   }
 
+  async carryStartFile(shot) {
+    const prev = await this.previousSceneShot(shot);
+    if (!prev) return null;
+    const names = [
+      `frames/${shot.project_id}/${prev.id}/board-end.png`,
+      `frames/${shot.project_id}/${prev.id}/end.png`,
+    ];
+    for (const relative of names) {
+      const absolute = resolveInside(outputRoot(this.app), relative);
+      if (absolute && fs.existsSync(absolute)) return absolute;
+    }
+    return null;
+  }
+
+  async confirmFrameBoard(projectId, shotIds) {
+    const ids = [ ...new Set((shotIds || []).map(id => Number(id)).filter(id => id > 0)) ];
+    if (!ids.length) this.ctx.throw(400, '没有镜头');
+    const { Op } = require('sequelize');
+    const shots = await this.ctx.model.Shot.findAll({
+      where: { id: { [Op.in]: ids }, project_id: Number(projectId) },
+    });
+    let startCount = 0;
+    let endCount = 0;
+    for (const shot of shots) {
+      const boardStart = resolveInside(outputRoot(this.app), `frames/${projectId}/${shot.id}/board-start.png`);
+      let startFile = boardStart && fs.existsSync(boardStart) ? boardStart : null;
+      if (!startFile && !shot.manual_frame_path) startFile = await this.carryStartFile(shot);
+      if (startFile) {
+        const relative = `frames/${projectId}/${shot.id}/manual.png`;
+        const absolute = resolveInside(outputRoot(this.app), relative);
+        if (absolute) {
+          await fs.promises.mkdir(path.dirname(absolute), { recursive: true });
+          if (path.resolve(startFile) !== path.resolve(absolute)) await fs.promises.copyFile(startFile, absolute);
+          await shot.update({ manual_frame_path: relative });
+          startCount += 1;
+        }
+      }
+      const boardEnd = resolveInside(outputRoot(this.app), `frames/${projectId}/${shot.id}/board-end.png`);
+      if (boardEnd && fs.existsSync(boardEnd)) {
+        const relative = `frames/${projectId}/${shot.id}/end.png`;
+        const absolute = resolveInside(outputRoot(this.app), relative);
+        if (!absolute) continue;
+        await fs.promises.mkdir(path.dirname(absolute), { recursive: true });
+        if (path.resolve(boardEnd) !== path.resolve(absolute)) await fs.promises.copyFile(boardEnd, absolute);
+        endCount += 1;
+      }
+    }
+    return { start_count: startCount, end_count: endCount };
+  }
+
+  async startFrameBoard(projectId, body = {}) {
+    const project = await this.ctx.model.Project.findByPk(projectId);
+    if (!project) this.ctx.throw(404, '项目不存在');
+    const sides = [ ...new Set((Array.isArray(body.sides) ? body.sides : [])
+      .map(side => (side === 'end' ? 'end' : (side === 'start' ? 'start' : '')))) ]
+      .filter(Boolean);
+    if (!sides.length) this.ctx.throw(400, '请选择首帧或尾帧');
+    const workflow = await this.ctx.service.fullAuto.imageChoice(body.workflow_id, { allowReference: true });
+    let width = Math.round(Number(body.width));
+    let height = Math.round(Number(body.height));
+    if (!Number.isFinite(width)) width = 0;
+    if (!Number.isFinite(height)) height = 0;
+    const sized = width > 0 || height > 0;
+    if (sized && ![ width, height ].every(value => Number.isInteger(value) && value >= 64 && value <= 8192)) {
+      this.ctx.throw(400, '宽高不对');
+    }
+    const ids = [ ...new Set((body.shot_ids || []).map(id => Number(id)).filter(id => id > 0)) ];
+    if (!ids.length) this.ctx.throw(400, '没有可生成的镜头');
+    const { Op } = require('sequelize');
+    const shots = await this.ctx.model.Shot.findAll({
+      where: { id: { [Op.in]: ids }, project_id: project.id },
+    });
+    const byId = new Map(shots.map(shot => [ Number(shot.id), shot ]));
+    const ordered = ids.map(id => byId.get(id)).filter(shot => shot && !shot.disabled);
+    const prompts = ordered.length
+      ? await this.ctx.model.Prompt.findAll({ where: { shot_id: { [Op.in]: ordered.map(shot => shot.id) } } })
+      : [];
+    const promptByShot = new Map(prompts.map(row => [ Number(row.shot_id), row ]));
+    const bindings = ordered.length
+      ? await this.ctx.model.ShotBinding.findAll({
+        where: { project_id: project.id, shot_id: { [Op.in]: ordered.map(shot => shot.id) } },
+      })
+      : [];
+    const assetIds = [ ...new Set(bindings.map(row => Number(row.asset_id)).filter(id => id > 0)) ];
+    const assets = assetIds.length
+      ? await this.ctx.model.Asset.findAll({ where: { id: { [Op.in]: assetIds }, project_id: project.id } })
+      : [];
+    const visual = new Set(assets
+      .filter(asset => !asset.disabled && [ 'character', 'scene', 'prop' ].includes(asset.kind))
+      .map(asset => Number(asset.id)));
+    const refs = new Map();
+    for (const row of bindings) {
+      const assetId = Number(row.asset_id);
+      if (!visual.has(assetId)) continue;
+      const list = refs.get(Number(row.shot_id)) || [];
+      list.push(assetId);
+      refs.set(Number(row.shot_id), list);
+    }
+    const items = [];
+    const importIds = [];
+    for (const shot of ordered) {
+      const prompt = promptByShot.get(Number(shot.id));
+      const importId = Number(shot.import_id) || 0;
+      if (importId && !importIds.includes(importId)) importIds.push(importId);
+      for (const side of sides) {
+        const raw = side === 'end' ? prompt?.frame_end_zh : prompt?.frame_start_zh;
+        if (!String(raw || '').trim()) continue;
+        const frameForm = cleanFrameForm(shot.frame_form) || {};
+        const sideAssets = frameForm[side === 'end' ? 'end_assets' : 'start_assets'] || [];
+        items.push({
+          shotId: shot.id,
+          side,
+          positive: String(prompt?.positive_zh || ''),
+          start: String(prompt?.frame_start_zh || ''),
+          end: String(prompt?.frame_end_zh || ''),
+          negative: String(prompt?.negative_zh || ''),
+          assetIds: sideAssets.length ? sideAssets : (refs.get(Number(shot.id)) || []),
+          refmods: frameForm[side === 'end' ? 'end_refmods' : 'start_refmods'] || {},
+        });
+      }
+    }
+    if (!items.length) this.ctx.throw(400, '没有可生成的首尾帧');
+    const claim = begin(this.app, { projectId: project.id, kind: 'frame-board', targetId: project.id });
+    if (claim.joined) this.ctx.throw(409, '已有首尾帧在生成');
+    const job = {
+      projectId: project.id,
+      done: 0,
+      total: items.length,
+      items,
+      taskIds: new Set(),
+      currentTaskId: 0,
+      workflowId: workflow.id,
+      workflowName: workflow.name || '',
+      width: sized ? width : 0,
+      height: sized ? height : 0,
+      importIds,
+      row: claim.row,
+      signal: claim.signal,
+    };
+    frameBoardJobs(this.app).set(String(project.id), job);
+    const startedId = project.id;
+    setImmediate(() => {
+      this.app.createAnonymousContext().service.project.walkFrameBoard(startedId)
+        .catch(err => this.app.logger.error('[cartoon] frame board %s', err.message));
+    });
+    return { started: true, total: items.length };
+  }
+
+  async walkFrameBoard(projectId) {
+    const jobs = frameBoardJobs(this.app);
+    const job = jobs.get(String(projectId));
+    if (!job?.row) return;
+    const signal = job.signal;
+    const chainId = `frame-board:${projectId}`;
+    this.ctx.state.localChain = {
+      projectId: Number(projectId),
+      chainId,
+      chainLabel: '首尾帧',
+      content: '首尾帧',
+    };
+    const onAbort = () => {
+      this.ctx.service.localQueue.cancelChain(chainId).catch(() => {});
+      if (job.currentTaskId) this.cancelBoardTask(job.currentTaskId).catch(() => {});
+    };
+    signal?.addEventListener('abort', onAbort);
+    try {
+      for (const item of job.items) {
+        if (signal?.aborted) break;
+        const sideLabel = item.side === 'end' ? '尾帧' : '首帧';
+        this.ctx.state.localChain = {
+          projectId: Number(projectId),
+          chainId,
+          chainLabel: '首尾帧',
+          content: sideLabel,
+          detail: sideLabel,
+          shotId: item.shotId,
+        };
+        let task = null;
+        try {
+          task = await this.ctx.service.generate.start(projectId, item.shotId, {
+            positive_zh: item.positive,
+            frame_start_zh: item.start,
+            frame_end_zh: item.end,
+            frame_target: item.side,
+            negative_zh: item.negative,
+            workflow_id: job.workflowId,
+            reference_asset_ids: item.assetIds,
+            refmod_files: item.refmods,
+            width: job.width,
+            height: job.height,
+            seed: boardSeed(),
+            httpSignal: signal,
+          }, 'image');
+        } catch (err) {
+          if (err?.stop || signal?.aborted || err?.message === '已停止') break;
+          this.ctx.logger.warn('[cartoon] frame board shot %s %s', item.shotId, err.message);
+          job.done += 1;
+          continue;
+        }
+        if (task?.id) {
+          job.taskIds.add(Number(task.id));
+          job.currentTaskId = Number(task.id);
+        }
+        if (!task || task.status === 'cancelled' || signal?.aborted) break;
+        const settled = await this.waitBoardTask(task, signal);
+        job.currentTaskId = 0;
+        if (!settled || settled.status === 'cancelled' || signal?.aborted) break;
+        if (settled.status === 'success') {
+          try {
+            await this.keepBoardFrame(projectId, item.shotId, settled.id, item.side);
+          } catch (err) {
+            this.ctx.logger.warn('[cartoon] frame board save %s %s', item.shotId, err.message);
+          }
+        } else {
+          this.ctx.logger.warn('[cartoon] frame board shot %s %s', item.shotId, settled.error_message || settled.status);
+        }
+        job.done += 1;
+      }
+    } catch (err) {
+      this.ctx.logger.warn('[cartoon] frame board %s', err.message);
+    } finally {
+      signal?.removeEventListener('abort', onAbort);
+      finish(this.app, job.row, null);
+      jobs.delete(String(projectId));
+    }
+  }
+
+  async waitBoardTask(task, signal) {
+    if (!task?.id) return task || null;
+    const open = new Set([ 'pending', 'queued', 'running', 'saving' ]);
+    const started = Date.now();
+    let current = task;
+    while (open.has(current.status) && Date.now() - started < 20 * 60 * 1000) {
+      if (signal?.aborted) {
+        await this.cancelBoardTask(current.id);
+        return null;
+      }
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      const fresh = await this.ctx.model.Task.findByPk(current.id);
+      if (!fresh) return null;
+      current = fresh;
+    }
+    if (signal?.aborted) {
+      await this.cancelBoardTask(current.id);
+      return null;
+    }
+    return current;
+  }
+
+  async cancelBoardTask(taskId) {
+    const task = await this.ctx.model.Task.findByPk(taskId);
+    if (!task || ![ 'pending', 'queued', 'running', 'saving' ].includes(task.status)) return;
+    if (task.prompt_id) {
+      await this.ctx.service.generate.dropComfyPrompts([ task.prompt_id ]).catch(err => {
+        this.ctx.logger.warn('[cartoon] frame board stop %s', err.message);
+      });
+    }
+    await this.ctx.model.Task.update(
+      { status: 'cancelled', error_message: '已停止' },
+      { where: { id: task.id, status: [ 'pending', 'queued', 'running', 'saving' ] } },
+    );
+    this.ctx.service.localQueue.releaseTask(task.id);
+    cancelOne(this.app, task.project_id, 'generate', task.shot_id);
+  }
+
+  async startBoardSide(projectId, shotId, body = {}) {
+    const side = body.side === 'end' ? 'end' : (body.side === 'start' ? 'start' : '');
+    if (!side) this.ctx.throw(400, '请选择首帧或尾帧');
+    const shot = await this.ctx.model.Shot.findByPk(shotId);
+    if (!shot || String(shot.project_id) !== String(projectId)) this.ctx.throw(404, '分镜不存在');
+    if (shot.disabled) this.ctx.throw(400, `${shot.shot_code || shot.id} 已停用`);
+    const prompt = await this.ctx.model.Prompt.findOne({ where: { shot_id: shot.id } });
+    const raw = side === 'end' ? prompt?.frame_end_zh : prompt?.frame_start_zh;
+    const text = uniquePrompt(String(raw || '')).trim();
+    if (!text) {
+      this.ctx.throw(400, side === 'end' ? '请先在首尾帧里保存尾帧提示词' : '请先在首尾帧里保存首帧提示词');
+    }
+    const workflowId = Number(shot.image_workflow_id) || 0;
+    if (!workflowId) this.ctx.throw(400, '请先在首尾帧里保存工作流');
+    const workflow = await this.ctx.service.fullAuto.imageChoice(workflowId, { allowReference: true });
+    const project = await this.ctx.model.Project.findByPk(projectId);
+    const chapter = shot.import_id ? await this.ctx.model.Import.findByPk(shot.import_id) : null;
+    const style = await this.ctx.service.draft.styleContext(project, chapter);
+    const lead = this.ctx.service.fullAuto.frameStyleLead(style, text);
+    const frameForm = cleanFrameForm(shot.frame_form) || {};
+    const sideAssets = Array.isArray(frameForm[side === 'end' ? 'end_assets' : 'start_assets'])
+      ? frameForm[side === 'end' ? 'end_assets' : 'start_assets']
+      : [];
+    const sidePicks = frameForm[side === 'end' ? 'end_refmods' : 'start_refmods'] || {};
+    let referenceIds = sideAssets.slice();
+    if (!referenceIds.length && /图生图/.test(workflow.name || '')) {
+      const assets = await this.ctx.model.Asset.findAll({
+        where: { project_id: project.id, disabled: false, kind: [ 'character', 'scene', 'prop' ] },
+      });
+      referenceIds = mentionedAssetIds(text, assets);
+    }
+    const locks = frameSideLocks(this.app);
+    const key = `${project.id}:${shot.id}`;
+    if (locks.has(key) || current(this.app, project.id, 'generate', shot.id)) {
+      this.ctx.throw(409, '这一镜正在生成');
+    }
+    locks.add(key);
+    const sideLabel = side === 'end' ? '尾帧' : '首帧';
+    this.ctx.state.localChain = {
+      projectId: Number(project.id),
+      chainId: `shot:${shot.id}`,
+      chainLabel: '单镜生成',
+      content: sideLabel,
+      detail: sideLabel,
+      shotId: shot.id,
+    };
+    const savedWidth = Number(frameForm.width) || 0;
+    const savedHeight = Number(frameForm.height) || 0;
+    const width = savedWidth > 0 && savedHeight > 0 ? savedWidth : (Number(workflow.width) || 0);
+    const height = savedWidth > 0 && savedHeight > 0 ? savedHeight : (Number(workflow.height) || 0);
+    let task;
+    try {
+      task = await this.ctx.service.generate.start(project.id, shot.id, {
+        positive_zh: uniquePrompt(String(prompt?.positive_zh || '')),
+        frame_start_zh: uniquePrompt(String(prompt?.frame_start_zh || '')),
+        frame_end_zh: uniquePrompt(String(prompt?.frame_end_zh || '')),
+        frame_target: side,
+        preserve_frame_prompt: true,
+        negative_zh: uniquePrompt(String(prompt?.negative_zh || '')),
+        workflow_id: workflow.id,
+        reference_asset_ids: referenceIds,
+        refmod_files: sidePicks,
+        width: width > 0 && height > 0 ? width : undefined,
+        height: width > 0 && height > 0 ? height : undefined,
+        seed: boardSeed(),
+        lead_zh: lead,
+      }, 'image');
+    } catch (err) {
+      locks.delete(key);
+      throw err;
+    }
+    if (!task || task.status === 'failed' || task.status === 'cancelled') {
+      locks.delete(key);
+      this.ctx.throw(400, task?.error_message || '没有生成');
+    }
+    const taskId = task.id;
+    const shotKey = shot.id;
+    const projectKey = project.id;
+    setImmediate(() => {
+      this.app.createAnonymousContext().service.project.finishBoardSide(projectKey, shotKey, taskId, side)
+        .catch(err => this.app.logger.error('[cartoon] frame side %s', err.message))
+        .finally(() => locks.delete(key));
+    });
+    return { started: true, task_id: taskId };
+  }
+
+  async finishBoardSide(projectId, shotId, taskId, side) {
+    const task = await this.ctx.model.Task.findByPk(taskId);
+    if (!task) return;
+    const settled = await this.waitBoardTask(task, null);
+    if (settled?.status !== 'success') return;
+    await this.keepBoardFrame(projectId, shotId, settled.id, side);
+  }
+
+  async keepBoardFrame(projectId, shotId, taskId, side) {
+    const rows = await this.ctx.model.Output.findAll({
+      where: { task_id: taskId },
+      order: [[ 'id', 'DESC' ]],
+    });
+    const output = rows.find(row => row.media_kind !== 'video' && row.file_path);
+    if (!output) return;
+    await this.saveManualFrame(projectId, shotId, {
+      output_id: output.id,
+      target: side === 'end' ? 'board-end' : 'board-start',
+    });
+  }
+
   async saveManualFrame(projectId, shotId, payload) {
     const shot = await this.ctx.model.Shot.findByPk(shotId);
     if (!shot || String(shot.project_id) !== String(projectId)) this.ctx.throw(404, '分镜不存在');
-    const target = payload?.target === 'end' ? 'end' : 'start';
+    const allowed = new Set([ 'start', 'end', 'board-start', 'board-end' ]);
+    let target = allowed.has(payload?.target) ? payload.target : 'start';
     const outputId = Number(payload?.output_id) || 0;
     let bytes = null;
-    if (outputId) {
+    if (payload?.source === 'carry') {
+      const carried = await this.carryStartFile(shot);
+      if (!carried) this.ctx.throw(400, '没有上镜尾帧');
+      bytes = await fs.promises.readFile(carried);
+      target = 'board-start';
+    } else if (outputId) {
       const output = await this.ctx.model.Output.findByPk(outputId);
       const task = output ? await this.ctx.model.Task.findByPk(output.task_id) : null;
       if (!output?.file_path || !task || String(task.project_id) !== String(projectId) || String(task.shot_id) !== String(shot.id)) {
@@ -2115,17 +2554,21 @@ class ProjectService extends Service {
       bytes = decoded.bytes;
     }
     if (!bytes?.length) this.ctx.throw(400, '没有图片');
-    const relative = target === 'end'
-      ? `frames/${projectId}/${shot.id}/end.png`
-      : `frames/${projectId}/${shot.id}/manual.png`;
+    const names = {
+      start: 'manual.png',
+      end: 'end.png',
+      'board-start': 'board-start.png',
+      'board-end': 'board-end.png',
+    };
+    const relative = `frames/${projectId}/${shot.id}/${names[target]}`;
     const absolute = resolveInside(outputRoot(this.app), relative);
     if (!absolute) this.ctx.throw(400, '帧路径无效');
     await fs.promises.mkdir(path.dirname(absolute), { recursive: true });
     await fs.promises.writeFile(absolute, bytes);
     if (target === 'start') await shot.update({ manual_frame_path: relative });
-    return target === 'end'
-      ? { end_frame_path: relative }
-      : { manual_frame_path: relative };
+    if (target === 'end') return { end_frame_path: relative };
+    if (target === 'start') return { manual_frame_path: relative };
+    return { path: relative, target };
   }
 
   async previousSceneShot(shot) {
@@ -2163,6 +2606,8 @@ class ProjectService extends Service {
         return absolute && fs.existsSync(absolute);
       }) || '';
     } else if (which === 'end') relative = `frames/${projectId}/${shot.id}/end.png`;
+    else if (which === 'board-start') relative = `frames/${projectId}/${shot.id}/board-start.png`;
+    else if (which === 'board-end') relative = `frames/${projectId}/${shot.id}/board-end.png`;
     else if (which === 'manual' || which === 'auto') relative = shot[column];
     else this.ctx.throw(404, '帧不存在');
     if (!relative) this.ctx.throw(404, '帧不存在');
@@ -2375,6 +2820,9 @@ class ProjectService extends Service {
         characters: cleanNoteMap(payload.stage_notes.characters),
         places: cleanNoteMap(payload.stage_notes.places),
       };
+    }
+    if (payload.frame_form && typeof payload.frame_form === 'object') {
+      next.frame_form = cleanFrameForm(payload.frame_form);
     }
     if (dialogueLines) next.dialogue_lines = dialogueLines;
     await shot.update(next);

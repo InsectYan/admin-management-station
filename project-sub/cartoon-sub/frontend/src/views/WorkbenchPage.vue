@@ -463,6 +463,13 @@
           <p><span>项目</span>{{ liveDetail.project_name }}</p>
           <p><span>任务</span>{{ liveDetail.task_label }}</p>
           <p><span>当前</span>{{ liveDetail.category_label }} · {{ liveProgress(liveDetail) }}</p>
+          <h3>镜头</h3>
+          <ul v-if="liveDetail.shots?.length">
+            <li v-for="shot in liveDetail.shots" :key="`${shot.code}-${shot.label}`">
+              {{ shot.code }}<em v-if="shot.label">{{ shot.label }}</em>
+            </li>
+          </ul>
+          <p v-else class="cartoon-module__hint">这一步不针对某一镜</p>
           <p v-if="liveClock(liveDetail)"><span>开始</span>{{ liveClock(liveDetail).replace(/^开始\s*/, '') }}</p>
           <h3>章节</h3>
           <ul v-if="liveDetail.chapters.length">
@@ -519,11 +526,12 @@
         <LoadMask :loading="workflowLoading" />
       </div>
     </el-dialog>
-    <el-dialog v-model="localQueueOpen" title="本地排队" width="760px" append-to-body>
+    <el-dialog v-model="localQueueOpen" title="本地排队" width="920px" append-to-body>
       <el-table :data="localQueue.items || []" empty-text="没有本地任务" size="small">
         <el-table-column prop="project_name" label="项目" min-width="140" />
         <el-table-column prop="chain_label" label="工作流或单独任务" min-width="160" />
         <el-table-column prop="content" label="任务内容" min-width="120" />
+        <el-table-column prop="focus" label="当前任务" min-width="180" />
         <el-table-column label="状态" width="90">
           <template #default="{ row }">{{ row.status === 'running' ? '执行中' : '排队' }}</template>
         </el-table-column>
@@ -925,6 +933,7 @@ async function openLiveDetail(item) {
       done: data?.done ?? item.done,
       total: data?.total ?? item.total,
       chapters: Array.isArray(data?.chapters) ? data.chapters : [],
+      shots: Array.isArray(data?.shots) ? data.shots : [],
       functions: Array.isArray(data?.functions) ? data.functions : [],
       workflows: Array.isArray(data?.workflows) ? data.workflows : [],
     };

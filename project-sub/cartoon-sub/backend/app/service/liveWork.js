@@ -55,6 +55,15 @@ function iso(value) {
   return new Date(time).toISOString();
 }
 
+function taskWork(task) {
+  const brief = readJson(task?.generation_brief, {});
+  if (brief.part === 'start') return '首帧';
+  if (brief.part === 'end') return '尾帧';
+  if (VIDEO_KINDS.has(task?.kind)) return '生视频';
+  if (task?.kind === 'image') return '生图';
+  return '生成';
+}
+
 function pairOf(text) {
   const hit = String(text || '').match(/[（(]\s*(\d+)\s*\/\s*(\d+)\s*[）)]/);
   if (!hit) return null;
@@ -110,6 +119,10 @@ class LiveWorkService extends Service {
       const num = Number(take.task_id);
       if (num) covered.add(num);
     }
+    const boardTaskIds = new Set();
+    for (const job of this.app.frameBoardJobs?.values() || []) {
+      for (const id of job.taskIds || []) boardTaskIds.add(Number(id));
+    }
     const openShots = new Set(tasks.map(task => `${task.project_id}:${task.shot_id || 0}`));
     const taskById = new Map(tasks.map(task => [ Number(task.id), task ]));
     const items = [];
@@ -118,7 +131,9 @@ class LiveWorkService extends Service {
     items.push(...this.claimCards(listAll(this.app), openShots));
     items.push(...this.directorCards(takes, taskById));
     items.push(...this.captionCards(captions));
-    items.push(...this.taskCards(tasks.filter(task => !task.take_id && !covered.has(Number(task.id)))));
+    items.push(...this.taskCards(tasks.filter(task => (
+      !task.take_id && !covered.has(Number(task.id)) && !boardTaskIds.has(Number(task.id))
+    ))));
     await this.attachSnapshots(items);
     const names = await this.namesOf(items.map(item => item.project_id));
     for (const item of items) {
@@ -230,6 +245,7 @@ class LiveWorkService extends Service {
     body.flow_started_at = item.flow_started_at || '';
     body.done = item.done;
     body.total = item.total;
+    body.shots = Array.isArray(body.shots) ? body.shots : [];
     return body;
   }
 
@@ -278,11 +294,25 @@ class LiveWorkService extends Service {
     if (steps.some(label => TEXT_STEPS.has(label))) {
       workflows.push({ role: '语言模型', name: String(run.llm_profile || '').trim() || '当前项目的语言模型' });
     }
+    const openIds = readJson(run.task_ids, []).map(id => Number(id)).filter(id => id > 0);
+    const openTasks = openIds.length
+      ? await this.ctx.model.Task.findAll({
+        where: { id: openIds, status: OPEN },
+        attributes: [ 'shot_id', 'kind', 'generation_brief' ],
+      })
+      : [];
+    const pairs = openTasks.map(task => ({ id: task.shot_id, label: taskWork(task) }));
+    for (const row of listAll(this.app)) {
+      if (String(row.chain_id) !== `full:${run.id}`) continue;
+      if (!/prompt/.test(String(row.kind || ''))) continue;
+      pairs.push({ id: row.target_id, label: '写提示词' });
+    }
     return {
       task_label: SCOPE_TASK[run.scope] || SCOPE_TASK[run.run_kind] || '全流程',
       chapters: await this.chapterRows(importIds, run.import_id),
       functions: steps,
       workflows,
+      shots: await this.focusLines(pairs),
     };
   }
 
@@ -306,11 +336,22 @@ class LiveWorkService extends Service {
     this.pushId(workflows, '设定图', job.asset_workflow_id, names);
     if (!Number(job.video_workflow_id)) workflows.push(...await this.shotWorkflows(importIds, 'video'));
     if (automatic) workflows.push({ role: '语言模型', name: String(job.llm_profile || '').trim() || '当前项目的语言模型' });
+    const items = await this.ctx.model.AutoJobItem.findAll({
+      where: { job_id: job.id, status: 'running' },
+      attributes: [ 'shot_id' ],
+    });
+    const pairs = items.map(item => ({ id: item.shot_id, label: '生成视频' }));
+    for (const row of listAll(this.app)) {
+      if (String(row.chain_id) !== `job:${job.id}`) continue;
+      if (!/prompt/.test(String(row.kind || ''))) continue;
+      pairs.push({ id: row.target_id, label: '写提示词' });
+    }
     return {
       task_label: automatic ? '全自动执行' : '自动生成视频',
       chapters: await this.chapterRows(importIds, job.import_id),
       functions,
       workflows,
+      shots: await this.focusLines(pairs),
     };
   }
 
@@ -326,6 +367,7 @@ class LiveWorkService extends Service {
       chapters: await this.chapterRows(take.import_id ? [ take.import_id ] : [], take.import_id),
       functions: [ '导演台', mode ],
       workflows,
+      shots: [],
     };
   }
 
@@ -340,6 +382,7 @@ class LiveWorkService extends Service {
       chapters: [],
       functions: functions.length ? functions : [ '反推' ],
       workflows: names.map(name => ({ role: '反推', name })),
+      shots: [],
     };
   }
 
@@ -352,11 +395,12 @@ class LiveWorkService extends Service {
     if ([ ...kinds ].some(kind => kind === 'prompt' || kind === 'prompt-fill' || kind === 'prompt-form')) functions.push('生成提示词');
     const generate = kinds.has('generate');
     if (generate) functions.push(item.category_label === '视频' ? '生成视频' : '生图');
+    if (kinds.has('frame-board')) functions.push('首尾帧');
     const importIds = [];
     const shotIds = [];
     for (const row of targets) {
       if (row.kind === 'script' || row.kind === 'outline') importIds.push(Number(row.target_id) || 0);
-      else shotIds.push(Number(row.target_id) || 0);
+      else if (row.kind !== 'frame-board') shotIds.push(Number(row.target_id) || 0);
     }
     const shots = await this.shotsById(shotIds);
     shots.forEach(shot => importIds.push(Number(shot.import_id) || 0));
@@ -368,18 +412,44 @@ class LiveWorkService extends Service {
       const field = item.category_label === '视频' ? 'workflow_id' : 'image_workflow_id';
       workflows.push(...await this.namedShotWorkflows(shots, field, item.category_label === '视频' ? '视频' : '生图'));
     }
+    const pairs = [];
+    for (const row of targets) {
+      if (row.kind === 'prompt' || row.kind === 'prompt-fill' || row.kind === 'prompt-form') {
+        pairs.push({ id: row.target_id, label: '写提示词' });
+      } else if (row.kind === 'generate') {
+        pairs.push({ id: row.target_id, label: item.category_label === '视频' ? '生视频' : '生图' });
+      }
+    }
+    if (kinds.has('frame-board')) {
+      const job = this.app.frameBoardJobs?.get(String(item.project_id));
+      if (job?.workflowName) {
+        const size = job.width > 0 && job.height > 0 ? ` ${job.width}×${job.height}` : '';
+        workflows.push({ role: '生图', name: `${job.workflowName}${size}` });
+      }
+      for (const id of job?.importIds || []) importIds.push(Number(id) || 0);
+      if (job?.currentTaskId) {
+        const task = await this.ctx.model.Task.findByPk(job.currentTaskId, {
+          attributes: [ 'shot_id', 'kind', 'generation_brief' ],
+        });
+        if (task) pairs.push({ id: task.shot_id, label: taskWork(task) });
+      }
+    }
     return {
       task_label: functions[0] || item.category_label,
       chapters: await this.chapterRows(importIds),
       functions,
       workflows,
+      shots: await this.focusLines(pairs),
     };
   }
 
   async describeTasks(taskIds, categoryLabel) {
     const ids = (taskIds || []).map(id => Number(id)).filter(id => id > 0);
     const tasks = ids.length
-      ? await this.ctx.model.Task.findAll({ where: { id: ids }, attributes: [ 'id', 'shot_id', 'kind', 'precheck_workflow_id' ] })
+      ? await this.ctx.model.Task.findAll({
+        where: { id: ids },
+        attributes: [ 'id', 'shot_id', 'kind', 'precheck_workflow_id', 'generation_brief' ],
+      })
       : [];
     const shots = await this.shotsById(tasks.map(task => task.shot_id));
     const importIds = shots.map(shot => shot.import_id);
@@ -395,6 +465,7 @@ class LiveWorkService extends Service {
       task_label: categoryLabel || '生成',
       chapters: await this.chapterRows(importIds),
       functions: [ categoryLabel || '生成' ],
+      shots: await this.focusLines(tasks.map(task => ({ id: task.shot_id, label: taskWork(task) }))),
       workflows: [ ...counts ].map(([ name, count ]) => ({
         role: categoryLabel || '生成',
         name: count > 1 ? `${name}（${count} 条）` : name,
@@ -430,12 +501,30 @@ class LiveWorkService extends Service {
     }));
   }
 
+  async focusLines(pairs) {
+    const shots = await this.shotsById((pairs || []).map(item => item.id));
+    const byId = new Map(shots.map(shot => [ Number(shot.id), shot ]));
+    const lines = [];
+    const seen = new Set();
+    for (const pair of pairs || []) {
+      const shot = byId.get(Number(pair.id));
+      if (!shot) continue;
+      const code = shot.shot_code || `镜头 ${shot.id}`;
+      const label = String(pair.label || '').trim();
+      const key = `${shot.id}:${label}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      lines.push({ code, label });
+    }
+    return lines;
+  }
+
   async shotsById(ids) {
     const list = [ ...new Set((ids || []).map(id => Number(id)).filter(id => id > 0)) ];
     if (!list.length) return [];
     return this.ctx.model.Shot.findAll({
       where: { id: list },
-      attributes: [ 'id', 'import_id', 'workflow_id', 'image_workflow_id' ],
+      attributes: [ 'id', 'shot_code', 'import_id', 'workflow_id', 'image_workflow_id' ],
     });
   }
 
@@ -568,8 +657,19 @@ class LiveWorkService extends Service {
       }
       group.stop.targets.push({ kind: row.kind, target_id: row.target_id });
       if (row.kind === 'script' || row.kind === 'outline') group.import_ids.push(Number(row.target_id) || 0);
-      else group.shot_ids.push(Number(row.target_id) || 0);
+      else if (row.kind !== 'frame-board') group.shot_ids.push(Number(row.target_id) || 0);
       group.done = group.stop.targets.length;
+      if (row.kind === 'frame-board') {
+        const job = this.app.frameBoardJobs?.get(String(row.project_id));
+        if (job) {
+          group.done = Number(job.done) || 0;
+          group.total = Number(job.total) || 0;
+          for (const id of job.importIds || []) {
+            const importId = Number(id) || 0;
+            if (importId && !group.import_ids.includes(importId)) group.import_ids.push(importId);
+          }
+        }
+      }
       const started = iso(row.started_at);
       if (started && (!group.started_at || started < group.started_at)) {
         group.started_at = started;
@@ -589,6 +689,7 @@ class LiveWorkService extends Service {
       const video = row.task_kind === 'video';
       return { category: video ? 'video' : 'image', label: video ? '视频' : '图片', separate: false };
     }
+    if (row.kind === 'frame-board') return { category: 'image', label: '首尾帧', separate: true };
     return null;
   }
 

@@ -28,6 +28,7 @@ module.exports = app => {
     sexual_act: { type: BOOLEAN, allowNull: true },
     sexual_source: { type: STRING(16), allowNull: false, defaultValue: 'machine' },
     stage_notes: { type: JSONB, allowNull: true },
+    frame_form: { type: JSONB, allowNull: true },
     dialogue_lines: { type: JSONB, allowNull: true },
     scene_index: { type: INTEGER, allowNull: true },
     scene_label: { type: STRING(200), allowNull: true },

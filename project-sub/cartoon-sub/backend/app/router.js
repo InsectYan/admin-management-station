@@ -152,6 +152,9 @@ module.exports = app => {
   router.get('/api/shots/:id/prompt-traces', controller.project.promptTraces);
   router.get('/api/projects/:id/imports/:importId/prompt-failures', controller.project.promptFailures);
   router.post('/api/projects/:id/shots/:shotId/frame', controller.project.saveFrame);
+  router.post('/api/projects/:id/frame-board/confirm', controller.project.confirmFrameBoard);
+  router.post('/api/projects/:id/frame-board/generate', controller.project.startFrameBoard);
+  router.post('/api/projects/:id/shots/:shotId/frame-board', controller.project.startBoardSide);
   router.get('/api/projects/:id/shots/:shotId/frame/:which', controller.project.frameFile);
   router.get('/api/projects/:id/audio', controller.project.audioBoard);
   router.post('/api/projects/:id/shots/:shotId/audio', controller.project.extractAudio);

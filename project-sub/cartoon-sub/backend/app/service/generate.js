@@ -26,6 +26,20 @@ function snap32(value) {
   return Math.floor(n / 32) * 32;
 }
 
+function readFrameForm(raw) {
+  const form = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const ids = value => [ ...new Set((Array.isArray(value) ? value : []).map(id => Number(id)).filter(id => id > 0)) ];
+  const bag = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+  return {
+    width: Number(form.width) || 0,
+    height: Number(form.height) || 0,
+    start_assets: ids(form.start_assets),
+    end_assets: ids(form.end_assets),
+    start_refmods: bag(form.start_refmods),
+    end_refmods: bag(form.end_refmods),
+  };
+}
+
 function frameSize(apiJson) {
   let graph = apiJson;
   if (typeof graph === 'string') {
@@ -362,11 +376,15 @@ class GenerateService extends Service {
       release() {},
     };
     try {
-    const requestedIds = (Array.isArray(payload.asset_ids) ? payload.asset_ids : [])
+    let requestedIds = (Array.isArray(payload.asset_ids) ? payload.asset_ids : [])
+      .map(id => Number(id))
+      .filter(id => id > 0);
+    const referenceIds = (Array.isArray(payload.reference_asset_ids) ? payload.reference_asset_ids : [])
       .map(id => Number(id))
       .filter(id => id > 0);
     const videoKind = [ 'video', 'i2v', 't2v', 'refmod' ].includes(kind);
     const frameTarget = payload.frame_target === 'end' ? 'end' : 'start';
+    const frameForm = readFrameForm(shot.frame_form);
     const text = videoKind
       ? String(payload.positive_zh || '').trim()
       : String((frameTarget === 'end' ? payload.frame_end_zh : payload.frame_start_zh) || '').trim();
@@ -380,6 +398,11 @@ class GenerateService extends Service {
     const promptModel = videoKind
       ? storedPrompt?.positive_model
       : (frameTarget === 'end' ? storedPrompt?.frame_end_model : storedPrompt?.frame_start_model);
+    const assetKey = frameTarget === 'end' ? 'end_assets' : 'start_assets';
+    const pickKey = frameTarget === 'end' ? 'end_refmods' : 'start_refmods';
+    const frameAssetIds = videoKind
+      ? []
+      : (referenceIds.length ? referenceIds : frameForm[assetKey].slice());
     const assetIds = videoKind
       ? await this.ctx.service.refmod.lockCharacterIds(projectId, shot, requestedIds, {
         description: shot.description,
@@ -390,8 +413,12 @@ class GenerateService extends Service {
         negative_zh: payload.negative_zh != null ? payload.negative_zh : storedNegative,
       })
       : requestedIds;
-    const picks = this.ctx.service.refmod.normalizePicks(payload.refmod_files)
-      ?? await this.ctx.service.refmod.storedPicks(projectId, shot.id);
+    const savedBag = frameForm[pickKey];
+    const picks = videoKind
+      ? (this.ctx.service.refmod.normalizePicks(payload.refmod_files)
+        ?? await this.ctx.service.refmod.storedPicks(projectId, shot.id))
+      : (this.ctx.service.refmod.normalizePicks(payload.refmod_files)
+        ?? (savedBag && Object.keys(savedBag).length ? savedBag : null));
     const workflowOverride = Number(payload.workflow_id) || 0;
     let workflowName = '';
     if (workflowOverride) {
@@ -400,7 +427,7 @@ class GenerateService extends Service {
       if (videoKind && chosen.media !== 'video') this.ctx.throw(400, '请选择生视频工作流');
       if (!videoKind && chosen.media !== 'image') this.ctx.throw(400, '请选择生图工作流');
     }
-    const useRefs = kind === 'refmod' || /\[refmod\]/i.test(workflowName);
+    const useRefs = videoKind && (kind === 'refmod' || /\[refmod\]/i.test(workflowName));
     if (kind === 'refmod' && !/\[refmod\]/i.test(workflowName)) {
       this.ctx.throw(400, '请选择一条 [RefMod] 工作流');
     }
@@ -454,14 +481,22 @@ class GenerateService extends Service {
     if (stageText) positive = `${positive}\n${stageText}`;
     if (tail && !sheetTail) positive = `${positive}\n${tail}`;
     let rawImages = Array.isArray(payload.images) ? payload.images : [];
-    if (!videoKind && Array.isArray(payload.reference_asset_ids) && payload.reference_asset_ids.length) {
-      const choice = workflowOverride ? await this.choiceById(workflowOverride) : null;
-      const refs = await this.imagesFromAssets(projectId, payload.reference_asset_ids, choice);
-      if (refs.length) rawImages = rawImages.concat(refs);
-    }
     let frameEntries = [];
+    let genWidth = Number(payload.width);
+    let genHeight = Number(payload.height);
+    if (!videoKind && !(genWidth > 0 && genHeight > 0) && frameForm.width > 0 && frameForm.height > 0) {
+      genWidth = frameForm.width;
+      genHeight = frameForm.height;
+    }
+    if (!videoKind && /图生图/.test(workflowName)) {
+      const choice = workflowOverride ? await this.choiceById(workflowOverride) : null;
+      const bundle = await this.frameRefmodBundle(projectId, frameAssetIds, picks, choice);
+      if (!bundle.slots.length) this.ctx.throw(400, '请勾选已经绑了 RefMod 的角色或场景，并至少留一张参考图');
+      rawImages = rawImages.concat(bundle.slots);
+      frameEntries = bundle.entries;
+    }
     if (!videoKind) {
-      frameEntries = await this.withPictureFacts(projectId, this.referenceEntries(rawImages));
+      frameEntries = await this.withPictureFacts(projectId, frameEntries);
       const lock = this.ctx.service.refmod.lockLines(frameEntries);
       if (lock) {
         if (lead && positive.startsWith(`${lead}\n`)) positive = `${lead}\n${lock}\n${positive.slice(lead.length + 1)}`;
@@ -548,6 +583,14 @@ class GenerateService extends Service {
       node_name: '生成',
       operator_name: String(this.ctx.state.user?.username || '').slice(0, 128),
     });
+    const boardChain = String(this.ctx.state.localChain?.chainId || '');
+    if (boardChain.startsWith('frame-board:')) {
+      const boardJob = this.app.frameBoardJobs?.get(boardChain.slice('frame-board:'.length));
+      if (boardJob) {
+        boardJob.taskIds.add(Number(task.id));
+        boardJob.currentTaskId = Number(task.id);
+      }
+    }
     await reportAudit(this.ctx, {
       action: 'video.generate',
       external_id: task.id,
@@ -568,8 +611,8 @@ class GenerateService extends Service {
       seed: Number.isSafeInteger(seed) && seed >= 0 ? seed : undefined,
       faceRefine: videoKind && !(payload.face_refine === false || payload.face_refine === 0 || payload.face_refine === '0' || payload.face_refine === 'false'),
       durationSec,
-      width: Number(payload.width) > 0 && Number(payload.height) > 0 ? payload.width : undefined,
-      height: Number(payload.width) > 0 && Number(payload.height) > 0 ? payload.height : undefined,
+      width: genWidth > 0 && genHeight > 0 ? genWidth : undefined,
+      height: genWidth > 0 && genHeight > 0 ? genHeight : undefined,
       part: videoKind ? 'video' : frameTarget,
       promptModel: String(promptModel || '').trim(),
       frames: payload.frame_tasks && typeof payload.frame_tasks === 'object' ? payload.frame_tasks : null,
@@ -602,6 +645,9 @@ class GenerateService extends Service {
       order: neighborOrder('before'),
     });
     if (!prev || sceneKey(prev) !== key) return { same: false, relative: '' };
+    const designated = `frames/${shot.project_id}/${prev.id}/end.png`;
+    const designatedFile = resolveInside(outputRoot(this.app), designated);
+    if (designatedFile && fs.existsSync(designatedFile)) return { same: true, relative: designated };
     const batch = Number.isInteger(batchIndex) ? batchIndex : 0;
     const relatives = [
       `frames/${shot.project_id}/${prev.id}/b${batch}-end.png`,
@@ -618,39 +664,57 @@ class GenerateService extends Service {
     const list = Array.isArray(images) ? images.slice() : [];
     if (!workflowId || !shot) return list;
     const chosen = await this.choiceById(workflowId);
-    const start = (chosen.images || []).find(slot => slot.role === 'start');
-    if (!start) return list;
-    const uploaded = list.find(item => String(item.slot_id || item.id) === String(start.id) && (item.data_base64 || item.data));
-    if (uploaded) {
-      if (uploaded.persist !== false) await this.ctx.service.project.saveManualFrame(shot.project_id, shot.id, uploaded);
-      return list;
-    }
+    const slots = chosen.images || [];
+    const start = slots.find(slot => slot.role === 'start');
+    const end = slots.find(slot => slot.role === 'end');
+    if (!start && !end) return list;
     const current = await this.ctx.model.Shot.findByPk(shot.id);
-    const chained = current ? await this.previousFrame(current, options.chainBatch) : { same: false, relative: '' };
     const stored = relative => {
       const absolute = resolveInside(outputRoot(this.app), String(relative || '').split('?')[0]);
       return absolute && fs.existsSync(absolute) ? String(relative).split('?')[0] : '';
     };
-    const manual = stored(current?.manual_frame_path);
-    let carried = '';
-    if (manual) carried = manual;
-    else if (chained?.same) carried = stored(chained.relative);
-    else carried = stored(current?.first_frame_path);
-    if (!carried) {
-      const error = new Error(chained?.same
-        ? '这一条没有对应的上镜尾帧'
-        : '这条工作流需要首帧。没有上镜尾帧时，请先上传指定首帧');
-      error.status = 400;
-      throw error;
+    const pushFile = async (slot, relative, label) => {
+      const absolute = resolveInside(outputRoot(this.app), relative);
+      const bytes = await this.scaleFrame(absolute, snap32(chosen.width), snap32(chosen.height));
+      list.push({
+        slot_id: slot.id,
+        filename: label === '指定尾帧' ? 'end.png' : 'first.png',
+        data_base64: bytes.toString('base64'),
+        label,
+      });
+    };
+    if (start) {
+      const uploaded = list.find(item => String(item.slot_id || item.id) === String(start.id) && (item.data_base64 || item.data));
+      if (uploaded) {
+        if (uploaded.persist !== false) await this.ctx.service.project.saveManualFrame(shot.project_id, shot.id, uploaded);
+      } else {
+        const chained = current ? await this.previousFrame(current, options.chainBatch) : { same: false, relative: '' };
+        const manual = stored(current?.manual_frame_path);
+        let carried = '';
+        if (manual) carried = manual;
+        else if (chained?.same) carried = stored(chained.relative);
+        else carried = stored(current?.first_frame_path);
+        if (!carried) {
+          const error = new Error(chained?.same
+            ? '这一条没有对应的上镜尾帧'
+            : '这条工作流需要首帧。没有上镜尾帧时，请先上传指定首帧');
+          error.status = 400;
+          throw error;
+        }
+        await pushFile(start, carried, manual ? '指定首帧' : '上镜尾帧');
+      }
     }
-    const absolute = resolveInside(outputRoot(this.app), carried);
-    const bytes = await this.scaleFrame(absolute, snap32(chosen.width), snap32(chosen.height));
-    list.push({
-      slot_id: start.id,
-      filename: 'first.png',
-      data_base64: bytes.toString('base64'),
-      label: manual ? '指定首帧' : '上镜尾帧',
-    });
+    if (end) {
+      const uploaded = list.find(item => String(item.slot_id || item.id) === String(end.id) && (item.data_base64 || item.data));
+      if (uploaded) {
+        if (uploaded.persist !== false) {
+          await this.ctx.service.project.saveManualFrame(shot.project_id, shot.id, { ...uploaded, target: 'end' });
+        }
+      } else {
+        const designated = stored(`frames/${shot.project_id}/${shot.id}/end.png`);
+        if (designated) await pushFile(end, designated, '指定尾帧');
+      }
+    }
     return list;
   }
 
@@ -1213,6 +1277,7 @@ class GenerateService extends Service {
         chainId: chain.chainId || `shot:${task.shot_id || task.id}`,
         chainLabel: chain.chainLabel || '单镜生成',
         content: chain.content || this.comfyContent(task, briefName),
+        shotId: task.shot_id,
         engine: 'comfy',
         signal,
       });
@@ -1540,6 +1605,60 @@ class GenerateService extends Service {
       }
     }
     return files;
+  }
+
+  async frameRefmodBundle(projectId, assetIds, picks, choice) {
+    const slots = (choice?.images || []).filter(slot => slot.role === 'reference' || slot.role === 'image');
+    if (!slots.length) return { slots: [], entries: [] };
+    const expanded = slots.find(slot => slot.expand && Number(slot.limit) > 1);
+    const cap = expanded
+      ? Number(expanded.limit)
+      : slots.reduce((sum, slot) => sum + (Number(slot.limit) > 0 ? Number(slot.limit) : 1), 0);
+    const ids = [ ...new Set((assetIds || []).map(id => Number(id)).filter(id => id > 0)) ];
+    if (!ids.length || !cap) return { slots: [], entries: [] };
+    const rows = await this.ctx.model.Asset.findAll({
+      where: { project_id: projectId, id: ids, disabled: false },
+    });
+    const byId = new Map(rows.map(row => [ Number(row.id), row ]));
+    const entries = [];
+    const files = [];
+    for (const id of ids) {
+      const asset = byId.get(id);
+      if (!asset || ![ 'character', 'scene', 'prop' ].includes(asset.kind)) continue;
+      const packed = await this.ctx.service.refmod.filesForAsset(projectId, asset.id);
+      const chosen = picks ? (picks[asset.id] ?? picks[String(asset.id)]) : null;
+      const listed = Array.isArray(chosen)
+        ? packed.filter(file => chosen.includes(file.filename))
+        : packed;
+      const kindLabel = asset.kind === 'scene' ? '场景' : (asset.kind === 'prop' ? '道具' : '人物');
+      for (const file of listed) {
+        if (files.length >= cap) break;
+        const note = String(file.note || '').trim();
+        entries.push({
+          name: asset.name,
+          scene: asset.kind === 'scene',
+          prop: asset.kind === 'prop',
+          note: note || `${kindLabel}「${asset.name}」设定总图`,
+        });
+        files.push({
+          filename: `ref-${files.length + 1}${file.ext || '.png'}`,
+          data_base64: file.bytes.toString('base64'),
+          label: `${kindLabel}「${asset.name}」${note}`,
+        });
+      }
+    }
+    if (!files.length) return { slots: [], entries: [] };
+    const slot = slots[0];
+    const images = slot.expand || slots.length === 1
+      ? [{ id: slot.id, slot_id: slot.id, files }]
+      : files.slice(0, slots.length).map((file, index) => ({
+        id: slots[index].id,
+        slot_id: slots[index].id,
+        filename: file.filename,
+        data_base64: file.data_base64,
+        label: file.label,
+      }));
+    return { slots: images, entries };
   }
 
   async imagesFromAssets(projectId, assetIds, choice) {

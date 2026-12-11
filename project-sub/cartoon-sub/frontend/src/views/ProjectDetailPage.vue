@@ -440,7 +440,7 @@
             上次提示词：成功 {{ lastPromptSummary.succeeded }}，失败 {{ lastPromptSummary.failed }}，跳过 {{ lastPromptSummary.skipped }}
             <el-button v-if="lastPromptSummary.failed" link type="primary" @click="openPromptFails(true)">查看失败原因</el-button>
           </p>
-          <p v-if="selectedBoard" class="cartoon-module__hint">自动生成视频、全自动和对应重置都按每个镜头已经挂上的生视频工作流提交，不另选，也不改镜头上的工作流。重置只是这一轮视频从 0 条重新计。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。停用的镜头不参与全流程、自动和全自动，提示词、首尾帧和视频都会跳过。已经生成的上镜尾帧仍给下一镜使用，只有这份尾帧不在时才按首帧提示词补首帧。任务开始后再改镜头工作流，不会影响这一轮。这一镜有指定首帧就用指定首帧，否则用上镜尾帧；都没有才生成首帧。勾选尾帧时按该镜头的工作流生成尾帧并交给下一镜；不勾选则截取成片最后一帧交给下一镜。</p>
+          <p v-if="selectedBoard" class="cartoon-module__hint">自动生成视频、全自动和对应重置都按每个镜头已经挂上的生视频工作流提交，不另选，也不改镜头上的工作流。重置只是这一轮视频从 0 条重新计。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。停用的镜头不参与全流程、自动和全自动，提示词、首尾帧和视频都会跳过。已经生成的上镜尾帧仍给下一镜使用，只有这份尾帧不在时才按首帧提示词补首帧。任务开始后再改镜头工作流，不会影响这一轮。首帧先用指定首帧，没有再用上镜尾帧，都没有才按首尾帧工作流生成。尾帧先用指定尾帧；没有指定尾帧时，勾选尾帧才生成并交给下一镜，不勾选则截取成片最后一帧交给下一镜。</p>
           <el-table v-if="selectedBoard" class="cartoon-shot-table" :data="boardPageRows" style="margin-top: 12px" @selection-change="onDirectorPick">
             <el-table-column type="selection" width="42" fixed="left" />
             <el-table-column label="镜头ID" width="168" fixed="left">
@@ -518,6 +518,21 @@
                 <span v-else>—</span>
               </template>
             </el-table-column>
+            <el-table-column label="指定尾帧" width="120">
+              <template #default="{ row }">
+                <el-image
+                  v-if="row.end_frame_mtime"
+                  class="cartoon-frame-thumb"
+                  :style="frameBox(row, 'end')"
+                  :src="frameEndSrc(row)"
+                  fit="contain"
+                  :preview-src-list="[frameEndSrc(row)]"
+                  preview-teleported
+                  hide-on-click-modal
+                />
+                <span v-else>—</span>
+              </template>
+            </el-table-column>
             <el-table-column label="视频提示词" width="520">
               <template #default="{ row }"><ClampText title="视频提示词" :text="row.prompt?.positive_zh || ''" /></template>
             </el-table-column>
@@ -552,11 +567,14 @@
                 />
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="280" fixed="right">
+            <el-table-column label="操作" width="340" fixed="right">
               <template #default="{ row }">
                 <el-button link type="primary" :disabled="!canMake() || row.disabled" @click.stop="openPromote(row)">提升台词</el-button>
                 <el-button link type="primary" @click.stop="openShotDrawer(row, 'detail')">查看</el-button>
-                <el-button link type="primary" :disabled="!canMake() || row.disabled" @click.stop="openShotDrawer(row, 'edit')">编辑</el-button>
+                <el-button-group>
+                  <el-button link type="primary" :disabled="!canMake() || row.disabled" @click.stop="openShotDrawer(row, 'edit')">编辑</el-button>
+                  <el-button link type="primary" :disabled="!canMake() || row.disabled" @click.stop="openShotDrawer(row, 'frames')">首尾帧</el-button>
+                </el-button-group>
                 <el-button link type="danger" :disabled="!canMake() || row.disabled" @click.stop="removeShot(row)">删除</el-button>
               </template>
             </el-table-column>
@@ -573,6 +591,56 @@
             />
         </div>
       </div>
+      </el-tab-pane>
+      <el-tab-pane label="首尾帧" name="frames">
+        <div class="cartoon-frame-board-pane">
+          <div class="cartoon-frame-board-bar">
+            <el-button type="primary" :disabled="!canMake() || !selectedBoard || !boardShots.length" @click="openFrameBoard">一键生成</el-button>
+            <el-button :disabled="!canMake() || !selectedBoard || !boardShots.length" :loading="frameBoardConfirming" @click="confirmFrameBoard">确认</el-button>
+            <p class="cartoon-module__hint">每张卡片是一条镜头的首帧和尾帧。编辑打开首尾帧抽屉，保存提示词、工作流、分辨率和这一侧勾选的 RefMod 图。首帧、尾帧按保存的内容只生成这一侧，写到本次首帧或本次尾帧。取上镜尾帧只改这一张卡片的首帧，用上一镜在这一页上的本次尾帧，没有本次尾帧时再用上一镜的指定尾帧。确认后才写成对应镜头的指定首帧和指定尾帧。</p>
+          </div>
+          <p v-if="!selectedBoard" class="cartoon-module__hint">先在镜头表左侧选择一条章节快照。</p>
+          <el-empty v-else-if="!boardShots.length" description="这条快照还没有镜头" />
+          <div v-else class="cartoon-frame-board">
+            <article v-for="row in boardShots" :key="row.id" class="cartoon-frame-card">
+              <header class="cartoon-frame-card__head">
+                <span class="cartoon-frame-card__code">{{ row.shot_code || row.id }}</span>
+                <el-button-group>
+                  <el-button size="small" :disabled="!canMake() || row.disabled" @click="openShotDrawer(row, 'frames')">编辑</el-button>
+                  <el-button size="small" :disabled="!canMake() || row.disabled || !hasCarryStart(row)" @click="takeCarryFrame(row)">取上镜尾帧</el-button>
+                  <el-button size="small" :disabled="!canMake() || row.disabled" :loading="sideBusy(row, 'start')" @click="generateBoardSide(row, 'start')">首帧</el-button>
+                  <el-button size="small" :disabled="!canMake() || row.disabled" :loading="sideBusy(row, 'end')" @click="generateBoardSide(row, 'end')">尾帧</el-button>
+                </el-button-group>
+              </header>
+              <div class="cartoon-frame-card__pair">
+                <figure class="cartoon-frame-card__shot">
+                  <el-image
+                    v-if="shownBoardStart(row).src"
+                    :src="shownBoardStart(row).src"
+                    fit="contain"
+                    :preview-src-list="[shownBoardStart(row).src]"
+                    preview-teleported
+                    hide-on-click-modal
+                  />
+                  <div v-else class="cartoon-frame-card__empty">还没有首帧</div>
+                  <figcaption>{{ shownBoardStart(row).label }}</figcaption>
+                </figure>
+                <figure class="cartoon-frame-card__shot">
+                  <el-image
+                    v-if="shownBoardEnd(row).src"
+                    :src="shownBoardEnd(row).src"
+                    fit="contain"
+                    :preview-src-list="[shownBoardEnd(row).src]"
+                    preview-teleported
+                    hide-on-click-modal
+                  />
+                  <div v-else class="cartoon-frame-card__empty">还没有尾帧</div>
+                  <figcaption>{{ shownBoardEnd(row).label }}</figcaption>
+                </figure>
+              </div>
+            </article>
+          </div>
+        </div>
       </el-tab-pane>
       <el-tab-pane label="执行记录" name="log">
         <el-empty v-if="!recordRows.length" description="还没有执行记录" />
@@ -642,13 +710,52 @@
         <el-button type="primary" :disabled="!canMake() || !shotMoveAfter" @click="confirmShotMove">确定</el-button>
       </template>
     </el-dialog>
-    <el-drawer v-model="generateOpen" :title="shotDrawerMode === 'edit' ? '编辑镜头' : '镜头详情'" size="640px" append-to-body>
+    <el-dialog v-model="frameBoardOpen" title="一键生成首尾帧" width="520px" append-to-body :close-on-click-modal="false">
+      <el-form label-position="top" @submit.prevent>
+        <el-form-item label="生成哪些帧">
+          <el-select v-model="frameBoardSides" multiple style="width: 100%" placeholder="选择首帧、尾帧">
+            <el-option label="首帧" value="start" />
+            <el-option label="尾帧" value="end" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="生图工作流">
+          <el-select v-model="frameBoardWorkflowId" filterable placeholder="选择生图工作流" style="width: 100%" :loading="frameBoardLoading" @change="syncFrameBoardSize">
+            <el-option-group label="文生图">
+              <el-option v-for="item in frameBoardTextWorkflows" :key="`board-text-${item.id}`" :label="item.name" :value="item.id" />
+            </el-option-group>
+            <el-option-group label="图生图">
+              <el-option v-for="item in frameBoardEditWorkflows" :key="`board-edit-${item.id}`" :label="item.name" :value="item.id" />
+            </el-option-group>
+          </el-select>
+          <p class="cartoon-module__hint">文生图和图生图都会列出来。反推和改图不在这里。</p>
+        </el-form-item>
+        <el-form-item :label="frameBoardH3 ? '分辨率' : '宽高'">
+          <el-select v-if="frameBoardH3" v-model="frameBoardSizeChoice" filterable style="width: 100%">
+            <el-option v-for="item in frameBoardSizeOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+          <div v-else class="cartoon-full-size">
+            <span>宽</span>
+            <el-input-number v-model="frameBoardWidth" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+            <span>高</span>
+            <el-input-number v-model="frameBoardHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="frameBoardOpen = false">取消</el-button>
+        <el-button type="primary" :disabled="!frameBoardSides.length || !frameBoardWorkflowId" :loading="frameBoardRunning" @click="runFrameBoard">生成</el-button>
+      </template>
+    </el-dialog>
+    <el-drawer v-model="generateOpen" :title="shotDrawerTitle" size="640px" append-to-body>
       <RegionLoad pane>
       <ShotGeneratePage
         v-if="generateOpen"
         ref="shotPanel"
         plain
+        :key="`${generateShotId}-${shotDrawerSurface}`"
         :mode="shotDrawerMode"
+        :surface="shotDrawerSurface"
+        :initial-tab="shotDrawerTab"
         :shot-id-override="generateShotId"
         @saved="load"
         @running="onShotRunning"
@@ -656,15 +763,15 @@
       </RegionLoad>
       <template #footer>
         <div class="cartoon-drawer-footer">
+          <el-progress
+            v-if="shotPanel?.jobLive"
+            :percentage="shotPanel.jobPercent"
+            :indeterminate="shotPanel.jobWaiting"
+            :stroke-width="8"
+            color="#2f8a5b"
+          />
+          <p v-if="shotPanel?.jobLive" class="cartoon-module__hint">{{ shotPanel.jobHeading }} {{ shotPanel.jobNote }}</p>
           <template v-if="shotDrawerMode === 'detail'">
-            <el-progress
-              v-if="shotPanel?.jobLive"
-              :percentage="shotPanel.jobPercent"
-              :indeterminate="shotPanel.jobWaiting"
-              :stroke-width="8"
-              color="#2f8a5b"
-            />
-            <p v-if="shotPanel?.jobLive" class="cartoon-module__hint">{{ shotPanel.jobNote }}</p>
             <div class="cartoon-drawer-footer__actions">
               <el-button v-if="shotPanel?.jobLive || shotPanel?.generating" type="danger" plain @click="shotPanel?.haltJob()">停止</el-button>
               <el-button type="primary" :disabled="!canMake() || shotPanel?.jobLive || shotPanel?.generating || viewedShot?.disabled" :loading="shotPanel?.generating || shotPanel?.jobLive" @click="shotPanel?.generate()">生成</el-button>
@@ -673,7 +780,7 @@
             </div>
           </template>
           <div v-else class="cartoon-drawer-footer__actions">
-            <el-button type="primary" :disabled="!canMake()" :loading="shotPanel?.savingAssets" @click="shotPanel?.saveAssets()">保存</el-button>
+            <el-button type="primary" :disabled="!canMake()" :loading="shotPanel?.savingAssets" @click="shotDrawerSurface === 'frames' ? shotPanel?.saveFrame() : shotPanel?.saveAssets()">保存</el-button>
           </div>
         </div>
       </template>
@@ -753,7 +860,7 @@
       <el-empty v-if="!promptFailLoading && !promptFailRows.length" description="没有失败记录" />
     </el-dialog>
     <el-dialog v-model="videoAutoOpen" title="自动生成视频" width="480px" :close-on-click-modal="false">
-      <p class="cartoon-module__hint">本次只执行下拉框里勾选的镜头，并按镜头顺序排列。每个镜头用自己已经挂上的生视频工作流。有指定首帧就用指定首帧，否则用上镜尾帧，都没有才生成首帧。任务开始后，再改镜头上的工作流，不会影响这一轮。</p>
+      <p class="cartoon-module__hint">本次只执行下拉框里勾选的镜头，并按镜头顺序排列。每个镜头用自己已经挂上的生视频工作流。首帧先用指定首帧，没有再用上镜尾帧，都没有才按首尾帧工作流生成。尾帧先用指定尾帧，没有才按下面的选项决定要不要生成。任务开始后，再改镜头上的工作流，不会影响这一轮。</p>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="镜头ID">
           <el-select
@@ -779,7 +886,7 @@
         </el-form-item>
         <el-form-item label="是否生成尾帧">
           <el-checkbox v-model="videoAutoGenerateEnd">生成尾帧</el-checkbox>
-          <p class="cartoon-module__hint">勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不单独生成尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
+          <p class="cartoon-module__hint">有指定尾帧就用指定尾帧，这一轮不再生成尾帧。没有指定尾帧时，勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不传尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
         </el-form-item>
         <el-form-item label="脸部修复">
           <el-switch v-model="videoAutoFace" />
@@ -793,14 +900,14 @@
       </template>
     </el-dialog>
     <el-dialog v-model="allResetOpen" class="cartoon-dialog" title="重置全自动" width="480px" append-to-body :close-on-click-modal="false">
-          <p class="cartoon-module__hint">会重写当前快照里每一条镜头的提示词，已经写好的也会覆盖。然后按下面的次数，用每个镜头自己挂的生视频工作流重新生成。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。重置只是这一轮视频从 0 条重新计，不改工作流。有指定首帧就用指定首帧，否则用上镜尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
+          <p class="cartoon-module__hint">会重写当前快照里每一条镜头的提示词，已经写好的也会覆盖。然后按下面的次数，用每个镜头自己挂的生视频工作流重新生成。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。重置只是这一轮视频从 0 条重新计，不改工作流。首帧先用指定首帧，没有再用上镜尾帧。尾帧先用指定尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="每个镜头的生成次数">
           <el-input-number v-model="allResetCount" :min="1" :max="8" :step="1" :precision="0" controls-position="right" />
         </el-form-item>
         <el-form-item label="是否生成尾帧">
           <el-checkbox v-model="allResetGenerateEnd">生成尾帧</el-checkbox>
-          <p class="cartoon-module__hint">勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不单独生成尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
+          <p class="cartoon-module__hint">有指定尾帧就用指定尾帧，这一轮不再生成尾帧。没有指定尾帧时，勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不传尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
         </el-form-item>
         <el-form-item label="脸部修复">
           <el-switch v-model="allResetFace" />
@@ -813,14 +920,14 @@
       </template>
     </el-dialog>
     <el-dialog v-model="videoResetOpen" class="cartoon-dialog" title="重新生成视频" width="480px" append-to-body :close-on-click-modal="false">
-          <p class="cartoon-module__hint">会给当前快照里每一条镜头按次数，用各自已经挂上的生视频工作流再生成。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。重置只是这一轮视频从 0 条重新计，不改工作流。有指定首帧就用指定首帧，否则用上镜尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
+          <p class="cartoon-module__hint">会给当前快照里每一条镜头按次数，用各自已经挂上的生视频工作流再生成。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。重置只是这一轮视频从 0 条重新计，不改工作流。首帧先用指定首帧，没有再用上镜尾帧。尾帧先用指定尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="每个镜头的生成次数">
           <el-input-number v-model="videoResetCount" :min="1" :max="8" :step="1" :precision="0" controls-position="right" />
         </el-form-item>
         <el-form-item label="是否生成尾帧">
           <el-checkbox v-model="videoResetGenerateEnd">生成尾帧</el-checkbox>
-          <p class="cartoon-module__hint">勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不单独生成尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
+          <p class="cartoon-module__hint">有指定尾帧就用指定尾帧，这一轮不再生成尾帧。没有指定尾帧时，勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不传尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
         </el-form-item>
         <el-form-item label="首尾帧生图工作流">
           <el-select v-model="videoResetFrameId" clearable filterable placeholder="不选则沿用上次的首尾帧工作流" style="width: 100%" :loading="videoResetLoading">
@@ -894,7 +1001,7 @@
         </el-form-item>
         <el-form-item label="是否生成尾帧">
           <el-checkbox v-model="fullAutoGenerateEnd">生成尾帧</el-checkbox>
-          <p class="cartoon-module__hint">勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不单独生成尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
+          <p class="cartoon-module__hint">有指定尾帧就用指定尾帧，这一轮不再生成尾帧。没有指定尾帧时，勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不传尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
         </el-form-item>
         <el-form-item label="脸部修复">
           <el-switch v-model="fullAutoFace" />
@@ -1019,6 +1126,7 @@ import { canMake } from '../lib/appAccess.js';
 import { isLocalType, supportsAv, TOPIC_OPTIONS, topicsOfProject } from '../lib/contentTypes.js';
 import { uncoveredScenes } from '../utils/sceneCoverage.js';
 import { framePromptText, hasPromptSet } from '../lib/framePrompt.js';
+import { h3ImageSizeOptions } from '../lib/h3ImageSize.js';
 import { PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
 import { fitDurationSec, promptCoveredMs } from '../lib/promptDuration.js';
 import { createPulseGate } from '../lib/dataPulse.js';
@@ -1099,6 +1207,11 @@ const promoteDialogue = ref('');
 const promoteMatched = ref(false);
 const promoteShotId = ref(null);
 const shotDrawerMode = ref('detail');
+const shotDrawerSurface = ref('edit');
+const shotDrawerTitle = computed(() => {
+  if (shotDrawerSurface.value === 'frames') return '首尾帧';
+  return shotDrawerMode.value === 'edit' ? '编辑镜头' : '镜头详情';
+});
 const shotCreateOpen = ref(false);
 const shotMoveOpen = ref(false);
 const shotMoveId = ref(null);
@@ -1176,6 +1289,19 @@ const chapterBodyTitle = ref('');
 const chapterBodyText = ref('');
 const LIVE_TASK = new Set([ 'queued', 'running', 'saving' ]);
 const generateOpen = ref(false);
+const shotDrawerTab = ref('text');
+const frameBoardOpen = ref(false);
+const frameBoardSides = ref([ 'start', 'end' ]);
+const frameBoardWorkflowId = ref(null);
+const frameBoardWidth = ref(768);
+const frameBoardHeight = ref(768);
+const frameBoardWorkflows = ref([]);
+const frameBoardLoading = ref(false);
+const frameBoardRunning = ref(false);
+const frameBoardConfirming = ref(false);
+const frameSideBusy = reactive({});
+let frameBoardWatch = null;
+const frameSideWatches = new Map();
 const generateShotId = ref('');
 const shotSwitchingId = ref(0);
 const viewedShot = computed(() => (
@@ -1909,10 +2035,237 @@ function ensureBoard() {
 function hasOverride(row, field) {
   return Array.isArray(row.overridden_fields) && row.overridden_fields.includes(field);
 }
-function openShotDrawer(row, mode) {
-  shotDrawerMode.value = mode === 'edit' ? 'edit' : 'detail';
+function openShotDrawer(row, mode, tab = 'text') {
+  const frames = mode === 'frames';
+  shotDrawerMode.value = mode === 'detail' ? 'detail' : 'edit';
+  shotDrawerSurface.value = frames ? 'frames' : (mode === 'detail' ? 'all' : 'edit');
+  shotDrawerTab.value = tab === 'frames' ? 'frames' : 'text';
   generateShotId.value = String(row.id);
   generateOpen.value = true;
+}
+function frameEndSrc(row) {
+  if (!row?.end_frame_mtime) return '';
+  return `${resolveApiBase()}/projects/${projectKey()}/shots/${row.id}/frame/end?v=${row.end_frame_mtime}`;
+}
+function boardFrameSrc(row, which) {
+  const version = which === 'end' ? row?.board_end_mtime : row?.board_start_mtime;
+  if (!version) return '';
+  const kind = which === 'end' ? 'board-end' : 'board-start';
+  return `${resolveApiBase()}/projects/${projectKey()}/shots/${row.id}/frame/${kind}?v=${version}`;
+}
+function boardSceneKey(row) {
+  const index = Number(row?.scene_index);
+  if (Number.isInteger(index) && index > 0) return `n:${index}`;
+  const label = String(row?.scene_label || '').trim();
+  return label ? `l:${label}` : '';
+}
+function previousBoardShot(row) {
+  const shots = boardShots.value;
+  const index = shots.findIndex(item => String(item.id) === String(row?.id));
+  if (index <= 0) return null;
+  const prev = shots[index - 1];
+  const key = boardSceneKey(row);
+  if (!key || key !== boardSceneKey(prev)) return null;
+  return prev;
+}
+function shownBoardStart(row) {
+  if (row?.board_start_mtime) return { src: boardFrameSrc(row, 'start'), label: '本次首帧' };
+  if (row?.manual_frame_path) return { src: frameSrc(row, 'manual'), label: '指定首帧' };
+  const prev = previousBoardShot(row);
+  if (prev?.board_end_mtime) return { src: boardFrameSrc(prev, 'end'), label: '上镜本次尾帧' };
+  if (prev?.end_frame_mtime) return { src: frameEndSrc(prev), label: '上镜指定尾帧' };
+  return { src: '', label: '首帧' };
+}
+function shownBoardEnd(row) {
+  if (row?.board_end_mtime) return { src: boardFrameSrc(row, 'end'), label: '本次尾帧' };
+  if (row?.end_frame_mtime) return { src: frameEndSrc(row), label: '指定尾帧' };
+  return { src: '', label: '尾帧' };
+}
+function hasCarryStart(row) {
+  const prev = previousBoardShot(row);
+  return Boolean(prev?.board_end_mtime || prev?.end_frame_mtime);
+}
+function sideBusy(row, side) {
+  return frameSideBusy[`${row?.id}:${side}`] === true;
+}
+function stopBoardSideWatch(shotId) {
+  const timer = frameSideWatches.get(String(shotId));
+  if (!timer) return;
+  clearInterval(timer);
+  frameSideWatches.delete(String(shotId));
+}
+function watchBoardShot(shotId) {
+  stopBoardSideWatch(shotId);
+  const started = Date.now();
+  let seen = false;
+  const tick = async () => {
+    let live = false;
+    try {
+      const data = await request('/live-work');
+      live = (data?.items || []).some(item => (
+        String(item.project_id) === String(projectKey())
+        && item.category === 'image'
+        && (item.shot_ids || []).some(id => String(id) === String(shotId))
+      ));
+    } catch {
+      live = true;
+    }
+    if (live) seen = true;
+    await refreshLiveShots().catch(() => {});
+    if ((seen && !live) || Date.now() - started > 20 * 60 * 1000) stopBoardSideWatch(shotId);
+  };
+  frameSideWatches.set(String(shotId), setInterval(() => { tick().catch(() => {}); }, 3000));
+}
+async function generateBoardSide(row, side) {
+  if (!row?.id || sideBusy(row, side)) return;
+  const key = `${row.id}:${side}`;
+  frameSideBusy[key] = true;
+  try {
+    await request(`/projects/${projectKey()}/shots/${row.id}/frame-board`, {
+      method: 'post',
+      data: { side },
+    });
+    ElMessage.success(side === 'end' ? '已开始生成尾帧' : '已开始生成首帧');
+    watchBoardShot(row.id);
+  } catch (err) {
+    ElMessage.error(err.message || '没有开始');
+  } finally {
+    frameSideBusy[key] = false;
+  }
+}
+async function takeCarryFrame(row) {
+  if (!row?.id) return;
+  try {
+    await request(`/projects/${projectKey()}/shots/${row.id}/frame`, {
+      method: 'post',
+      data: { source: 'carry', target: 'board-start' },
+    });
+    ElMessage.success('已取上镜尾帧作为这一镜首帧');
+    await load();
+  } catch (err) {
+    ElMessage.error(err.message || '没有取到上镜尾帧');
+  }
+}
+async function confirmFrameBoard() {
+  const ids = boardShots.value.filter(row => row && !row.disabled).map(row => row.id);
+  if (!ids.length) {
+    ElMessage.warning('没有可确认的镜头');
+    return;
+  }
+  frameBoardConfirming.value = true;
+  try {
+    const saved = await request(`/projects/${projectKey()}/frame-board/confirm`, {
+      method: 'post',
+      data: { shot_ids: ids },
+    });
+    ElMessage.success(`已写成指定首帧 ${saved?.start_count || 0} 条，指定尾帧 ${saved?.end_count || 0} 条`);
+    await load();
+  } catch (err) {
+    ElMessage.error(err.message || '没有写成指定帧');
+  } finally {
+    frameBoardConfirming.value = false;
+  }
+}
+function syncFrameBoardSize() {
+  const workflow = frameBoardWorkflow.value;
+  if (!workflow) return;
+  const h3 = /minimax/i.test(String(workflow.name || ''));
+  if (h3 && !(Number(workflow.width) > 0) && !(Number(workflow.height) > 0)) {
+    frameBoardWidth.value = 0;
+    frameBoardHeight.value = 0;
+    return;
+  }
+  if (Number(workflow.width) > 0) frameBoardWidth.value = Number(workflow.width);
+  if (Number(workflow.height) > 0) frameBoardHeight.value = Number(workflow.height);
+}
+async function openFrameBoard() {
+  frameBoardSides.value = [ 'start', 'end' ];
+  frameBoardOpen.value = true;
+  if (frameBoardWorkflows.value.length) {
+    if (!frameBoardWorkflowId.value) {
+      frameBoardWorkflowId.value = frameBoardEditWorkflows.value[0]?.id || frameBoardTextWorkflows.value[0]?.id || null;
+    }
+    syncFrameBoardSize();
+    return;
+  }
+  frameBoardLoading.value = true;
+  try {
+    const data = await request('/generate-inputs');
+    frameBoardWorkflows.value = (data?.workflows || []).filter(row => row.media === 'image' && !/反推|改图/.test(row.name || ''));
+    frameBoardWorkflowId.value = frameBoardEditWorkflows.value[0]?.id || frameBoardTextWorkflows.value[0]?.id || null;
+    syncFrameBoardSize();
+  } catch (err) {
+    ElMessage.error(err.message || '生图工作流没有读到');
+  } finally {
+    frameBoardLoading.value = false;
+  }
+}
+function stopFrameBoardWatch() {
+  if (!frameBoardWatch) return;
+  clearInterval(frameBoardWatch);
+  frameBoardWatch = null;
+}
+function watchFrameBoard() {
+  stopFrameBoardWatch();
+  const tick = async () => {
+    let live = true;
+    try {
+      const data = await request('/live-work');
+      live = (data?.items || []).some(item => (
+        String(item.project_id) === String(projectKey())
+        && (item.stop?.targets || []).some(row => row.kind === 'frame-board')
+      ));
+    } catch {
+      live = true;
+    }
+    await refreshLiveShots().catch(() => {});
+    if (!live) stopFrameBoardWatch();
+  };
+  frameBoardWatch = setInterval(() => { tick().catch(() => {}); }, 3000);
+}
+async function runFrameBoard() {
+  if (frameBoardRunning.value) return;
+  if (!frameBoardSides.value.length) {
+    ElMessage.warning('请选择首帧或尾帧');
+    return;
+  }
+  if (!frameBoardWorkflowId.value) {
+    ElMessage.warning('请选择生图工作流');
+    return;
+  }
+  const width = Number(frameBoardWidth.value);
+  const height = Number(frameBoardHeight.value);
+  const h3Size = frameBoardH3.value && frameBoardSizeOptions.value.some(item => item.width === width && item.height === height);
+  const sizeOk = h3Size || [ width, height ].every(value => Number.isInteger(value) && value >= 64 && value <= 2048 && value % 32 === 0);
+  if (!sizeOk) {
+    ElMessage.warning(frameBoardH3.value ? '请选择分辨率' : '宽高需要是 64 到 2048 之间的 32 倍数');
+    return;
+  }
+  const shots = boardShots.value.filter(row => row && !row.disabled);
+  if (!shots.length) {
+    ElMessage.warning('没有可生成的镜头');
+    return;
+  }
+  frameBoardRunning.value = true;
+  try {
+    await request(`/projects/${projectKey()}/frame-board/generate`, {
+      method: 'post',
+      data: {
+        workflow_id: frameBoardWorkflowId.value,
+        width,
+        height,
+        sides: frameBoardSides.value,
+        shot_ids: shots.map(row => row.id),
+      },
+    });
+    frameBoardOpen.value = false;
+    ElMessage.success('已开始生成首尾帧');
+    watchFrameBoard();
+  } catch (err) {
+    ElMessage.error(err.message || '没有开始');
+  } finally {
+    frameBoardRunning.value = false;
+  }
 }
 function runnableShots(rows) {
   return (rows || []).filter(row => row && !row.disabled);
@@ -2402,8 +2755,8 @@ function frameSrc(row, which) {
   return `${resolveApiBase()}/projects/${projectKey()}/shots/${row.id}/frame/${which}?v=${version || encodeURIComponent(stored)}`;
 }
 function frameBox(row, which) {
-  const width = Number(which === 'manual' ? row.manual_frame_width : row.first_frame_width) || 0;
-  const height = Number(which === 'manual' ? row.manual_frame_height : row.first_frame_height) || 0;
+  const width = Number(which === 'end' ? row.end_frame_width : (which === 'manual' ? row.manual_frame_width : row.first_frame_width)) || 0;
+  const height = Number(which === 'end' ? row.end_frame_height : (which === 'manual' ? row.manual_frame_height : row.first_frame_height)) || 0;
   const long = 96;
   if (!width || !height) return { height: `${long}px`, width: 'auto' };
   if (height >= width) return { height: `${long}px`, width: `${Math.max(36, Math.round(long * width / height))}px` };
@@ -2596,6 +2949,20 @@ const videoResetFace = ref(true);
 const videoResetFrameId = ref(null);
 const videoResetWorkflows = ref([]);
 const videoResetLoading = ref(false);
+const frameBoardTextWorkflows = computed(() => frameBoardWorkflows.value.filter(row => !/图生图/.test(row.name || '')));
+const frameBoardEditWorkflows = computed(() => frameBoardWorkflows.value.filter(row => /图生图/.test(row.name || '')));
+const frameBoardWorkflow = computed(() => frameBoardWorkflows.value.find(item => item.id === frameBoardWorkflowId.value) || null);
+const frameBoardH3 = computed(() => /minimax/i.test(frameBoardWorkflow.value?.name || ''));
+const frameBoardSizeOptions = computed(() => h3ImageSizeOptions(frameBoardWidth.value, frameBoardHeight.value, /图生图/.test(frameBoardWorkflow.value?.name || '') || (!(Number(frameBoardWidth.value) > 0) && !(Number(frameBoardHeight.value) > 0))));
+const frameBoardSizeChoice = computed({
+  get() { return `${Number(frameBoardWidth.value) || 0}x${Number(frameBoardHeight.value) || 0}`; },
+  set(value) {
+    const found = frameBoardSizeOptions.value.find(item => item.value === value);
+    if (!found) return;
+    frameBoardWidth.value = found.width;
+    frameBoardHeight.value = found.height;
+  },
+});
 const videoResetTextWorkflows = computed(() => videoResetWorkflows.value.filter(row => !/图生图/.test(row.name || '')));
 const videoResetEditWorkflows = computed(() => videoResetWorkflows.value.filter(row => /图生图/.test(row.name || '')));
 const allResetFace = ref(true);
@@ -3379,7 +3746,7 @@ async function runAuto(mode, selectedIds, fresh = false, options = {}) {
       if (stopped) break;
     }
     if (mode === 'all' && !stopped && !signal.aborted) {
-      if (failed && !options.quiet) ElMessage.warning(`有 ${failed} 条提示词没写成，视频仍会按指定首帧或上镜尾帧提交`);
+      if (failed && !options.quiet) ElMessage.warning(`有 ${failed} 条提示词没写成，视频仍会按指定首帧、指定尾帧或上镜尾帧提交`);
       const count = Math.min(8, Math.max(1, Math.round(Number(options.videoCount) || 1)));
       handedOff = Boolean(await startServerVideo(shots.map(row => row.id), count, options.generateEnd !== false, fresh, 'all', options.faceRefine !== false));
     } else if (!options.quiet && !stopped && !signal.aborted) {
@@ -3513,6 +3880,7 @@ async function addShot() {
 watch(() => props.launchShotId, (id) => {
   if (!id) return;
   shotDrawerMode.value = 'detail';
+  shotDrawerSurface.value = 'all';
   generateShotId.value = id;
   generateOpen.value = true;
 }, { immediate: true });
@@ -3641,6 +4009,8 @@ onMounted(async () => {
 onUnmounted(() => {
   serverRunAlive = false;
   stopServerPoll();
+  stopFrameBoardWatch();
+  for (const shotId of frameSideWatches.keys()) stopBoardSideWatch(shotId);
 });
 </script>
 
@@ -3664,6 +4034,75 @@ onUnmounted(() => {
 }
 .cartoon-full-size span { color: #5c6b62; font-size: 13px; }
 .cartoon-shot-head .cartoon-module__title { margin: 0; }
+.cartoon-frame-board-pane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cartoon-frame-board-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cartoon-frame-board-bar .cartoon-module__hint { margin: 0; }
+.cartoon-frame-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.cartoon-frame-card {
+  min-width: 0;
+  border: 1px solid #d7e4dc;
+  border-radius: 10px;
+  background: #fff;
+  padding: 10px;
+}
+.cartoon-frame-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cartoon-frame-card__code {
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cartoon-frame-card__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.cartoon-frame-card__shot { min-width: 0; margin: 0; }
+.cartoon-frame-card__shot :deep(.el-image) {
+  width: 100%;
+  height: 120px;
+  border-radius: 6px;
+  background: #e7f3eb;
+}
+.cartoon-frame-card__empty {
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: #f4f7f5;
+  color: #7d8b84;
+  font-size: 12px;
+}
+.cartoon-frame-card__shot figcaption {
+  margin-top: 4px;
+  text-align: center;
+  font-size: 12px;
+  color: #5c6b62;
+}
 .cartoon-shot-head__side { display: flex; align-items: center; gap: 12px; }
 .cartoon-shot-page {
   flex: 1 1 0;

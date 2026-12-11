@@ -139,6 +139,8 @@ async function invokeSkill(ctx, options) {
       chainId: chain.chainId || `skill:${options?.skill || 'llm'}`,
       chainLabel: chain.chainLabel || '模型任务',
       content: chain.content || skillContent(options?.skill),
+      detail: chain.detail || '',
+      shotId: chain.shotId,
       engine: 'ollama',
       signal: options?.signal,
     });
