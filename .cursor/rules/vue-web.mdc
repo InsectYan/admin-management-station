@@ -17,12 +17,16 @@ alwaysApply: false
 ```
 {app}/frontend/src/
   components/
-  views/          # 子应用
-  composables/    # 主应用可选
+    common/       # 多页共用
+    <业务>/       # 从某个页面拆出的块
+  views/          # 页面入口，只做组装
+  composables/    # 成块的页面逻辑
   router/
   services/       # API 封装；子应用须含 apiConfig.js
   qiankun/        # 生命周期与配置
 ```
+
+单个 `.vue` / `.js` 文件不超过 **1000 行**。超过后把界面拆到 `components/`，把逻辑拆到 `composables/`。见 `development-standards.mdc`「单文件规模」。
 
 ## 编码约定
 

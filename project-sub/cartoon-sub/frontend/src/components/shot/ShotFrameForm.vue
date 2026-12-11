@@ -1,0 +1,104 @@
+<script setup>
+import { inject } from 'vue';
+import { canMake } from '../../lib/appAccess.js';
+import RandomSeedField from '../RandomSeedField.vue';
+const api = inject('cartoonShotForm');
+</script>
+
+<template>
+<el-tab-pane v-if="api.surface === 'frames'" label="文本" name="frame-text" :lazy="false">
+          <el-form-item label="这次生成">
+            <el-button :type="api.imageFrame === 'start' ? 'primary' : 'default'" @click="api.imageFrame = 'start'">首帧</el-button>
+            <el-button :type="api.imageFrame === 'end' ? 'primary' : 'default'" @click="api.imageFrame = 'end'">尾帧</el-button>
+          </el-form-item>
+          <el-form-item :label="api.imageFrame === 'end' ? '尾帧提示词' : '首帧提示词'">
+            <el-input v-model="api.framePrompt" type="textarea" :rows="8" />
+          </el-form-item>
+          <el-form-item label="工作流">
+            <el-select v-model="api.frameWorkflowId" filterable placeholder="选择生图工作流" style="width: 100%">
+              <el-option-group label="文生图">
+                <el-option v-for="item in api.frameTextWorkflows" :key="`frame-text-${item.id}`" :label="api.workflowLabel(item)" :value="item.id" />
+              </el-option-group>
+              <el-option-group label="图生图">
+                <el-option v-for="item in api.frameEditWorkflows" :key="`frame-edit-${item.id}`" :label="api.workflowLabel(item)" :value="item.id" />
+              </el-option-group>
+            </el-select>
+            <p v-if="api.frameWorkflowIsEdit" class="cartoon-module__hint">图生图按图片页勾选的 RefMod 图集送图，和生视频同一套图。{{ api.frameRefCapText }}</p>
+            <p v-else-if="api.frameWorkflowId" class="cartoon-module__hint">文生图只按提示词生成，不使用参考图。</p>
+          </el-form-item>
+          <el-form-item :label="api.frameH3 ? '分辨率' : '宽高'">
+            <el-select v-if="api.frameH3" v-model="api.frameSizeChoice" filterable style="width: 100%">
+              <el-option v-for="item in api.frameSizeOptions" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+            <div v-else class="cartoon-full-size">
+              <span>宽</span>
+              <el-input-number v-model="api.frameWidth" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+              <span>高</span>
+              <el-input-number v-model="api.frameHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+            </div>
+            <p v-if="api.frameH3" class="cartoon-module__hint">约 1MP 从 1024 和 1344×768 起，2048 约 4MP，4096 约 16MP。{{ api.frameWorkflowIsEdit ? '图生图可以跟随要改的图。' : '' }}保存后，这一侧以后生成都用这个分辨率。</p>
+          </el-form-item>
+          <el-form-item label="种子">
+            <RandomSeedField :ref="el => { api.frameSeedField = el }" v-model="api.frameSeed" />
+            <p class="cartoon-module__hint">打开随机时，每次点击生成都会换一个新种子。</p>
+          </el-form-item>
+          <el-form-item label="准备提交的提示词">
+            <el-input :model-value="api.frameSubmitPreview" type="textarea" :rows="8" readonly />
+          </el-form-item>
+          <el-button type="primary" :disabled="!canMake() || api.shot?.disabled" :loading="api.generating" @click="api.generateFrame">
+            {{ api.imageFrame === 'end' ? '生成尾帧' : '生成首帧' }}
+          </el-button>
+          <div v-if="api.frameJobLive" class="cartoon-job-progress">
+            <el-progress
+              :percentage="api.jobPercent"
+              :indeterminate="api.jobWaiting"
+              :stroke-width="8"
+              color="#2f8a5b"
+            />
+            <p class="cartoon-module__hint">{{ api.jobNote || '排队' }}</p>
+          </div>
+          <div v-if="api.shownFrameResult" class="cartoon-frame-result">
+            <el-image
+              :src="api.shownFrameResult.url"
+              fit="contain"
+              :preview-src-list="[api.shownFrameResult.url]"
+              preview-teleported
+              hide-on-click-modal
+            />
+            <el-button :disabled="api.frameJobLive || api.shot?.disabled" :loading="api.replacingFrame" @click="api.replaceDesignatedFrame">
+              {{ api.imageFrame === 'end' ? '替换指定尾帧' : '替换指定首帧' }}
+            </el-button>
+          </div>
+        </el-tab-pane>
+        <el-tab-pane v-if="api.surface === 'frames'" label="图片" name="frame-image" :lazy="false">
+          <el-form-item label="这次编辑">
+            <el-button :type="api.imageFrame === 'start' ? 'primary' : 'default'" @click="api.imageFrame = 'start'">首帧</el-button>
+            <el-button :type="api.imageFrame === 'end' ? 'primary' : 'default'" @click="api.imageFrame = 'end'">尾帧</el-button>
+          </el-form-item>
+          <el-form-item label="关联资产">
+            <el-select v-model="api.frameSideAssetIds" multiple filterable placeholder="可单独选择这一帧的角色、场景、道具" style="width: 100%">
+              <el-option-group v-for="group in api.assetGroups" :key="`frame-asset-${group.kind}`" :label="group.label">
+                <el-option v-for="item in group.items" :key="`frame-asset-${item.id}`" :label="item.name" :value="item.id" />
+              </el-option-group>
+            </el-select>
+            <p class="cartoon-module__hint">只作用于这一侧。点保存后写入首尾帧，不改镜头表里的视频关联资产。</p>
+          </el-form-item>
+          <el-form-item label="RefMod 图集">
+            <p v-if="!api.frameRefmodChoices.length" class="cartoon-module__hint">先选已经绑了 RefMod 的角色或场景。没有图集的资产不会送图。</p>
+            <div v-else class="cartoon-refmod-pick">
+              <p class="cartoon-module__hint">勾掉这一侧不用的图。生成首尾帧时按留下的图送，和生视频用的是同一套 RefMod 图集。</p>
+              <div v-for="item in api.frameRefmodChoices" :key="item.id" class="cartoon-refmod-pick__asset">
+                <p>{{ api.kindLabel(item.kind) }}「{{ item.name }}」</p>
+                <label v-for="image in item.images" :key="image.name" class="cartoon-refmod-pick__row">
+                  <el-checkbox
+                    :model-value="image.checked"
+                    @change="checked => api.setFrameRefPick(item.id, image.name, checked)"
+                  />
+                  <img :src="image.url" alt="" />
+                  <span>{{ image.note || '参考图' }}</span>
+                </label>
+              </div>
+            </div>
+          </el-form-item>
+        </el-tab-pane>
+</template>
