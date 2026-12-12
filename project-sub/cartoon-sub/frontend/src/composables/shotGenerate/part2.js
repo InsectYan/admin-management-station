@@ -1,4 +1,4 @@
-import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { fitDurationSec, promptCoveredMs } from '../../lib/promptDuration.js';
@@ -280,6 +280,7 @@ export function installShotGeneratePart2(box) {
         || (contracts.value.workflows || []).find(item => item.id === Number(found.workflow_id) && item.media === 'image');
       videoWorkflowId.value = savedVideo?.id || null;
       imageWorkflowId.value = savedImage?.id || null;
+      box.keepFrameSize = Boolean(box.restoreFrameSize);
       box.echoing = true;
       media.value = 'video';
       workflowId.value = videoWorkflowId.value;
@@ -311,6 +312,7 @@ export function installShotGeneratePart2(box) {
       frameWidth.value = box.restoreFrameSize.width;
       frameHeight.value = box.restoreFrameSize.height;
     }
+    nextTick(() => { box.keepFrameSize = false; });
     });
   }
   box.echoing = false;
@@ -427,6 +429,8 @@ export function installShotGeneratePart2(box) {
     shot.value.end_frame_mtime = found.end_frame_mtime;
     shot.value.end_frame_width = found.end_frame_width;
     shot.value.end_frame_height = found.end_frame_height;
+    shot.value.board_start_mtime = found.board_start_mtime;
+    shot.value.board_end_mtime = found.board_end_mtime;
     primeStoredFrames();
   }
   async function replaceDesignatedFrame() {
@@ -437,11 +441,11 @@ export function installShotGeneratePart2(box) {
     try {
       await request(`/projects/${projectId.value}/shots/${shotId.value}/frame`, {
         method: 'post',
-        data: { output_id: result.outputId, target },
+        data: { output_id: result.outputId, target, also_board: true },
       });
       await refreshShotFrames();
       emit('saved');
-      ElMessage.success(target === 'end' ? '已替换指定尾帧' : '已替换指定首帧');
+      ElMessage.success(target === 'end' ? '已替换指定尾帧和本次尾帧' : '已替换指定首帧和本次首帧');
     } catch (err) {
       ElMessage.error(err.message || '没有替换');
     } finally {

@@ -6,7 +6,7 @@
     </template>
     <section class="cartoon-module">
       <p class="cartoon-module__hint">{{ api.chapterTitle }}</p>
-      <div v-if="api.jobLive" class="cartoon-job-progress">
+      <div v-if="api.jobLive && !api.plain" class="cartoon-job-progress">
         <el-progress
           :percentage="api.jobPercent"
           :indeterminate="api.jobWaiting"

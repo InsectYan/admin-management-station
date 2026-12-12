@@ -269,6 +269,61 @@ export function installProjectDetailPart2(box) {
     if (row?.end_frame_mtime) return { src: frameEndSrc(row), label: '指定尾帧' };
     return { src: '', label: '尾帧' };
   }
+  function boardOwnSrc(row, side) {
+    if (side === 'end') return row?.board_end_mtime ? boardFrameSrc(row, 'end') : '';
+    return row?.board_start_mtime ? boardFrameSrc(row, 'start') : '';
+  }
+  const boardPreviewUrl = ref('');
+  function previewBoardFrame(src) {
+    boardPreviewUrl.value = src || '';
+  }
+  async function removeBoardFrame(row, side) {
+    if (!row?.id || !boardOwnSrc(row, side) || sideBusy(row, side)) return;
+    const label = side === 'end' ? '本次尾帧' : '本次首帧';
+    const target = side === 'end' ? 'board-end' : 'board-start';
+    try {
+      await ElMessageBox.confirm(`删除这一镜的${label}？这一格会空出来。`, '删除本次帧', {
+        type: 'warning',
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+      });
+    } catch {
+      return;
+    }
+    try {
+      await request(`/projects/${projectKey()}/shots/${row.id}/frame/${target}`, { method: 'delete' });
+      ElMessage.success(`已删除${label}`);
+      await load();
+    } catch (err) {
+      ElMessage.error(err.message || '没有删除');
+    }
+  }
+  async function uploadBoardFrame(row, side, uploadFile) {
+    const shown = side === 'end' ? shownBoardEnd(row) : shownBoardStart(row);
+    if (!row?.id || shown.src || sideBusy(row, side)) return;
+    const raw = uploadFile?.raw;
+    if (!raw || (raw.type && ![ 'image/png', 'image/jpeg', 'image/webp' ].includes(raw.type))) {
+      ElMessage.warning('请上传 png、jpg 或 webp');
+      return;
+    }
+    const target = side === 'end' ? 'board-end' : 'board-start';
+    try {
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('没有读到图片'));
+        reader.readAsDataURL(raw);
+      });
+      await request(`/projects/${projectKey()}/shots/${row.id}/frame`, {
+        method: 'post',
+        data: { data_base64: data, target },
+      });
+      ElMessage.success(side === 'end' ? '已上传本次尾帧' : '已上传本次首帧');
+      await load();
+    } catch (err) {
+      ElMessage.error(err.message || '没有上传');
+    }
+  }
   function hasCarryStart(row) {
     const prev = previousBoardShot(row);
     return Boolean(prev?.board_end_mtime || prev?.end_frame_mtime);
@@ -709,6 +764,11 @@ export function installProjectDetailPart2(box) {
   box.previousBoardShot = previousBoardShot;
   box.shownBoardStart = shownBoardStart;
   box.shownBoardEnd = shownBoardEnd;
+  box.boardOwnSrc = boardOwnSrc;
+  box.boardPreviewUrl = boardPreviewUrl;
+  box.previewBoardFrame = previewBoardFrame;
+  box.removeBoardFrame = removeBoardFrame;
+  box.uploadBoardFrame = uploadBoardFrame;
   box.hasCarryStart = hasCarryStart;
   box.sideBusy = sideBusy;
   box.stopBoardSideWatch = stopBoardSideWatch;

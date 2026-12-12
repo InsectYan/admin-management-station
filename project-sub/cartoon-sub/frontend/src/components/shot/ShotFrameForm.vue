@@ -48,15 +48,6 @@ const api = inject('cartoonShotForm');
           <el-button type="primary" :disabled="!canMake() || api.shot?.disabled" :loading="api.generating" @click="api.generateFrame">
             {{ api.imageFrame === 'end' ? '生成尾帧' : '生成首帧' }}
           </el-button>
-          <div v-if="api.frameJobLive" class="cartoon-job-progress">
-            <el-progress
-              :percentage="api.jobPercent"
-              :indeterminate="api.jobWaiting"
-              :stroke-width="8"
-              color="#2f8a5b"
-            />
-            <p class="cartoon-module__hint">{{ api.jobNote || '排队' }}</p>
-          </div>
           <div v-if="api.shownFrameResult" class="cartoon-frame-result">
             <el-image
               :src="api.shownFrameResult.url"
@@ -68,6 +59,7 @@ const api = inject('cartoonShotForm');
             <el-button :disabled="api.frameJobLive || api.shot?.disabled" :loading="api.replacingFrame" @click="api.replaceDesignatedFrame">
               {{ api.imageFrame === 'end' ? '替换指定尾帧' : '替换指定首帧' }}
             </el-button>
+            <p class="cartoon-module__hint">同时写成这一侧的本次帧。首帧替换本次首帧，尾帧替换本次尾帧。</p>
           </div>
         </el-tab-pane>
         <el-tab-pane v-if="api.surface === 'frames'" label="图片" name="frame-image" :lazy="false">

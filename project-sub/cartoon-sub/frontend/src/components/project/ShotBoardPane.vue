@@ -1,5 +1,6 @@
 <script setup>
 import { inject } from 'vue';
+import { Delete, Plus, ZoomIn } from '@element-plus/icons-vue';
 import { canMake } from '../../lib/appAccess.js';
 import { framePromptText } from '../../lib/framePrompt.js';
 import { PAGE_SIZES, PAGER_LAYOUT } from '../../lib/pager.js';
@@ -230,7 +231,7 @@ const api = inject('cartoonProjectDetail');
           <div class="cartoon-frame-board-bar">
             <el-button type="primary" :disabled="!canMake() || !api.selectedBoard || !api.boardShots.length" @click="api.openFrameBoard">一键生成</el-button>
             <el-button :disabled="!canMake() || !api.selectedBoard || !api.boardShots.length" :loading="api.frameBoardConfirming" @click="api.confirmFrameBoard">确认</el-button>
-            <p class="cartoon-module__hint">每张卡片是一条镜头的首帧和尾帧。编辑打开首尾帧抽屉，保存提示词、工作流、分辨率和这一侧勾选的 RefMod 图。首帧、尾帧按保存的内容只生成这一侧，写到本次首帧或本次尾帧。取上镜尾帧只改这一张卡片的首帧，用上一镜在这一页上的本次尾帧，没有本次尾帧时再用上一镜的指定尾帧。确认后才写成对应镜头的指定首帧和指定尾帧。</p>
+            <p class="cartoon-module__hint">每张卡片是一条镜头的首帧和尾帧。编辑打开首尾帧抽屉，保存提示词、工作流、分辨率和这一侧勾选的 RefMod 图。首帧、尾帧按保存的内容只生成这一侧，写到本次首帧或本次尾帧。取上镜尾帧只改这一张卡片的首帧，用上一镜在这一页上的本次尾帧，没有本次尾帧时再用上一镜的指定尾帧。确认后才写成对应镜头的指定首帧和指定尾帧。这一镜自己的本次首帧、本次尾帧可以预览和删除；这一格没有图时才能上传。</p>
           </div>
           <p v-if="!api.selectedBoard" class="cartoon-module__hint">先在镜头表左侧选择一条章节快照。</p>
           <el-empty v-else-if="!api.boardShots.length" description="这条快照还没有镜头" />
@@ -247,32 +248,97 @@ const api = inject('cartoonProjectDetail');
               </header>
               <div class="cartoon-frame-card__pair">
                 <figure class="cartoon-frame-card__shot">
+                  <div v-if="api.boardOwnSrc(row, 'start')" class="el-upload-list el-upload-list--picture-card cartoon-frame-card__file">
+                    <div class="el-upload-list__item is-success">
+                      <img class="el-upload-list__item-thumbnail" :src="api.boardOwnSrc(row, 'start')" alt="" />
+                      <span class="el-upload-list__item-actions">
+                        <span class="el-upload-list__item-preview" title="预览" @click="api.previewBoardFrame(api.boardOwnSrc(row, 'start'))">
+                          <el-icon><ZoomIn /></el-icon>
+                        </span>
+                        <span
+                          v-if="canMake() && !row.disabled && !api.sideBusy(row, 'start')"
+                          class="el-upload-list__item-delete"
+                          title="删除"
+                          @click="api.removeBoardFrame(row, 'start')"
+                        >
+                          <el-icon><Delete /></el-icon>
+                        </span>
+                      </span>
+                    </div>
+                  </div>
                   <el-image
-                    v-if="api.shownBoardStart(row).src"
+                    v-else-if="api.shownBoardStart(row).src"
                     :src="api.shownBoardStart(row).src"
                     fit="contain"
                     :preview-src-list="[api.shownBoardStart(row).src]"
                     preview-teleported
                     hide-on-click-modal
                   />
-                  <div v-else class="cartoon-frame-card__empty">还没有首帧</div>
+                  <el-upload
+                    v-else
+                    class="cartoon-frame-card__upload"
+                    list-type="picture-card"
+                    :show-file-list="false"
+                    :auto-upload="false"
+                    accept="image/png,image/jpeg,image/webp"
+                    :disabled="!canMake() || row.disabled || api.sideBusy(row, 'start')"
+                    :on-change="file => api.uploadBoardFrame(row, 'start', file)"
+                  >
+                    <el-icon><Plus /></el-icon>
+                  </el-upload>
                   <figcaption>{{ api.shownBoardStart(row).label }}</figcaption>
                 </figure>
                 <figure class="cartoon-frame-card__shot">
+                  <div v-if="api.boardOwnSrc(row, 'end')" class="el-upload-list el-upload-list--picture-card cartoon-frame-card__file">
+                    <div class="el-upload-list__item is-success">
+                      <img class="el-upload-list__item-thumbnail" :src="api.boardOwnSrc(row, 'end')" alt="" />
+                      <span class="el-upload-list__item-actions">
+                        <span class="el-upload-list__item-preview" title="预览" @click="api.previewBoardFrame(api.boardOwnSrc(row, 'end'))">
+                          <el-icon><ZoomIn /></el-icon>
+                        </span>
+                        <span
+                          v-if="canMake() && !row.disabled && !api.sideBusy(row, 'end')"
+                          class="el-upload-list__item-delete"
+                          title="删除"
+                          @click="api.removeBoardFrame(row, 'end')"
+                        >
+                          <el-icon><Delete /></el-icon>
+                        </span>
+                      </span>
+                    </div>
+                  </div>
                   <el-image
-                    v-if="api.shownBoardEnd(row).src"
+                    v-else-if="api.shownBoardEnd(row).src"
                     :src="api.shownBoardEnd(row).src"
                     fit="contain"
                     :preview-src-list="[api.shownBoardEnd(row).src]"
                     preview-teleported
                     hide-on-click-modal
                   />
-                  <div v-else class="cartoon-frame-card__empty">还没有尾帧</div>
+                  <el-upload
+                    v-else
+                    class="cartoon-frame-card__upload"
+                    list-type="picture-card"
+                    :show-file-list="false"
+                    :auto-upload="false"
+                    accept="image/png,image/jpeg,image/webp"
+                    :disabled="!canMake() || row.disabled || api.sideBusy(row, 'end')"
+                    :on-change="file => api.uploadBoardFrame(row, 'end', file)"
+                  >
+                    <el-icon><Plus /></el-icon>
+                  </el-upload>
                   <figcaption>{{ api.shownBoardEnd(row).label }}</figcaption>
                 </figure>
               </div>
             </article>
           </div>
+          <el-image-viewer
+            v-if="api.boardPreviewUrl"
+            :url-list="[api.boardPreviewUrl]"
+            teleported
+            hide-on-click-modal
+            @close="api.boardPreviewUrl = ''"
+          />
         </div>
       </el-tab-pane>
       <el-tab-pane label="执行记录" name="log">

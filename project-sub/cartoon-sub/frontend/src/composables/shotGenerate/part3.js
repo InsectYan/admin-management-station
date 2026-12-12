@@ -427,6 +427,7 @@ export function installShotGeneratePart3(box) {
   watch(frameWorkflowId, (id) => {
     if (box.echoing) return;
     if (id) imageWorkflowId.value = id;
+    if (box.keepFrameSize) return;
     syncFrameSize();
   });
   watch(assetIds, () => {

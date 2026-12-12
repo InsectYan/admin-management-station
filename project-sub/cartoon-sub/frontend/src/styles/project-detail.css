@@ -64,11 +64,34 @@
   gap: 8px;
 }
 .cartoon-frame-card__shot { min-width: 0; margin: 0; }
+.cartoon-frame-card__shot .el-image,
+.cartoon-frame-card__file,
+.cartoon-frame-card__upload {
+  width: 100%;
+  height: 120px;
+}
 .cartoon-frame-card__shot .el-image {
+  border-radius: 6px;
+  background: #e7f3eb;
+}
+.cartoon-frame-card__file.el-upload-list--picture-card { display: block; }
+.cartoon-frame-card__file .el-upload-list__item {
+  width: 100%;
+  height: 120px;
+  margin: 0;
+  border-radius: 6px;
+}
+.cartoon-frame-card__file .el-upload-list__item-thumbnail {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #e7f3eb;
+}
+.cartoon-frame-card__upload { display: block; }
+.cartoon-frame-card__upload .el-upload--picture-card {
   width: 100%;
   height: 120px;
   border-radius: 6px;
-  background: #e7f3eb;
 }
 .cartoon-frame-card__empty {
   height: 120px;

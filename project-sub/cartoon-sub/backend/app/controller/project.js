@@ -624,6 +624,18 @@ class ProjectController extends Controller {
     }
   }
 
+  async clearFrame() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.clearBoardFrame(
+        this.ctx.params.id,
+        this.ctx.params.shotId,
+        this.ctx.params.which,
+      ));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
   async frameFile() {
     try {
       await this.ctx.service.project.sendFrame(this.ctx.params.id, this.ctx.params.shotId, this.ctx.params.which);

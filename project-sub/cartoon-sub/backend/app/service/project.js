@@ -2565,10 +2565,31 @@ class ProjectService extends Service {
     if (!absolute) this.ctx.throw(400, '帧路径无效');
     await fs.promises.mkdir(path.dirname(absolute), { recursive: true });
     await fs.promises.writeFile(absolute, bytes);
+    const mirror = payload?.also_board === true && (target === 'start' || target === 'end')
+      ? (target === 'end' ? 'board-end' : 'board-start')
+      : '';
+    let boardPath = '';
+    if (mirror) {
+      boardPath = `frames/${projectId}/${shot.id}/${names[mirror]}`;
+      const boardAbsolute = resolveInside(outputRoot(this.app), boardPath);
+      if (!boardAbsolute) this.ctx.throw(400, '帧路径无效');
+      await fs.promises.writeFile(boardAbsolute, bytes);
+    }
     if (target === 'start') await shot.update({ manual_frame_path: relative });
-    if (target === 'end') return { end_frame_path: relative };
-    if (target === 'start') return { manual_frame_path: relative };
+    if (target === 'end') return { end_frame_path: relative, board_path: boardPath };
+    if (target === 'start') return { manual_frame_path: relative, board_path: boardPath };
     return { path: relative, target };
+  }
+
+  async clearBoardFrame(projectId, shotId, which) {
+    const shot = await this.ctx.model.Shot.findByPk(shotId);
+    if (!shot || String(shot.project_id) !== String(projectId)) this.ctx.throw(404, '分镜不存在');
+    const names = { 'board-start': 'board-start.png', 'board-end': 'board-end.png' };
+    if (!names[which]) this.ctx.throw(400, '只能删除本次首帧或本次尾帧');
+    const relative = `frames/${projectId}/${shot.id}/${names[which]}`;
+    const absolute = resolveInside(outputRoot(this.app), relative);
+    if (absolute && fs.existsSync(absolute)) await fs.promises.unlink(absolute);
+    return { removed: true, target: which };
   }
 
   async previousSceneShot(shot) {
