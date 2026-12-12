@@ -134,6 +134,35 @@ function acquire(app, fields) {
   });
 }
 
+function hold(app, fields) {
+  const gate = state(app);
+  if (gate.running) return gate.running;
+  const controller = new AbortController();
+  const ticket = {
+    id: ++gate.seq,
+    projectId: Number(fields.projectId) || 0,
+    chainId: String(fields.chainId || `task:${fields.taskId || Date.now()}`),
+    chainLabel: String(fields.chainLabel || '单独任务'),
+    content: String(fields.content || ''),
+    detail: '',
+    shotId: Number(fields.shotId) || 0,
+    engine: 'comfy',
+    status: 'running',
+    queuedAt: new Date().toISOString(),
+    controller,
+    signal: controller.signal,
+    taskId: Number(fields.taskId) || 0,
+    onCancel: null,
+    settled: false,
+    cancelled: false,
+    resolveAcquire: null,
+    rejectAcquire: null,
+  };
+  gate.running = ticket;
+  if (ticket.taskId) gate.byTask.set(ticket.taskId, ticket);
+  return ticket;
+}
+
 function release(app, ticket) {
   if (!ticket) return;
   settle(state(app), ticket);
@@ -184,6 +213,7 @@ module.exports = {
   snapshot,
   peek,
   acquire,
+  hold,
   release,
   attachTask,
   releaseTask,

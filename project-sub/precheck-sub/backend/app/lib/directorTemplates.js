@@ -24,6 +24,7 @@ function directorGraph(options = {}) {
     5: {
       class_type: 'MiniMaxH3DirectorFaceRefine',
       inputs: {
+        bd_grp_face_detect: '脸部检测设置',
         detector: 'face_yolov8m.pt',
         confidence: 0.35,
         crop_factor: 2.5,
@@ -31,6 +32,7 @@ function directorGraph(options = {}) {
         canvas_height: 768,
         canvas_mode: 'manual',
         select: 'largest_face',
+        bd_grp_face_sample: '采样设置',
         denoise: 0.4,
         steps: 8,
         sampler: 'euler',
@@ -52,6 +54,7 @@ function directorGraph(options = {}) {
         clip: [ '2', 0 ],
         task_type: 't2v — 文生视频(Text to Video)',
         global_prompt: '一段连贯的镜头，动作自然，环境声和画面同时出现。',
+        bd_grp_sample: '采样设置',
         cfg: 1,
         seed: 1,
         frame_rate: 24,

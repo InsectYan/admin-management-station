@@ -2,6 +2,8 @@
 
 const { UNET_LIGHT, UNET_FULL, UNET_REF } = require('./h3Templates');
 
+const CONTINUITY_TAIL_FRAMES = 22;
+
 const TASKS = {
   t2v: 't2v — 文生视频(Text to Video)',
   i2v: 'i2v — 图生视频(Image to Video)',
@@ -42,6 +44,16 @@ function imageRef(file) {
   const name = String(file || '').replace(/\\/g, '/');
   if (!name) return null;
   return { imageFile: name, fileName: name.split('/').pop(), type: 'input', subfolder: '' };
+}
+
+function groupShot(row) {
+  const shot = {
+    durationSec: row.durationSec,
+    prompt: row.prompt,
+  };
+  if (row.startImage) shot.startImage = row.startImage;
+  if (row.endImage) shot.endImage = row.endImage;
+  return shot;
 }
 
 function applyDirector(graph, spec) {
@@ -102,6 +114,8 @@ function applyDirector(graph, spec) {
       exportMode: 'all',
       audioMode: spec.audioMode || spec.audio_mode || (sourceTask ? 'source' : 'generate'),
       refImageSize: 'match',
+      continuityEnabled: spec.continuity !== false,
+      continuityOverlapFrames: CONTINUITY_TAIL_FRAMES,
     },
     video: {
       fileName: videoFile ? videoFile.split('/').pop() : '',
@@ -114,6 +128,7 @@ function applyDirector(graph, spec) {
     global: {
       taskType: TASKS[taskKey],
       prompt: String(spec.globalPrompt || spec.global_prompt || ''),
+      commonEnabled: Boolean(String(spec.globalPrompt || spec.global_prompt || '').trim() || (spec.pictures || []).some(item => item.file)),
       refs: (spec.pictures || []).filter(item => item.file).map(item => fileItem(Number(item.index) || 0, item.file, 'imageFile')),
       refAudios: (spec.audios || []).filter(item => item.file).map(item => fileItem(Number(item.index) || 0, item.file, 'audioFile')),
       referenceVideo: {},
@@ -121,6 +136,7 @@ function applyDirector(graph, spec) {
     },
     segments,
   };
+  if (taskKey === 'fl2v') timeline.shots = segments.map(groupShot);
   const inputs = node.inputs;
   inputs.task_type = TASKS[taskKey];
   inputs.global_prompt = String(spec.globalPrompt || spec.global_prompt || built.map(item => item.prompt).filter(Boolean).join('\n'));
@@ -137,6 +153,7 @@ function applyDirector(graph, spec) {
   inputs.scheduler = spec.scheduler || 'simple';
   inputs.shift_video = Number(spec.shiftVideo || spec.shift_video) > 0 ? Number(spec.shiftVideo || spec.shift_video) : 12;
   inputs.shift_audio = Number(spec.shiftAudio || spec.shift_audio) > 0 ? Number(spec.shiftAudio || spec.shift_audio) : 3;
+  inputs.bd_grp_sample = inputs.bd_grp_sample || '采样设置';
   inputs.clear_vram_between_segments = spec.clearVram !== false;
   inputs.clear_vram_before_face_refine = spec.face !== false;
   const unet = findNode(graph, 'UNETLoader');
@@ -150,6 +167,8 @@ function applyDirector(graph, spec) {
     face[1].inputs.denoise = Number(spec.faceDenoise || spec.face_denoise) > 0 ? Number(spec.faceDenoise || spec.face_denoise) : 0.4;
     face[1].inputs.steps = Number(spec.faceSteps || spec.face_steps) > 0 ? Number(spec.faceSteps || spec.face_steps) : 8;
     face[1].inputs.detector = spec.detector || 'face_yolov8m.pt';
+    face[1].inputs.bd_grp_face_detect = face[1].inputs.bd_grp_face_detect || '脸部检测设置';
+    face[1].inputs.bd_grp_face_sample = face[1].inputs.bd_grp_face_sample || '采样设置';
   }
   if (spec.face === false) delete inputs.face_refine;
   else if (face) inputs.face_refine = [ face[0], 0 ];

@@ -1394,6 +1394,7 @@ class GenerateService extends Service {
   async settleTask(task, queue) {
     if (!task) return task;
     if ([ 'success', 'failed', 'cancelled' ].includes(task.status)) {
+      await this.syncDirectorTake(task);
       this.releaseLocal(task);
       return task;
     }
@@ -1415,8 +1416,10 @@ class GenerateService extends Service {
       const started = new Date(task.updatedAt || task.createdAt || 0).getTime();
       if (Number.isFinite(started) && Date.now() - started < 30000) return task;
       await task.update({ status: 'failed', error_message: 'ComfyUI 里已经没有这个任务，生成中断了' });
-      this.releaseLocal(task);
-      return task.reload();
+      const gone = await task.reload();
+      await this.syncDirectorTake(gone);
+      this.releaseLocal(gone);
+      return gone;
     }
     const statusStr = item.status?.status_str;
     if (statusStr === 'error') {
@@ -1424,8 +1427,10 @@ class GenerateService extends Service {
       const found = messages.find(row => Array.isArray(row) && row[0] === 'execution_error');
       const detail = String(found?.[1]?.exception_message || '').replace(/\s+/g, ' ').trim().slice(0, 240);
       await task.update({ status: 'failed', error_message: detail ? `ComfyUI 执行失败：${detail}` : 'ComfyUI 执行失败' });
-      this.releaseLocal(task);
-      return task.reload();
+      const broken = await task.reload();
+      await this.syncDirectorTake(broken);
+      this.releaseLocal(broken);
+      return broken;
     }
     if (!item.status?.completed && statusStr !== 'success') return task;
 
@@ -1465,7 +1470,19 @@ class GenerateService extends Service {
       await task.update({ status: 'failed', error_message: err.message });
     }
     this.releaseLocal(task);
-    return task.reload();
+    const settled = await task.reload();
+    await this.syncDirectorTake(settled);
+    return settled;
+  }
+
+  async syncDirectorTake(task) {
+    if (!task?.take_id) return;
+    const status = task.status === 'cancelled' ? 'stopped' : task.status;
+    if (![ 'success', 'failed', 'stopped' ].includes(status)) return;
+    await this.ctx.model.DirectorTake.update(
+      { status },
+      { where: { id: task.take_id, status: [ 'pending', 'queued', 'running', 'saving' ] } },
+    );
   }
 
   async saveOutput(task, file) {

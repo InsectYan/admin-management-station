@@ -295,10 +295,16 @@ export function installWorkbenchPart2(box) {
     navTarget.value = `${id}:${Date.now()}`;
     const query = { node: id };
     if (id === 'preview' && route.query.shot) query.shot = String(route.query.shot);
+    if (id === 'preview' && route.query.take) query.take = String(route.query.take);
     router.replace({ query });
   }
   function pickShot(row) {
     const query = { node: node.value, shot: String(row.id) };
+    if (previewImportId.value) query.import = previewImportId.value;
+    router.replace({ query });
+  }
+  function pickTake(row) {
+    const query = { node: 'preview', take: String(row.id) };
     if (previewImportId.value) query.import = previewImportId.value;
     router.replace({ query });
   }
@@ -515,6 +521,7 @@ export function installWorkbenchPart2(box) {
   box.removeAsset = removeAsset;
   box.selectNode = selectNode;
   box.pickShot = pickShot;
+  box.pickTake = pickTake;
   box.backToReel = backToReel;
   box.loadFinal = loadFinal;
   box.workflowOpen = workflowOpen;

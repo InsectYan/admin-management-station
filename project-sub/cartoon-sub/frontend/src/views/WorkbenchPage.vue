@@ -91,10 +91,10 @@
           <el-tooltip placement="left" :content="api.liveProgress(item)" :show-after="300">
             <p>{{ api.liveProgress(item) }}</p>
           </el-tooltip>
-          <el-tooltip placement="left" :content="api.liveElapsed(item) ? `已执行 ${api.liveElapsed(item)}` : '已执行'" :show-after="300">
+          <el-tooltip v-if="!item.waiting" placement="left" :content="api.liveElapsed(item) ? `已执行 ${api.liveElapsed(item)}` : '已执行'" :show-after="300">
             <p>{{ api.liveElapsed(item) ? `已执行 ${api.liveElapsed(item)}` : '已执行' }}</p>
           </el-tooltip>
-          <el-tooltip v-if="api.liveClock(item)" placement="left" :content="api.liveClock(item)" :show-after="300">
+          <el-tooltip v-if="!item.waiting && api.liveClock(item)" placement="left" :content="api.liveClock(item)" :show-after="300">
             <p>{{ api.liveClock(item) }}</p>
           </el-tooltip>
           <el-button-group class="cartoon-live-card__actions">

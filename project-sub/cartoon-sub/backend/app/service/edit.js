@@ -57,6 +57,14 @@ class EditService extends Service {
     return project;
   }
 
+  videoInImport(item, importId) {
+    const id = Number(importId);
+    if (!id) return true;
+    if (Number(item.shot?.import_id) === id) return true;
+    if (Number(item.take?.import_id) === id) return true;
+    return (item.chapterIds || []).some(chapterId => Number(chapterId) === id);
+  }
+
   async videoOutputs(projectId) {
     const tasks = await this.ctx.model.Task.findAll({
       where: { project_id: projectId, status: 'success' },
@@ -70,10 +78,30 @@ class EditService extends Service {
     const shots = await this.ctx.model.Shot.findAll({ where: { project_id: projectId } });
     const shotById = new Map(shots.map(shot => [ shot.id, shot ]));
     const taskById = new Map(tasks.map(task => [ task.id, task ]));
+    const takes = await this.ctx.model.DirectorTake.findAll({
+      where: { project_id: projectId },
+      attributes: [ 'id', 'title', 'import_id' ],
+    });
+    const takeById = new Map(takes.map(take => [ take.id, take ]));
+    const takeIds = takes.map(take => take.id);
+    const segments = takeIds.length
+      ? await this.ctx.model.DirectorSegment.findAll({
+        where: { take_id: takeIds },
+        attributes: [ 'take_id', 'shot_id', 'shot_code' ],
+        order: [[ 'sort_order', 'ASC' ], [ 'id', 'ASC' ]],
+      })
+      : [];
     return outputs.map(output => {
       const task = taskById.get(output.task_id);
-      const shot = task ? shotById.get(task.shot_id) : null;
-      return { output, task, shot };
+      const shot = task?.shot_id ? shotById.get(task.shot_id) : null;
+      const take = task?.take_id ? takeById.get(task.take_id) : null;
+      const mine = take ? segments.filter(item => item.take_id === take.id) : [];
+      const codes = mine.map(item => item.shot_code).filter(Boolean).join('、');
+      const clipLabel = take && !shot
+        ? `导演台 ${take.title || `组合 ${take.id}`}${codes ? ` · ${codes}` : ''}`
+        : '';
+      const chapterIds = mine.map(item => shotById.get(item.shot_id)?.import_id).filter(Boolean);
+      return { output, task, shot, take, clipLabel, chapterIds };
     });
   }
 
@@ -232,10 +260,10 @@ class EditService extends Service {
     const absolute = resolveInside(root, item.output.file_path);
     return {
       id: item.output.id,
-      shot_id: item.shot?.id || item.task?.shot_id || null,
-      import_id: item.shot?.import_id || null,
-      sort_order: item.shot?.sort_order ?? null,
-      description: item.shot?.description || '',
+      shot_id: item.shot?.id || (item.take ? null : (item.task?.shot_id || null)),
+      import_id: item.shot?.import_id || item.take?.import_id || null,
+      sort_order: item.take && !item.shot ? 1000000 : (item.shot?.sort_order ?? null),
+      description: item.clipLabel || item.shot?.description || '',
       duration_ms: item.output.duration_ms,
       width: item.output.width,
       height: item.output.height,
@@ -308,7 +336,7 @@ class EditService extends Service {
             text: clip.text || '',
             missing: Boolean(clip.source_output_id) && (!absolute || !fs.existsSync(absolute)),
             source_duration_ms: source?.output.duration_ms ?? null,
-            shot_description: source?.shot?.description || '',
+            shot_description: source?.shot?.description || source?.clipLabel || '',
           };
         }),
       })),
@@ -328,7 +356,7 @@ class EditService extends Service {
     await this.probeMissing(videoRows);
     const localVideos = await this.listImports(project.id);
     const visibleRows = importId
-      ? videoRows.filter(item => Number(item.shot?.import_id) === importId)
+      ? videoRows.filter(item => this.videoInImport(item, importId))
       : videoRows;
     const chapters = await this.ctx.model.Import.findAll({
       where: { project_id: project.id },
@@ -429,6 +457,7 @@ class EditService extends Service {
       else chosen.push(item);
     });
     videoRows.forEach(item => {
+      if (item.take && !item.shot) return;
       if (!item.shot) skipped.push({ shot_id: item.task?.shot_id || null, reason: '分镜不存在' });
     });
     if (!chosen.length) {

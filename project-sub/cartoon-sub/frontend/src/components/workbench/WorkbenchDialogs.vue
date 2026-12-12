@@ -11,6 +11,13 @@ const api = inject('cartoonWorkbench');
           <p><span>项目</span>{{ api.liveDetail.project_name }}</p>
           <p><span>任务</span>{{ api.liveDetail.task_label }}</p>
           <p><span>当前</span>{{ api.liveDetail.category_label }} · {{ api.liveProgress(api.liveDetail) }}</p>
+          <h3 v-if="api.liveDetail.current_stage || api.liveDetail.stages?.length">执行阶段</h3>
+          <p v-if="api.liveDetail.current_stage"><span>现在</span>{{ api.liveDetail.current_stage }}</p>
+          <ul v-if="api.liveDetail.stages?.length">
+            <li v-for="row in api.liveDetail.stages" :key="row.id">
+              <span>{{ row.state }}</span>{{ row.label }}<em v-if="row.detail">{{ row.detail }}</em>
+            </li>
+          </ul>
           <h3>镜头</h3>
           <ul v-if="api.liveDetail.shots?.length">
             <li v-for="shot in api.liveDetail.shots" :key="`${shot.code}-${shot.label}`">
@@ -81,7 +88,7 @@ const api = inject('cartoonWorkbench');
         <el-table-column prop="content" label="任务内容" min-width="120" />
         <el-table-column prop="focus" label="当前任务" min-width="180" />
         <el-table-column label="状态" width="90">
-          <template #default="{ row }">{{ row.status === 'running' ? '执行中' : '排队' }}</template>
+          <template #default="{ row }">{{ row.status === 'running' ? '执行中' : '待开始' }}</template>
         </el-table-column>
       </el-table>
     </el-dialog>

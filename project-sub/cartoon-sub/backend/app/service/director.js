@@ -29,6 +29,29 @@ function existingFrame(app, relative) {
   return absolute && fs.existsSync(absolute) ? relative : '';
 }
 
+function refmodImages(pack) {
+  let names = [];
+  let notes = {};
+  try {
+    const parsed = JSON.parse(pack.images || '[]');
+    names = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    names = [];
+  }
+  try {
+    const parsed = JSON.parse(pack.image_notes || '{}');
+    notes = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    notes = {};
+  }
+  return names.map(item => {
+    const raw = typeof item === 'string' ? item : (item?.file || item?.name || '');
+    const name = path.basename(String(raw || ''));
+    if (!name) return null;
+    return { name, note: String(notes[name] || '').slice(0, 80), packId: pack.id };
+  }).filter(Boolean);
+}
+
 class DirectorService extends Service {
   precheckBase() {
     return this.config.precheck.baseUrl.replace(/\/$/, '');
@@ -54,20 +77,26 @@ class DirectorService extends Service {
       where: { take_id: row.id },
       order: [[ 'id', 'ASC' ]],
     });
-    let task = null;
-    let outputs = [];
-    if (row.task_id) {
-      task = await this.ctx.model.Task.findByPk(row.task_id, { attributes: { exclude: [ 'workflow_snapshot' ] } });
-      if (task) {
-        outputs = await this.ctx.model.Output.findAll({ where: { task_id: task.id }, order: [[ 'id', 'ASC' ]] });
-      }
-    }
+    const tasks = await this.ctx.model.Task.findAll({
+      where: { take_id: row.id },
+      order: [[ 'id', 'DESC' ]],
+      attributes: { exclude: [ 'workflow_snapshot' ] },
+    });
+    const task = tasks.find(item => item.id === row.task_id) || tasks[0] || null;
+    const taskIds = tasks.map(item => item.id);
+    const outputs = taskIds.length
+      ? await this.ctx.model.Output.findAll({ where: { task_id: taskIds }, order: [[ 'id', 'DESC' ]] })
+      : [];
+    const taskById = new Map(tasks.map(item => [ item.id, item ]));
     return {
       ...row,
       segments: segments.map(item => item.toJSON()),
       slots: slots.map(item => item.toJSON()),
       task: task ? task.toJSON() : null,
-      outputs: outputs.map(item => item.toJSON()),
+      outputs: outputs.map(item => ({
+        ...item.toJSON(),
+        task_status: taskById.get(item.task_id)?.status || '',
+      })),
     };
   }
 
@@ -87,16 +116,32 @@ class DirectorService extends Service {
       ? await this.ctx.model.Asset.findAll({ where: { id: assetIds } })
       : [];
     const promptByShot = new Map(prompts.map(item => [ item.shot_id, item ]));
+    const packs = assetIds.length
+      ? await this.ctx.model.Refmod.findAll({ where: { project_id: Number(projectId), asset_id: assetIds } })
+      : [];
+    const imagesByAsset = new Map();
+    packs.forEach(pack => {
+      const list = imagesByAsset.get(pack.asset_id) || [];
+      list.push(...refmodImages(pack));
+      imagesByAsset.set(pack.asset_id, list);
+    });
     const assetById = new Map(assets.map(item => [ item.id, item ]));
     return shots.map(shot => {
       const prompt = promptByShot.get(shot.id);
       const used = bindings.filter(item => item.shot_id === shot.id).map(item => {
         const asset = assetById.get(item.asset_id);
-        return asset ? { id: asset.id, name: asset.name, kind: asset.kind } : null;
+        return asset ? {
+          id: asset.id,
+          name: asset.name,
+          kind: asset.kind,
+          images: imagesByAsset.get(asset.id) || [],
+        } : null;
       }).filter(Boolean);
       return {
         id: shot.id,
         shot_code: shot.shot_code || '',
+        scene_index: Number.isInteger(Number(shot.scene_index)) && Number(shot.scene_index) > 0 ? Number(shot.scene_index) : 0,
+        scene_label: String(shot.scene_label || '').trim(),
         description: shot.description || '',
         duration_ms: shot.duration_ms || 5000,
         prompt: prompt?.positive_zh || '',
@@ -128,6 +173,7 @@ class DirectorService extends Service {
       ref_max_size: Number(payload.ref_max_size) > 0 ? Number(payload.ref_max_size) : 864,
       shared_prompt: String(payload.shared_prompt || ''),
       face_refine: payload.face_refine !== false,
+      continuity_enabled: payload.continuity_enabled !== false,
       face_confidence: Number(payload.face_confidence) > 0 ? Number(payload.face_confidence) : 0.35,
       face_denoise: Number(payload.face_denoise) > 0 ? Number(payload.face_denoise) : 0.4,
       face_steps: Number(payload.face_steps) > 0 ? Number(payload.face_steps) : 8,
@@ -210,6 +256,44 @@ class DirectorService extends Service {
     if (!take.precheck_workflow_id) this.ctx.throw(400, '先选择导演台工作流');
     const view = await this.present(take);
     if (!view.segments.length) this.ctx.throw(400, '先选择镜头');
+    if ((take.task_type === 'v2v' || take.task_type === 'rv2v') && !view.slots.some(item => !item.segment_id && item.kind === 'video' && item.file_path)) {
+      this.ctx.throw(400, '原视频改写需要选择一条已有成片');
+    }
+    const task = await this.ctx.model.Task.create({
+      project_id: take.project_id,
+      shot_id: null,
+      take_id: take.id,
+      kind: 'video',
+      status: 'queued',
+      precheck_workflow_id: take.precheck_workflow_id,
+      generation_brief: {
+        line: 'director',
+        workflow_id: take.precheck_workflow_id,
+        director: { title: take.title, task_type: take.task_type },
+      },
+    });
+    await take.update({ status: 'queued', task_id: task.id });
+    const app = this.app;
+    setImmediate(() => {
+      app.createAnonymousContext().service.director.submitQueued(take.id, task.id).catch(err => {
+        app.logger.error('[cartoon] director queue %s', err.message);
+      });
+    });
+    return this.present(await take.reload());
+  }
+
+  async submitQueued(takeId, taskId) {
+    const take = await this.ctx.model.DirectorTake.findByPk(takeId);
+    const task = await this.ctx.model.Task.findByPk(taskId);
+    if (!take || !task || task.status !== 'queued') return;
+    if ([ 'stopped', 'cancelled' ].includes(take.status)) {
+      await task.update({ status: 'cancelled', error_message: '已停止' });
+      return;
+    }
+    const view = await this.present(take);
+    let ticket = null;
+    let submitted = false;
+    try {
     const dep = await fetch(`${this.precheckBase()}/api/workflows/${take.precheck_workflow_id}/dependencies`, {
       signal: AbortSignal.timeout(20000),
     });
@@ -280,6 +364,7 @@ class DirectorService extends Service {
       seed: Number(take.seed) || 0,
       refMaxSize: take.ref_max_size,
       face: take.face_refine,
+      continuity: take.continuity_enabled !== false,
       faceConfidence: take.face_confidence,
       faceDenoise: take.face_denoise,
       faceSteps: take.face_steps,
@@ -289,15 +374,18 @@ class DirectorService extends Service {
       audios,
       segments,
     };
-    const ticket = await this.ctx.service.localQueue.acquire({
+    ticket = await this.ctx.service.localQueue.acquire({
       projectId: take.project_id,
       chainId: `director:${take.id}`,
       chainLabel: '导演台',
       content: this.taskContent(take.task_type),
       engine: 'comfy',
     });
-    let submitted = false;
-    try {
+    const fresh = await this.ctx.model.DirectorTake.findByPk(take.id);
+    if (!fresh || [ 'stopped', 'cancelled' ].includes(fresh.status)) {
+      await task.update({ status: 'cancelled', error_message: '已停止' });
+      return;
+    }
     const res = await fetch(`${this.precheckBase()}/api/workflows/${take.precheck_workflow_id}/preview`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -321,14 +409,9 @@ class DirectorService extends Service {
     } catch (err) {
       this.ctx.logger.warn('[cartoon] director workflow name %s', err.message);
     }
-    const task = await this.ctx.model.Task.create({
-      project_id: take.project_id,
-      shot_id: null,
-      take_id: take.id,
-      kind: 'video',
+    await task.update({
       status: 'running',
       prompt_id: run.prompt_id,
-      precheck_workflow_id: take.precheck_workflow_id,
       generation_brief: {
         line: 'director',
         workflow_id: take.precheck_workflow_id,
@@ -340,6 +423,7 @@ class DirectorService extends Service {
         started_at: new Date().toISOString(),
         precheck_run_id: run.id,
         director: {
+          title: take.title,
           task_type: take.task_type,
           face_refine: take.face_refine,
           shift_video: take.shift_video,
@@ -365,9 +449,20 @@ class DirectorService extends Service {
     ticket.onCancel = () => this.ctx.service.generate.dropComfyPrompts([ run.prompt_id ]);
     this.ctx.service.localQueue.attach(ticket, task.id);
     submitted = true;
-    return this.present(await take.reload());
+    } catch (err) {
+      const stopped = err?.stop || err?.message === '已停止';
+      if (task.status === 'queued' || task.status === 'running') {
+        await task.update({
+          status: stopped ? 'cancelled' : 'failed',
+          error_message: stopped ? '已停止' : (err.message || '没有提交'),
+        });
+      }
+      if ([ 'queued', 'running' ].includes(take.status)) {
+        await take.update({ status: stopped ? 'stopped' : 'failed' });
+      }
+      if (!stopped) this.ctx.logger.error('[cartoon] director submit %s', err.message);
     } finally {
-      if (!submitted) this.ctx.service.localQueue.release(ticket);
+      if (ticket && !submitted) this.ctx.service.localQueue.release(ticket);
     }
   }
 

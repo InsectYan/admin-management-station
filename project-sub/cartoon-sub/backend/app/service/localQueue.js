@@ -84,7 +84,29 @@ class LocalQueueService extends Service {
     };
   }
 
+  async reclaimRunning() {
+    const { Op } = this.app.Sequelize;
+    const gate = require('../lib/localGate');
+    if (gate.peek(this.app).running) return;
+    const task = await this.ctx.model.Task.findOne({
+      where: {
+        status: { [Op.in]: OPEN },
+        prompt_id: { [Op.and]: [ { [Op.ne]: null }, { [Op.ne]: '' } ] },
+      },
+      order: [[ 'id', 'ASC' ]],
+    });
+    if (!task) return;
+    gate.hold(this.app, {
+      projectId: task.project_id,
+      chainId: task.take_id ? `director:${task.take_id}` : `task:${task.id}`,
+      chainLabel: task.take_id ? '导演台' : '本地任务',
+      content: task.take_id ? '图生视频' : '',
+      taskId: task.id,
+    });
+  }
+
   async pump() {
+    const gate = require('../lib/localGate');
     const { running } = gate.peek(this.app);
     if (!running?.taskId || running.settled) return;
     const task = await this.ctx.model.Task.findByPk(running.taskId);

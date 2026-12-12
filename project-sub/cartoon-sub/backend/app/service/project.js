@@ -2584,11 +2584,28 @@ class ProjectService extends Service {
   async clearBoardFrame(projectId, shotId, which) {
     const shot = await this.ctx.model.Shot.findByPk(shotId);
     if (!shot || String(shot.project_id) !== String(projectId)) this.ctx.throw(404, '分镜不存在');
+    const drop = async relative => {
+      if (!relative) return;
+      const absolute = resolveInside(outputRoot(this.app), relative);
+      if (absolute && fs.existsSync(absolute)) await fs.promises.unlink(absolute);
+    };
+    if (which === 'end') {
+      await drop(`frames/${projectId}/${shot.id}/end.png`);
+      return { removed: true, target: which, end_path: '' };
+    }
+    if (which === 'manual') {
+      await drop(shot.manual_frame_path);
+      await shot.update({ manual_frame_path: '' });
+      return { removed: true, target: which, start_path: shot.first_frame_path || '' };
+    }
+    if (which === 'auto') {
+      await drop(shot.first_frame_path);
+      await shot.update({ first_frame_path: '' });
+      return { removed: true, target: which, start_path: '' };
+    }
     const names = { 'board-start': 'board-start.png', 'board-end': 'board-end.png' };
-    if (!names[which]) this.ctx.throw(400, '只能删除本次首帧或本次尾帧');
-    const relative = `frames/${projectId}/${shot.id}/${names[which]}`;
-    const absolute = resolveInside(outputRoot(this.app), relative);
-    if (absolute && fs.existsSync(absolute)) await fs.promises.unlink(absolute);
+    if (!names[which]) this.ctx.throw(400, '只能删除首帧或尾帧');
+    await drop(`frames/${projectId}/${shot.id}/${names[which]}`);
     return { removed: true, target: which };
   }
 

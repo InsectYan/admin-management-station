@@ -25,6 +25,7 @@ module.exports = app => {
     ref_max_size: { type: INTEGER, allowNull: false, defaultValue: 864 },
     shared_prompt: { type: TEXT, allowNull: false, defaultValue: '' },
     face_refine: { type: BOOLEAN, allowNull: false, defaultValue: true },
+    continuity_enabled: { type: BOOLEAN, allowNull: false, defaultValue: true },
     face_confidence: { type: DOUBLE, allowNull: false, defaultValue: 0.35 },
     face_denoise: { type: DOUBLE, allowNull: false, defaultValue: 0.4 },
     face_steps: { type: INTEGER, allowNull: false, defaultValue: 8 },

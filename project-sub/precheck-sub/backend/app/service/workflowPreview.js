@@ -740,8 +740,15 @@ class WorkflowPreviewService extends Service {
           if (promptId) activePromptId = promptId;
         }
         if (!promptId) return;
-        const current = store.get(promptId) || { value: 0, max: 0, node: '', phase: 'running', error: '' };
-        if (msg.type === 'progress') {
+        const current = store.get(promptId) || { value: 0, max: 0, node: '', phase: 'running', error: '', doneNodes: [], director: null };
+        const doneWith = ids => {
+          const next = new Set(current.doneNodes || []);
+          (ids || []).forEach(id => { if (id) next.add(String(id)); });
+          return [ ...next ];
+        };
+        if (msg.type === 'execution_start') {
+          remember(promptId, { value: 0, max: 0, node: '', phase: 'running', error: '', doneNodes: [], director: null });
+        } else if (msg.type === 'progress') {
           remember(promptId, {
             value: Number(data.value) || 0,
             max: Number(data.max) || 0,
@@ -763,6 +770,22 @@ class WorkflowPreviewService extends Service {
           remember(promptId, {
             node: data.node || current.node || '',
             phase: data.node ? 'running' : current.phase,
+          });
+        } else if (msg.type === 'executed') {
+          remember(promptId, { doneNodes: doneWith([ data.node ]) });
+        } else if (msg.type === 'execution_cached') {
+          remember(promptId, { doneNodes: doneWith(data.nodes) });
+        } else if (msg.type === 'minimax_director_progress') {
+          remember(promptId, {
+            node: data.node_id || current.node,
+            director: {
+              segment: Number(data.segment) || 0,
+              segment_total: Number(data.segment_total) || 0,
+              phase: String(data.phase || ''),
+              phase_label: String(data.phase_label || ''),
+              phase_value: Number(data.phase_value) || 0,
+              phase_max: Number(data.phase_max) || 0,
+            },
           });
         } else if (msg.type === 'execution_error') {
           remember(promptId, {
@@ -808,8 +831,21 @@ class WorkflowPreviewService extends Service {
       progress_max: max,
       progress_percent: percent,
       node: live?.node || '',
+      done_nodes: Array.isArray(live?.doneNodes) ? live.doneNodes.map(id => String(id)) : [],
+      director: live?.director || null,
+      graph_nodes: this.graphNodes(queueBody, promptId),
       error: phase === 'error' ? (live?.error || 'ComfyUI 执行失败') : '',
     };
+  }
+
+  graphNodes(queueBody, promptId) {
+    const rows = [ ...(queueBody?.queue_running || []), ...(queueBody?.queue_pending || []) ];
+    const row = rows.find(item => String(item?.[1] || '') === String(promptId));
+    const prompt = row?.[2];
+    if (!prompt || typeof prompt !== 'object') return [];
+    return Object.keys(prompt)
+      .sort((a, b) => Number(a) - Number(b))
+      .map(id => ({ id: String(id), class_type: String(prompt[id]?.class_type || '') }));
   }
 
   async queueBody() {

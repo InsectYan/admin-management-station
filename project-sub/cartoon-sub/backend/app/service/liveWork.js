@@ -55,6 +55,14 @@ function iso(value) {
   return new Date(time).toISOString();
 }
 
+function taskStarted(task) {
+  const brief = readJson(task?.generation_brief, {});
+  return iso(brief.started_at) || iso(task?.created_at);
+}
+
+function taskWaiting(task) {
+  return !task || task.status === 'queued' || task.status === 'pending';
+}
 function taskWork(task) {
   const brief = readJson(task?.generation_brief, {});
   if (brief.part === 'start') return '首帧';
@@ -92,10 +100,7 @@ class LiveWorkService extends Service {
         attributes: [ 'job_id', 'task_id' ],
       })
       : [];
-    const takes = await this.ctx.model.DirectorTake.findAll({
-      where: { status: OPEN },
-      order: [[ 'id', 'ASC' ]],
-    });
+    const takes = await this.openDirectorTakes();
     const captions = await this.ctx.model.CaptionCard.findAll({
       where: { status: [ 'running', 'queued' ] },
       order: [[ 'id', 'ASC' ]],
@@ -242,7 +247,8 @@ class LiveWorkService extends Service {
     const body = await this.describe(item);
     body.project_name = item.project_name;
     body.category_label = item.category_label;
-    body.flow_started_at = item.flow_started_at || '';
+    body.flow_started_at = item.waiting ? '' : (item.flow_started_at || '');
+    body.waiting = Boolean(item.waiting);
     body.done = item.done;
     body.total = item.total;
     body.shots = Array.isArray(body.shots) ? body.shots : [];
@@ -355,6 +361,28 @@ class LiveWorkService extends Service {
     };
   }
 
+  async openDirectorTakes() {
+    const takes = await this.ctx.model.DirectorTake.findAll({
+      where: { status: OPEN },
+      order: [[ 'id', 'ASC' ]],
+    });
+    const ids = takes.map(take => Number(take.task_id)).filter(id => id > 0);
+    const linked = ids.length
+      ? await this.ctx.model.Task.findAll({ where: { id: ids }, attributes: [ 'id', 'status' ] })
+      : [];
+    const statusOf = new Map(linked.map(task => [ Number(task.id), task.status ]));
+    const open = [];
+    for (const take of takes) {
+      const status = statusOf.get(Number(take.task_id));
+      if (status && !OPEN.includes(status)) {
+        await take.update({ status: status === 'cancelled' ? 'stopped' : status });
+        continue;
+      }
+      open.push(take);
+    }
+    return open;
+  }
+
   async describeDirector(takeId) {
     const take = await this.ctx.model.DirectorTake.findByPk(takeId);
     if (!take) this.ctx.throw(404, '这条任务已经不在执行');
@@ -362,13 +390,81 @@ class LiveWorkService extends Service {
     const workflows = [];
     this.pushId(workflows, '导演台', take.precheck_workflow_id, names);
     const mode = take.task_type === 't2v' ? '文生视频' : (take.task_type === 'v2v' || take.task_type === 'rv2v' ? '视频改写' : '图生视频');
+    const task = take.task_id
+      ? await this.ctx.model.Task.findByPk(take.task_id, { attributes: [ 'id', 'status', 'prompt_id' ] })
+      : null;
+    const stage = await this.directorStage(task);
     return {
       task_label: '导演台',
       chapters: await this.chapterRows(take.import_id ? [ take.import_id ] : [], take.import_id),
       functions: [ '导演台', mode ],
       workflows,
       shots: [],
+      current_stage: stage.current,
+      stages: stage.stages,
     };
+  }
+
+  async directorStage(task) {
+    if (!task) return { current: '还没有提交到采样', stages: [] };
+    if (task.status === 'saving') return { current: '各段已经生成，正在保存成片', stages: [] };
+    if (task.status === 'success') return { current: '视频已生成并保存', stages: [] };
+    if (task.status === 'failed') return { current: '生成失败', stages: [] };
+    if (task.status === 'cancelled') return { current: '已停止', stages: [] };
+    if (task.status === 'queued' || task.status === 'pending' || !task.prompt_id) return { current: '待开始', stages: [] };
+    const live = await this.ctx.service.generate.liveProgress([ task.prompt_id ]).catch(() => ({}));
+    return this.directorStages(live[task.prompt_id] || {});
+  }
+
+  directorStages(view) {
+    const labels = {
+      UNETLoader: '加载视频模型',
+      CLIPLoader: '加载文本模型',
+      VAELoader: '加载解码器',
+      MiniMaxH3DirectorFaceRefine: '准备小脸修复',
+      MiniMaxH3Director: '生成各段视频',
+      CreateVideo: '合成画面和声音',
+      SaveVideo: '保存成片',
+    };
+    const done = new Set((view.done_nodes || []).map(id => String(id)));
+    const currentId = String(view.node || '');
+    let vae = 0;
+    const stages = (view.graph_nodes || []).map(node => {
+      let label = labels[node.class_type] || node.class_type || `节点 ${node.id}`;
+      if (node.class_type === 'VAELoader') {
+        label = vae === 0 ? '加载视频解码器' : '加载音频解码器';
+        vae += 1;
+      }
+      const id = String(node.id);
+      let state = '等待';
+      if (done.has(id)) state = '已完成';
+      else if (currentId && currentId === id) state = '进行中';
+      const detail = node.class_type === 'MiniMaxH3Director' ? this.directorPhaseText(view.director, state) : '';
+      return { id, label, state, detail };
+    });
+    const running = stages.find(item => item.state === '进行中');
+    let current = '';
+    if (running) current = running.detail ? `${running.label}：${running.detail}` : `正在${running.label}`;
+    else if (view.director) current = this.directorPhaseText(view.director, '进行中');
+    else if (view.phase === 'queued') current = view.queue_ahead > 0 ? `排队，前面还有 ${view.queue_ahead} 个` : '排队中';
+    else if (view.phase === 'error') current = view.error || '执行失败';
+    else if (view.phase === 'running') current = '正在执行，还没有收到当前节点';
+    if (!current && stages.length && stages.every(item => item.state === '已完成')) current = '节点都已跑完，正在收尾';
+    return { stages, current };
+  }
+
+  directorPhaseText(director, state) {
+    if (!director) return '';
+    const segment = Number(director.segment) || 0;
+    const total = Number(director.segment_total) || 0;
+    const phase = String(director.phase || '');
+    if (phase === 'finish' && state === '进行中') return '各段视频已生成，正在合并';
+    const head = segment && total ? `第 ${segment}/${total} 段` : '';
+    const name = String(director.phase_label || '').trim();
+    const stepMax = Number(director.phase_max) || 0;
+    const step = Math.round(Number(director.phase_value) || 0);
+    const stepText = stepMax > 1 ? ` ${step}/${Math.round(stepMax)}` : '';
+    return [ head, name ? `${name}${stepText}` : '' ].filter(Boolean).join(' · ');
   }
 
   async describeCaption(projectId) {
@@ -696,7 +792,8 @@ class LiveWorkService extends Service {
   directorCards(takes, taskById) {
     return takes.map(take => {
       const task = taskById.get(Number(take.task_id));
-      const started = iso(task?.created_at || take.updated_at || take.created_at);
+      const waiting = taskWaiting(task);
+      const started = waiting ? '' : taskStarted(task);
       return {
         key: `director:${take.id}`,
         project_id: take.project_id,
@@ -705,6 +802,7 @@ class LiveWorkService extends Service {
         category_label: '导演台',
         done: 0,
         total: 0,
+        waiting,
         started_at: started,
         flow_started_at: started,
         snapshot_title: '',
@@ -774,8 +872,9 @@ class LiveWorkService extends Service {
           category_label: video ? '视频' : '图片',
           done: 0,
           total: 0,
-          started_at: iso(task.created_at),
-          flow_started_at: iso(task.created_at),
+          started_at: '',
+          flow_started_at: '',
+          waiting: true,
           snapshot_title: '',
           shot_ids: [],
           stop: { type: 'tasks', project_id: task.project_id, task_ids: [] },
@@ -785,7 +884,9 @@ class LiveWorkService extends Service {
       group.stop.task_ids.push(task.id);
       if (task.shot_id) group.shot_ids.push(Number(task.shot_id));
       group.done = group.stop.task_ids.length;
-      const started = iso(task.created_at);
+      if (taskWaiting(task)) continue;
+      group.waiting = false;
+      const started = taskStarted(task);
       if (started && (!group.flow_started_at || started < group.flow_started_at)) {
         group.started_at = started;
         group.flow_started_at = started;

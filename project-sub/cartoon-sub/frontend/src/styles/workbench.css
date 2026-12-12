@@ -192,13 +192,21 @@
   min-width: 0;
   max-width: 100%;
 }
-.cartoon-live-card__actions {
+.cartoon-workbench__side .el-button-group.cartoon-live-card__actions {
   display: flex;
   width: 100%;
   margin-top: 4px;
 }
-.cartoon-live-card__actions .el-button {
+.cartoon-workbench__side .el-button-group.cartoon-live-card__actions::before,
+.cartoon-workbench__side .el-button-group.cartoon-live-card__actions::after {
+  content: none;
+  display: none;
+}
+.cartoon-workbench__side .el-button-group.cartoon-live-card__actions > .el-button {
+  float: none;
   flex: 1 1 0;
+  width: auto;
+  margin-left: 0;
   padding-left: 0;
   padding-right: 0;
 }
@@ -255,8 +263,7 @@
 .cartoon-workbench__main > .director-page {
   flex: 1 1 0;
   min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
 }
 .cartoon-workbench__main > .cartoon-workbench__note:not(:has(.el-table)) {
   flex: 0 0 auto;
@@ -274,6 +281,29 @@
 .cartoon-workbench__main > .cartoon-module:has(.el-table) > .el-table {
   flex: 1 1 0;
   min-height: 120px;
+}
+.cartoon-preview-tabs {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cartoon-preview-tabs > .el-tabs__content {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.cartoon-preview-tabs .el-tab-pane {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cartoon-preview-tabs .el-table {
+  flex: 1 1 0;
+  min-height: 120px;
+}
+.cartoon-preview-tabs .cartoon-pager {
+  margin-top: auto;
 }
 .cartoon-workbench__main > .cartoon-module:has(.el-table) > .cartoon-entry-form {
   flex: 0 1 auto;

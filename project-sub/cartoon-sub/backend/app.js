@@ -47,6 +47,12 @@ module.exports = app => {
     } catch (err) {
       app.logger.warn('[cartoon] 预检工作流未登记：%s', err.message);
     }
+    try {
+      const ctx = app.createAnonymousContext();
+      await ctx.service.localQueue.reclaimRunning();
+    } catch (err) {
+      app.logger.warn('[cartoon] 恢复本地执行位失败：%s', err.message);
+    }
     if (!app.cartoonLocalPump) {
       app.cartoonLocalPump = setInterval(() => {
         app.createAnonymousContext().service.localQueue.pump().catch(err => {

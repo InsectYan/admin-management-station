@@ -3,6 +3,7 @@
 const MODEL_FOLDERS = [
   'checkpoints', 'loras', 'vae', 'diffusion_models', 'unet',
   'text_encoders', 'clip', 'clip_vision', 'controlnet', 'pdd_acc',
+  'ultralytics', 'ultralytics_bbox',
 ];
 
 async function readJson(url) {

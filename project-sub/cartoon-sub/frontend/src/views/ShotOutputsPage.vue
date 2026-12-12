@@ -6,7 +6,7 @@
       <el-button @click="openEdit">剪辑成片</el-button>
     </template>
     <section class="cartoon-module cartoon-preview-page">
-      <el-empty v-if="loaded && !shot" description="没有找到这条分镜" />
+      <el-empty v-if="loaded && !shot && !takeId" description="没有找到这条分镜" />
       <el-tabs v-else-if="loaded" v-model="previewTab">
         <el-tab-pane label="资产" name="assets">
           <el-empty v-if="!tasks.length" description="这条分镜还没有产物" />
@@ -36,7 +36,7 @@
                 <div class="cartoon-output__head">
                   <p>
                     <span class="cartoon-record">记录 #{{ card.task.id }}</span>
-                    {{ statusLabel(card.task.status) }} · {{ taskKindLabel(card.task) }}
+                    {{ statusLabel(card.task.status) }} · {{ cardLabel(card.task) }}
                     <template v-if="card.output"> · {{ stageLabel(card.output.version_stage) }} · {{ faceLabel(card.output) }}</template>
                   </p>
                   <el-button
@@ -100,7 +100,7 @@
           <div class="cartoon-preview-info__cards">
           <article v-for="task in infoRecords" :key="task.id" class="cartoon-brief">
             <header class="cartoon-brief__head">
-              <strong>{{ taskKindLabel(task) }} · {{ statusLabel(task.status) }}</strong>
+              <strong>{{ cardLabel(task) }} · {{ statusLabel(task.status) }}</strong>
               <span class="cartoon-record">记录 #{{ task.id }}</span>
               <div class="cartoon-brief__switch">
                 <button type="button" :class="{ 'is-active': briefTab(task) === 'video' }" @click="setBriefTab(task, 'video')">视频</button>
@@ -317,6 +317,8 @@ const route = useRoute();
 const router = useRouter();
 const shot = ref(null);
 const tasks = ref([]);
+const directorTakes = ref([]);
+const takeId = computed(() => String(route.query.take || ''));
 const assets = ref([]);
 const loaded = ref(false);
 const profiles = ref({});
@@ -623,6 +625,9 @@ function precheckHref(id) {
   const origin = import.meta.env.VITE_PRECHECK_ORIGIN || 'http://localhost:5104';
   return `${origin.replace(/\/$/, '')}/workflows?id=${id}`;
 }
+function cardLabel(task) {
+  return taskKindLabel(task, directorTakes.value);
+}
 function taskHitsShot(item) {
   if (String(item.shot_id) === String(shotId.value)) return true;
   const segments = item.generation?.director?.segments || [];
@@ -753,9 +758,15 @@ const { loading, run } = useRegionLoad({ immediate: true });
 async function load() {
   const first = !loaded.value;
   const pull = async () => {
-    const detail = await request(`/projects/${projectId.value}`);
+    const [ detail, takeRows ] = await Promise.all([
+      request(`/projects/${projectId.value}`),
+      request(`/projects/${projectId.value}/director-takes`).catch(() => []),
+    ]);
+    directorTakes.value = Array.isArray(takeRows) ? takeRows : [];
     shot.value = (detail.shots || []).find(item => String(item.id) === String(shotId.value)) || null;
-    tasks.value = (detail.tasks || []).filter(item => taskHitsShot(item));
+    tasks.value = (detail.tasks || []).filter(item => (
+      takeId.value ? String(item.take_id) === takeId.value : taskHitsShot(item)
+    ));
     assets.value = detail.assets || [];
     const outputs = tasks.value.flatMap(item => item.outputs || []);
     if (outputs.length > 1 && !leftId.value) {

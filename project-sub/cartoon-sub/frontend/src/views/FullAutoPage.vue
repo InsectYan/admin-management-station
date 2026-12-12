@@ -13,6 +13,7 @@
         <template v-if="run.video_total"> · 镜头 {{ run.video_done }}/{{ run.video_total }}</template>
         · {{ modelText(run) }}
       </p>
+      <pre v-if="faultText(run)" class="cartoon-flow__fault">{{ faultsOf(run).join('\n') }}</pre>
       <p v-if="run?.run_kind === 'full'" class="cartoon-module__hint">
         资产图：{{ run.asset_workflow_name || '—' }} · 首尾帧：{{ run.frame_workflow_name || '—' }} · 视频：{{ run.video_workflow_name || '按各镜头已挂的工作流' }}
       </p>
@@ -32,7 +33,10 @@
         </el-table-column>
         <el-table-column prop="reason" label="说明" min-width="220" />
         <el-table-column label="异常" min-width="220">
-          <template #default="{ row }">{{ itemFaults(row) || '—' }}</template>
+          <template #default="{ row }">
+            <button v-if="itemFaults(row)" type="button" class="cartoon-flow__fault-line" @click.stop="openItemFault(row)">{{ itemFaults(row) }}</button>
+            <span v-else>—</span>
+          </template>
         </el-table-column>
         <el-table-column label="任务" width="90">
           <template #default="{ row }">{{ row.task_id || '—' }}</template>
@@ -94,7 +98,9 @@
           <template #default="{ row }">{{ row.message || '—' }}</template>
         </el-table-column>
         <el-table-column label="异常" min-width="240">
-          <template #default="{ row }">{{ faultText(row) || '—' }}</template>
+          <template #default="{ row }">
+            <span class="cartoon-flow__fault-line">{{ faultText(row) || '—' }}</span>
+          </template>
         </el-table-column>
         <el-table-column label="镜头" width="100">
           <template #default="{ row }">{{ row.video_total ? `${row.video_done}/${row.video_total}` : '—' }}</template>
@@ -353,6 +359,13 @@ function faultsForNode(current, nodeId) {
   if (!messages.length && node?.status === 'failed' && node.note) return [ node.note ];
   return messages;
 }
+function openItemFault(row) {
+  const text = itemFaults(row);
+  if (!text) return;
+  faultDialog.title = row.shot_code || '异常';
+  faultDialog.text = text;
+  faultDialog.open = true;
+}
 function showFaults(id) {
   const lines = faultsForNode(run.value, id);
   if (!lines.length) return;
@@ -515,6 +528,22 @@ onUnmounted(() => {
   word-break: break-word;
   font-family: inherit;
   line-height: 1.6;
+  max-height: 240px;
+  overflow: auto;
+}
+.cartoon-flow__fault-line {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
 }
 .cartoon-flow__log-wrap h4 { margin: 0 0 8px; }
 .cartoon-flow__log li { display: flex; justify-content: space-between; gap: 12px; }

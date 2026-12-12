@@ -13,6 +13,8 @@
           <el-button v-if="form.id" type="danger" plain @click="removeCurrent">删除</el-button>
         </div>
       </header>
+    <div class="director-page__split">
+    <div class="director-page__main">
     <div class="director-page__body">
       <aside class="director-page__takes">
         <div class="cartoon-toolbar">
@@ -33,22 +35,24 @@
       </aside>
       <div class="director-page__editor">
         <el-form label-width="108px">
-          <el-form-item label="名称">
-            <el-input v-model="form.title" placeholder="例如 第 3 场" />
-          </el-form-item>
+          <div class="director-form-row">
+            <el-form-item label="名称" class="director-form-row__item">
+              <el-input v-model="form.title" placeholder="例如 第 3 场" />
+            </el-form-item>
+            <el-form-item class="director-form-row__item">
+              <template #label>
+                <span class="director-label">任务类型 <el-tooltip content="t2v 只靠文字。i2v 用镜头首帧。fl2v 用首尾帧。r2v 用参考图。v2v 按原视频时间线重绘。rv2v 在原视频上再加参考图和声音。mixed 一段一种。" placement="top"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
+              </template>
+              <el-select v-model="form.task_type" style="width: 100%">
+                <el-option v-for="item in TASKS" :key="item.value" :label="item.label" :value="item.value" />
+              </el-select>
+            </el-form-item>
+          </div>
           <el-form-item label="工作流">
             <el-select v-model="form.precheck_workflow_id" placeholder="导演台工作流" style="width: 100%">
               <el-option v-for="item in workflows" :key="item.id" :label="`${item.name} #${item.id}`" :value="item.id" />
             </el-select>
             <p v-if="!workflows.length" class="cartoon-module__hint">预检里还没有导演台工作流。重启预检后再打开这一页。</p>
-          </el-form-item>
-          <el-form-item>
-            <template #label>
-              <span class="director-label">任务类型 <el-tooltip content="t2v 只靠文字。i2v 用镜头首帧。fl2v 用首尾帧。r2v 用参考图。v2v 按原视频时间线重绘。rv2v 在原视频上再加参考图和声音。mixed 一段一种。" placement="top"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
-            </template>
-            <el-select v-model="form.task_type" style="width: 100%">
-              <el-option v-for="item in TASKS" :key="item.value" :label="item.label" :value="item.value" />
-            </el-select>
           </el-form-item>
           <el-form-item v-if="needsSource" label="原视频">
             <el-select v-model="form.sourcePath" placeholder="选一条已有成片" style="width: 100%" filterable>
@@ -63,18 +67,27 @@
               <el-option label="静音" value="mute" />
             </el-select>
           </el-form-item>
-          <el-form-item label="总提示词">
-            <el-input v-model="form.shared_prompt" type="textarea" :rows="2" placeholder="整条时间线共用。各段提示词优先。" />
+          <el-form-item>
+            <template #label>
+              <span class="director-label">总提示词 <el-tooltip :content="TIP_SHARED_PROMPT" placement="top" popper-class="director-tip-pop"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
+            </template>
+            <el-input v-model="form.shared_prompt" type="textarea" :rows="2" placeholder="画风、时代、光线。某一段的动作写在该段里。" />
           </el-form-item>
           <el-form-item label="镜头">
-            <el-select v-model="pickedIds" multiple filterable placeholder="选择要串在一起的镜头" style="width: 100%" @change="syncSegments">
+            <el-select v-model="pickedIds" multiple filterable collapse-tags collapse-tags-tooltip :max-collapse-tags="1" placeholder="选择要串在一起的镜头" style="width: 100%" @change="syncSegments">
               <el-option v-for="item in candidates" :key="item.id" :label="shotOption(item)" :value="item.id" />
             </el-select>
           </el-form-item>
         </el-form>
 
-        <div v-if="form.segments.length" class="director-segments">
-          <article v-for="(segment, index) in form.segments" :key="segment.shot_id || index" class="director-segment">
+        <el-tabs v-if="form.segments.length" v-model="segmentTab" class="director-segments">
+          <el-tab-pane
+            v-for="(segment, index) in form.segments"
+            :key="segment.shot_id || index"
+            :name="String(segment.shot_id || index)"
+            :label="`第 ${index + 1} 段 ${segment.shot_code || ''}`"
+          >
+          <article class="director-segment">
             <header>
               <strong>第 {{ index + 1 }} 段 · {{ segment.shot_code || `镜头 ${segment.shot_id}` }}</strong>
               <el-input-number v-model="segment.seconds" :min="1" :max="10" :step="1" />
@@ -93,6 +106,7 @@
                 >
                   <el-button size="small">上传首帧</el-button>
                 </el-upload>
+                <el-button v-if="segment.start_path" size="small" @click="clearFrame(segment, 'start')">删除首帧</el-button>
               </div>
               <div class="director-frame">
                 <span>尾帧</span>
@@ -106,25 +120,39 @@
                 >
                   <el-button size="small">上传尾帧</el-button>
                 </el-upload>
+                <el-button v-if="segment.end_path" size="small" @click="clearFrame(segment, 'end')">删除尾帧</el-button>
               </div>
             </div>
-            <p class="cartoon-module__hint">首帧记在这个镜头上。尾帧可以不传，不传就只按首帧生成。</p>
-            <el-input v-model="segment.prompt" type="textarea" :rows="3" placeholder="这一段的提示词，不会写回镜头原稿" />
-            <p v-if="segment.assets.length" class="cartoon-module__hint">本段素材：{{ segment.assets.map(item => item.name).join('、') }}</p>
-            <el-select v-if="segment.assets.length" v-model="segment.assetIds" multiple placeholder="本段 Picture，最多 9 张" style="width: 100%">
-              <el-option v-for="asset in segment.assets" :key="asset.id" :label="`${asset.name}`" :value="asset.id" />
-            </el-select>
+            <p class="cartoon-module__hint">首帧和尾帧锁定这一段自己的静图。段间引导打开时，从第二段起改为接上一段结尾的 22 帧，这一段的首帧会让位。</p>
+            <span class="director-label">分段提示词 <el-tooltip :content="TIP_SEGMENT_PROMPT" placement="top" popper-class="director-tip-pop"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
+            <el-input v-model="segment.prompt" type="textarea" :rows="3" placeholder="这一段的动作和画面，不会写回镜头原稿" />
+            <span class="director-label">本段素材 <el-tooltip :content="TIP_SEGMENT_IMAGES" placement="top" popper-class="director-tip-pop"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
+            <DirectorPicturePick
+              :assets="segment.assets"
+              :picks="segment.imagePicks"
+              empty-means="all"
+              :project-id="projectId()"
+              @toggle="(asset, key, on) => onPictureToggle(segment.imagePicks, asset, key, on, 'all')"
+              @active="(asset, on) => onAssetActive(segment.imagePicks, asset, on, 'all')"
+            />
           </article>
-        </div>
+          </el-tab-pane>
+        </el-tabs>
 
         <el-form label-width="108px" class="director-params">
           <el-form-item>
             <template #label>
-              <span class="director-label">共用图片 <el-tooltip content="整条时间线的 Picture 1 到 9。提示词里用尖括号包住 Picture 1，对应第 1 张。" placement="top"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
+              <span class="director-label">共用图片 <el-tooltip :content="TIP_SHARED_IMAGES" placement="top" popper-class="director-tip-pop"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
             </template>
-            <el-select v-model="form.pictureAssetIds" multiple placeholder="从已选镜头的素材里挑，最多 9 张" style="width: 100%">
-              <el-option v-for="asset in sharedAssets" :key="asset.id" :label="asset.name" :value="asset.id" />
-            </el-select>
+            <DirectorPicturePick
+              :assets="sharedAssets"
+              :picks="form.sharedPicks"
+              empty-means="none"
+              :project-id="projectId()"
+              empty-text="先选择镜头，再勾这条时间线共用的参考图"
+              @toggle="(asset, key, on) => onPictureToggle(form.sharedPicks, asset, key, on, 'none')"
+              @active="(asset, on) => onAssetActive(form.sharedPicks, asset, on, 'none')"
+            />
           </el-form-item>
           <el-form-item>
             <template #label>
@@ -161,6 +189,12 @@
           </el-form-item>
           <el-form-item>
             <template #label>
+              <span class="director-label">段间引导 <el-tooltip content="打开后，从第二段起都用上一段结尾的 22 帧衔接。这一段自己的首帧会让位，尾帧仍锁定。没有首尾帧的段也会生成。关闭后各段分开生成。" placement="top" popper-class="director-tip-pop"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
+            </template>
+            <el-switch v-model="form.continuity_enabled" />
+          </el-form-item>
+          <el-form-item>
+            <template #label>
               <span class="director-label">小脸修复 <el-tooltip content="每段跟踪一张脸，裁到约 768 后重绘再贴回。这一段里只能有一张主脸。" placement="top"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
             </template>
             <el-switch v-model="form.face_refine" />
@@ -177,10 +211,20 @@
 
         <p v-if="activeTake?.task" class="cartoon-module__hint">
           最近一次任务 #{{ activeTake.task.id }} · {{ statusText(activeTake.task.status) }}
-          <a v-if="activeOutput" class="cartoon-precheck-link" :href="activeOutput" target="_blank" rel="noreferrer">播放成片</a>
         </p>
-        <video v-if="activeOutput" class="director-player" :src="activeOutput" controls></video>
       </div>
+    </div>
+    </div>
+    <button type="button" class="director-page__toggle" :title="productsOpen ? '收起产物' : '展开产物'" @click="productsOpen = !productsOpen">
+      <el-icon><DArrowRight v-if="productsOpen" /><DArrowLeft v-else /></el-icon>
+    </button>
+    <DirectorOutputList
+      v-if="productsOpen"
+      class="director-page__rail"
+      :outputs="activeTake?.outputs || []"
+      :pending="[ 'queued', 'running', 'saving' ].includes(activeTake?.task?.status)"
+      @changed="reloadTakes"
+    />
     </div>
   </section>
 </template>
@@ -189,8 +233,15 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { QuestionFilled } from '@element-plus/icons-vue';
+import { DArrowLeft, DArrowRight, QuestionFilled } from '@element-plus/icons-vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
+import DirectorPicturePick from '../components/director/DirectorPicturePick.vue';
+import DirectorOutputList from '../components/director/DirectorOutputList.vue';
+
+const TIP_SHARED_PROMPT = '写整条片子都要守的画风、时代、光线，不要写某一段才有的动作。各段都写了提示词时，文生视频和参考主体会把这里写在该段前面，空一行再接分段提示词；首尾帧、图生视频、原视频改写仍只用分段提示词。某一段没写时，除文生视频外用这里补上。';
+const TIP_SEGMENT_PROMPT = '这一段的动作和画面。文生视频、参考主体在总提示词有内容时，先写总提示词再写这段。首尾帧、图生视频、原视频改写有这段就只用这段。不会写回镜头原稿。';
+const TIP_SEGMENT_IMAGES = '只给这一段的参考图，按勾选顺序编成这一段的 Picture。默认全选，勾掉的不送，最多 9 张。参考主体会带上这些图；和共用图片序号相同时，以这一段为准。首尾帧只用上面的首帧和尾帧，图生视频只用首帧，文生视频不送图。原视频改写只带这一段勾中的图。';
+const TIP_SHARED_IMAGES = '整条时间线的公共参考，和某一段自己的图不是同一批。默认不选。参考主体会按序号和每一段的图合并，同一序号以分段图为准。提示词里用尖括号包住 Picture 1，对应该序号。首尾帧、图生视频、文生视频、原视频改写不使用这批图。';
 
 const TASKS = [
   { value: 't2v', label: '文生视频' },
@@ -211,6 +262,8 @@ const candidates = ref([]);
 const workflows = ref([]);
 const videos = ref([]);
 const pickedIds = ref([]);
+const productsOpen = ref(true);
+const segmentTab = ref('');
 const saving = ref(false);
 const generating = ref(false);
 const takeStopping = ref(false);
@@ -242,10 +295,6 @@ const audioAssets = computed(() => {
   return [ ...map.values() ];
 });
 const activeTake = computed(() => takes.value.find(item => item.id === form.id) || null);
-const activeOutput = computed(() => {
-  const output = (activeTake.value?.outputs || []).find(item => item.media_kind === 'video' && item.id);
-  return output ? `${resolveApiBase()}/outputs/${output.id}/file` : '';
-});
 
 function blankForm() {
   return {
@@ -266,12 +315,13 @@ function blankForm() {
     ref_max_size: 864,
     shared_prompt: '',
     face_refine: true,
+    continuity_enabled: true,
     face_confidence: 0.35,
     face_denoise: 0.4,
     face_steps: 8,
     audio_mode: 'generate',
     sourcePath: '',
-    pictureAssetIds: [],
+    sharedPicks: {},
     audioAssetIds: [],
     segments: [],
   };
@@ -280,12 +330,21 @@ function taskLabel(value) {
   return TASKS.find(item => item.value === value)?.label || value || '';
 }
 function statusText(status) {
-  return { draft: '草稿', running: '生成中', queued: '排队', saving: '保存中', success: '完成', failed: '失败', cancelled: '已取消', stopped: '已停止' }[status] || status || '草稿';
+  return { draft: '草稿', running: '生成中', queued: '待开始', saving: '保存中', success: '完成', failed: '失败', cancelled: '已取消', stopped: '已停止' }[status] || status || '草稿';
+}
+function scenePrefix(item) {
+  const index = Number(item?.scene_index);
+  const label = String(item?.scene_label || '').trim();
+  if (Number.isInteger(index) && index > 0 && label) return `第${index}场 · ${label}`;
+  if (Number.isInteger(index) && index > 0) return `第${index}场`;
+  return label;
 }
 function shotOption(item) {
   const code = item.shot_code || `#${item.id}`;
   const text = String(item.description || item.prompt || '').slice(0, 24);
-  return text ? `${code} ${text}` : code;
+  const scene = scenePrefix(item);
+  const head = scene ? `${scene} ${code}` : code;
+  return text ? `${head} ${text}` : head;
 }
 function isAudioName(asset) {
   return /\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(String(asset.name || ''));
@@ -330,6 +389,31 @@ function uploadFrame(segment, target, uploadFile) {
   };
   reader.readAsDataURL(raw);
 }
+async function clearFrame(segment, target) {
+  if (!segment.shot_id) return;
+  const which = target === 'end'
+    ? 'end'
+    : (String(segment.start_path || '').includes('/manual.') ? 'manual' : 'auto');
+  if (target === 'start' && !segment.start_path) return;
+  if (target === 'end' && !segment.end_path) return;
+  try {
+    const saved = await request(`/projects/${projectId()}/shots/${segment.shot_id}/frame/${which}`, { method: 'delete' });
+    const shot = candidateById(segment.shot_id);
+    if (target === 'end') {
+      segment.end_path = '';
+      if (shot) shot.end_path = '';
+      return;
+    }
+    segment.start_path = saved.start_path || '';
+    if (shot) shot.start_path = segment.start_path;
+  } catch (err) {
+    ElMessage.error(err.message || '没有删除');
+  }
+}
+watch(() => form.segments.map(item => String(item.shot_id)).join(','), () => {
+  const names = form.segments.map(item => String(item.shot_id));
+  if (!names.includes(segmentTab.value)) segmentTab.value = names[0] || '';
+});
 function syncSegments() {
   const previous = new Map(form.segments.map(item => [ String(item.shot_id), item ]));
   form.segments = pickedIds.value.map(id => {
@@ -344,9 +428,71 @@ function syncSegments() {
       start_path: shot.start_path || '',
       end_path: shot.end_path || '',
       assets: shot.assets || [],
-      assetIds: [],
+      imagePicks: {},
     };
   });
+}
+function imageKey(image) {
+  return `${image.packId}/${image.name}`;
+}
+function chosenKeys(asset, picks, emptyMeans) {
+  const list = picks?.[String(asset.id)];
+  if (Array.isArray(list)) return list;
+  if (emptyMeans === 'all') return (asset.images || []).map(imageKey);
+  return [];
+}
+function onAssetActive(picks, asset, on, emptyMeans) {
+  const id = String(asset.id);
+  if (!on) {
+    picks[id] = [];
+    return;
+  }
+  if (emptyMeans === 'all') delete picks[id];
+  else if (!Array.isArray(picks[id])) picks[id] = [];
+}
+function onPictureToggle(picks, asset, key, on, emptyMeans) {
+  const current = new Set(chosenKeys(asset, picks, emptyMeans));
+  if (on) current.add(key);
+  else current.delete(key);
+  picks[String(asset.id)] = (asset.images || []).map(imageKey).filter(item => current.has(item));
+}
+function pictureSlots(assets, picks, emptyMeans) {
+  const slots = [];
+  (assets || []).forEach(asset => {
+    if (!asset?.id || isAudioName(asset)) return;
+    const allow = new Set(chosenKeys(asset, picks, emptyMeans));
+    (asset.images || []).forEach(image => {
+      const key = imageKey(image);
+      if (!allow.has(key) || slots.length >= 9) return;
+      slots.push({
+        kind: 'picture',
+        slot_index: slots.length + 1,
+        asset_id: asset.id,
+        file_path: `refmods/${projectId()}/${image.packId}/${image.name}`,
+        label: image.note || asset.name,
+      });
+    });
+  });
+  return slots;
+}
+function picksFromSlots(assets, slots) {
+  const picks = {};
+  const list = (slots || []).filter(slot => slot.kind === 'picture');
+  (assets || []).forEach(asset => {
+    if (!asset?.id || isAudioName(asset)) return;
+    const id = String(asset.id);
+    const mine = list.filter(slot => String(slot.asset_id) === id);
+    if (!mine.length) {
+      picks[id] = [];
+      return;
+    }
+    const named = mine.map(slot => {
+      const parts = String(slot.file_path || '').split(/[/\\]/).filter(Boolean);
+      return parts.length >= 2 ? `${parts[parts.length - 2]}/${parts[parts.length - 1]}` : '';
+    }).filter(Boolean);
+    picks[id] = named.length ? named : (asset.images || []).map(imageKey);
+  });
+  return picks;
 }
 function slotsOf(kind, ids, limit) {
   return ids.slice(0, limit).map((id, index) => ({
@@ -360,7 +506,7 @@ function slotsOf(kind, ids, limit) {
 }
 function bodyOf(draftSource) {
   const slots = [
-    ...slotsOf('picture', form.pictureAssetIds, 9),
+    ...pictureSlots(sharedAssets.value, form.sharedPicks, 'none'),
     ...slotsOf('audio', form.audioAssetIds, 3),
   ];
   if (form.sourcePath) {
@@ -384,6 +530,7 @@ function bodyOf(draftSource) {
     ref_max_size: form.ref_max_size,
     shared_prompt: form.shared_prompt,
     face_refine: form.face_refine,
+    continuity_enabled: form.continuity_enabled,
     face_confidence: form.face_confidence,
     face_denoise: form.face_denoise,
     face_steps: form.face_steps,
@@ -396,12 +543,7 @@ function bodyOf(draftSource) {
       duration_ms: Math.round(Number(item.seconds || 5) * 1000),
       start_path: item.start_path || '',
       end_path: item.end_path || '',
-      slots: (item.assetIds || []).slice(0, 9).map((id, index) => ({
-        kind: 'picture',
-        slot_index: index + 1,
-        asset_id: id,
-        label: (item.assets || []).find(asset => asset.id === id)?.name || '',
-      })),
+      slots: pictureSlots(item.assets, item.imagePicks, 'all'),
     })),
     slots,
   };
@@ -425,12 +567,12 @@ function applyTake(take) {
   form.ref_max_size = take.ref_max_size;
   form.shared_prompt = take.shared_prompt || '';
   form.face_refine = take.face_refine !== false;
+  form.continuity_enabled = take.continuity_enabled !== false;
   form.face_confidence = take.face_confidence;
   form.face_denoise = take.face_denoise;
   form.face_steps = take.face_steps;
   form.audio_mode = take.audio_mode || 'generate';
   form.sourcePath = shared.find(item => item.kind === 'video')?.file_path || '';
-  form.pictureAssetIds = shared.filter(item => item.kind === 'picture' && item.asset_id).map(item => item.asset_id);
   form.audioAssetIds = shared.filter(item => item.kind === 'audio' && item.asset_id).map(item => item.asset_id);
   pickedIds.value = (take.segments || []).map(item => item.shot_id).filter(Boolean);
   form.segments = (take.segments || []).map(item => {
@@ -444,9 +586,19 @@ function applyTake(take) {
       start_path: item.start_path || '',
       end_path: item.end_path || '',
       assets: shot.assets || [],
-      assetIds: mine.map(slot => slot.asset_id).filter(Boolean),
+      imagePicks: picksFromSlots(shot.assets || [], mine),
     };
   });
+  const sharedAssetsNow = [];
+  const seen = new Set();
+  form.segments.forEach(segment => {
+    (segment.assets || []).forEach(asset => {
+      if (!asset?.id || isAudioName(asset) || seen.has(asset.id)) return;
+      seen.add(asset.id);
+      sharedAssetsNow.push(asset);
+    });
+  });
+  form.sharedPicks = picksFromSlots(sharedAssetsNow, shared.filter(item => item.kind === 'picture'));
 }
 function preferredWorkflowId() {
   const full = workflows.value.find(item => String(item.name || '').includes('满血'));
@@ -463,6 +615,11 @@ function startNew() {
     pickedIds.value = ids;
     syncSegments();
   }
+}
+async function reloadTakes() {
+  const id = projectId();
+  const rows = await request(`/projects/${id}/director-takes`);
+  takes.value = Array.isArray(rows) ? rows : [];
 }
 async function loadAll() {
   const id = projectId();
@@ -527,7 +684,7 @@ async function generateCurrent() {
     const take = await request(`/director-takes/${saved.id}/generate`, { method: 'post', timeout: 130000 });
     await loadAll();
     applyTake(take);
-    ElMessage.success('已提交采样');
+    ElMessage.success(take?.status === 'queued' ? '已进入本地排队' : '已提交采样');
     watchTake();
   } catch (err) {
     ElMessage.error(err.message || '没有提交');
@@ -607,7 +764,47 @@ onUnmounted(() => {
 
 <style scoped>
 .director-page,
-.director-page__editor {
+.director-page__editor,
+.director-page__main {
+  min-width: 0;
+}
+.director-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.director-page__split {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  align-items: stretch;
+}
+.director-page__main {
+  flex: 1 1 auto;
+  overflow: auto;
+}
+.director-page__toggle {
+  flex: none;
+  align-self: center;
+  width: 28px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+.director-page__rail {
+  flex: 0 0 33%;
+  width: 33%;
+}
+.director-form-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.director-form-row__item {
+  flex: 1 1 0;
   min-width: 0;
 }
 .director-page__body {
@@ -638,14 +835,18 @@ onUnmounted(() => {
 .director-take.is-active {
   border-color: var(--el-color-primary);
 }
+.director-segments {
+  height: 600px;
+}
+.director-segments :deep(.el-tabs__content) {
+  height: 552px;
+  overflow: auto;
+}
 .director-segment {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 12px;
-  padding: 10px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
+  padding: 10px 4px 10px 0;
 }
 .director-segment header {
   display: flex;
@@ -680,10 +881,11 @@ onUnmounted(() => {
 .director-times {
   margin: 0 8px;
 }
-.director-player {
-  display: block;
-  width: min(100%, 720px);
-  margin-top: 12px;
-  background: #000;
+</style>
+
+<style>
+.director-tip-pop {
+  max-width: 380px;
+  line-height: 1.5;
 }
 </style>

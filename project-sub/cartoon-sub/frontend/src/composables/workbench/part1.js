@@ -331,6 +331,7 @@ export function installWorkbenchPart1(box) {
     return `${second}秒`;
   }
   function liveProgress(item) {
+    if (item?.waiting) return '待开始';
     const total = Number(item?.total) || 0;
     const done = Number(item?.done) || 0;
     if (total > 0) return `进度 ${Math.min(done, total)}/${total}`;
@@ -338,11 +339,13 @@ export function installWorkbenchPart1(box) {
     return '进行中';
   }
   function liveElapsed(item) {
+    if (item?.waiting) return '';
     const start = Date.parse(item?.started_at || '');
     if (!Number.isFinite(start)) return '';
     return formatSpan(nowTick.value - start);
   }
   function liveClock(item) {
+    if (item?.waiting) return '';
     const start = Date.parse(item?.flow_started_at || item?.started_at || '');
     if (!Number.isFinite(start)) return '';
     const date = new Date(start);
@@ -358,24 +361,48 @@ export function installWorkbenchPart1(box) {
       liveItems.value = [];
     }
   }
+  let liveDetailTimer = 0;
+  function stopLiveDetailPoll() {
+    if (!liveDetailTimer) return;
+    clearInterval(liveDetailTimer);
+    liveDetailTimer = 0;
+  }
+  function applyLiveDetail(item, data) {
+    liveDetail.value = {
+      project_name: data?.project_name || item.project_name,
+      task_label: data?.task_label || item.category_label,
+      category_label: data?.category_label || item.category_label,
+      flow_started_at: data?.waiting ? '' : (data?.flow_started_at || item.flow_started_at),
+      waiting: Boolean(data?.waiting || item.waiting),
+      done: data?.done ?? item.done,
+      total: data?.total ?? item.total,
+      chapters: Array.isArray(data?.chapters) ? data.chapters : [],
+      shots: Array.isArray(data?.shots) ? data.shots : [],
+      functions: Array.isArray(data?.functions) ? data.functions : [],
+      workflows: Array.isArray(data?.workflows) ? data.workflows : [],
+      current_stage: data?.current_stage || '',
+      stages: Array.isArray(data?.stages) ? data.stages : [],
+    };
+  }
   async function openLiveDetail(item) {
     liveDetailOpen.value = true;
     liveDetail.value = null;
     liveDetailLoading.value = true;
+    stopLiveDetailPoll();
     try {
       const data = await request('/live-work/detail', { params: { key: item.key } });
-      liveDetail.value = {
-        project_name: data?.project_name || item.project_name,
-        task_label: data?.task_label || item.category_label,
-        category_label: data?.category_label || item.category_label,
-        flow_started_at: data?.flow_started_at || item.flow_started_at,
-        done: data?.done ?? item.done,
-        total: data?.total ?? item.total,
-        chapters: Array.isArray(data?.chapters) ? data.chapters : [],
-        shots: Array.isArray(data?.shots) ? data.shots : [],
-        functions: Array.isArray(data?.functions) ? data.functions : [],
-        workflows: Array.isArray(data?.workflows) ? data.workflows : [],
-      };
+      applyLiveDetail(item, data);
+      if (String(item.key || '').startsWith('director:')) {
+        liveDetailTimer = setInterval(() => {
+          if (!liveDetailOpen.value) {
+            stopLiveDetailPoll();
+            return;
+          }
+          request('/live-work/detail', { params: { key: item.key } })
+            .then(next => { if (liveDetailOpen.value) applyLiveDetail(item, next); })
+            .catch(() => {});
+        }, 3000);
+      }
     } catch (err) {
       liveDetailOpen.value = false;
       ElMessage.error(err.message || '没有读到这条任务');
@@ -383,6 +410,8 @@ export function installWorkbenchPart1(box) {
       liveDetailLoading.value = false;
     }
   }
+  watch(liveDetailOpen, open => { if (!open) stopLiveDetailPoll(); });
+  onUnmounted(stopLiveDetailPoll);
   async function stopLive(item) {
     if (!item?.stop || stoppingKey.value) return;
     stoppingKey.value = item.key;
@@ -457,6 +486,7 @@ export function installWorkbenchPart1(box) {
     }
   }
   const shotQuery = computed(() => String(route.query.shot || ''));
+  const takeQuery = computed(() => String(route.query.take || ''));
   const finalQuery = computed(() => String(route.query.final || ''));
   const finalDetail = ref(null);
   const finalMissing = ref(false);
@@ -483,6 +513,7 @@ export function installWorkbenchPart1(box) {
     previewPage.value = 1;
     const query = { ...route.query, node: 'preview' };
     delete query.shot;
+    delete query.take;
     if (previewImportId.value) query.import = previewImportId.value;
     else delete query.import;
     router.replace({ query });
@@ -782,6 +813,7 @@ export function installWorkbenchPart1(box) {
   box.stopAssetPictures = stopAssetPictures;
   box.loadPipeline = loadPipeline;
   box.shotQuery = shotQuery;
+  box.takeQuery = takeQuery;
   box.finalQuery = finalQuery;
   box.finalDetail = finalDetail;
   box.finalMissing = finalMissing;
