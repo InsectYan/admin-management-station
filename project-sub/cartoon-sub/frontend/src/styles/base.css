@@ -2,3 +2,42 @@
   height: 100%;
   min-height: 0;
 }
+
+.form-field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.form-tip-icon {
+  width: 14px;
+  height: 14px;
+  color: #5c6b62;
+  cursor: help;
+  font-size: 14px;
+}
+
+.form-callout {
+  margin: 12px 0 16px;
+  padding: 10px 12px;
+  background: #f3f8f4;
+  border-left: 3px solid #2f8a5b;
+  border-radius: 4px;
+  color: #243028;
+  line-height: 1.65;
+  font-size: 13px;
+}
+
+.form-callout + .form-callout {
+  margin-top: 0;
+}
+
+.el-form-item .form-callout {
+  width: 100%;
+  margin: 8px 0 0;
+}
+
+.el-dialog__body > .form-callout:first-child,
+.el-drawer__body > .form-callout:first-child {
+  margin-top: 0;
+}

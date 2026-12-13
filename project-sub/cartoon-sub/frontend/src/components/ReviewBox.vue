@@ -1,7 +1,7 @@
 <template>
   <div class="cartoon-review">
     <h3 class="cartoon-module__title">审核</h3>
-    <p class="cartoon-module__hint">通过后进入导出，不会发到站外。驳回会回到选定节点。</p>
+    <p class="form-callout">通过后进入导出，不会发到站外。驳回会回到选定节点。</p>
     <el-form label-position="top" class="cartoon-entry-form">
       <div class="cartoon-entry-grid">
         <el-form-item label="问题"><el-input v-model="issues" /></el-form-item>

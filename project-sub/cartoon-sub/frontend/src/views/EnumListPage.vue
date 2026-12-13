@@ -1,6 +1,6 @@
 <template>
   <PageShell title="枚举管理" :loading="loading">
-    <p class="cartoon-module__hint">这里列出当前会用到的枚举。点开一张卡片，可以查看每一项被哪些项目或镜头引用，也可以新增和修改。编号不能改。</p>
+    <p class="form-callout">这里列出当前会用到的枚举。点开一张卡片，可以查看每一项被哪些项目或镜头引用，也可以新增和修改。编号不能改。</p>
     <el-empty v-if="!loading && !rows.length" :description="loadError || '还没有枚举'" />
     <div v-else class="cartoon-enum-grid">
       <el-card

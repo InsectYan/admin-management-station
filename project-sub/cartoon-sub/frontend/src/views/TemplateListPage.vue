@@ -59,16 +59,18 @@
         <el-form-item label="项目名称">
           <el-input v-model="form.name" placeholder="作品标题" />
         </el-form-item>
-        <el-form-item label="画面风格">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">画面风格<FormTip :text="selectedStyleNote" /></span>
+          </template>
           <el-select v-model="form.visual_style" filterable placeholder="选择风格" style="width: 100%">
             <el-option-group v-for="group in styleGroups" :key="group.label" :label="group.label">
               <el-option v-for="item in group.options" :key="item.value" :label="item.label" :value="item.value" />
             </el-option-group>
           </el-select>
-          <p v-if="selectedStyleNote" class="cartoon-module__hint">{{ selectedStyleNote }}</p>
         </el-form-item>
         <StyleClassFields v-model="form.style_layers" :classes="styleClasses" />
-        <p class="cartoon-module__hint">{{ current.needs_package ? '创建后到项目里绑定故事包。' : '不会出现选择小说，也不会在叙事工作台新建作品。' }}</p>
+        <p class="form-callout">{{ current.needs_package ? '创建后到项目里绑定故事包。' : '不会出现选择小说，也不会在叙事工作台新建作品。' }}</p>
       </el-form>
       <template #footer>
         <el-button @click="createVisible = false">取消</el-button>
@@ -88,6 +90,7 @@ import { request } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
 import { CONTENT_TYPES } from '../lib/contentTypes.js';
 import StyleClassFields from '../components/StyleClassFields.vue';
+import FormTip from '../components/common/FormTip.vue';
 import { groupVisualStyles } from '../utils/visualStyles.js';
 
 const router = useRouter();

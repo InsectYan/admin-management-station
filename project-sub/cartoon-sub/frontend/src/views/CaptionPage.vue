@@ -23,19 +23,19 @@
                 <el-option v-for="item in projects" :key="item.id" :label="item.name" :value="String(item.id)" />
               </el-select>
             </el-form-item>
-            <el-form-item label="反推工作流">
+            <el-form-item>
+              <template #label>
+                <span class="form-field-label">反推工作流<FormTip text="图片和视频要各自选对应的工作流。一键执行只跑提示词还空着、且和当前工作流类型一致的卡片。" /></span>
+              </template>
               <el-select v-model="workflowId" filterable placeholder="选择反推工作流" style="width: 100%">
                 <el-option v-for="item in workflows" :key="item.id" :label="workflowLabel(item)" :value="item.id" />
               </el-select>
               <p v-if="workflowsError" class="cartoon-module__hint is-error">{{ workflowsError }}</p>
-              <p class="cartoon-module__hint">图片和视频要各自选对应的工作流。一键执行只跑提示词还空着、且和当前工作流类型一致的卡片。</p>
             </el-form-item>
-            <div class="caption-relation">
-              <p>输出上限和真实帧率各管一件事，互不影响。</p>
-              <p>输出上限是模型这次最多新写的 token。写满就停，句子可以停在半截。它不改变看了几帧。</p>
-              <p>真实帧率只用于视频。片子整段解码，再均匀抽 16 帧。时间戳用原始帧号除以帧率，模型看到的时长 = 总帧数 / 帧率。留空就把文件里的帧率接上。12 秒、30 帧/秒的片子留空或填 30，时间轴仍约 12 秒。以前把抽到的 16 帧当成 24 帧/秒，最后一个时间戳会变成 0.6 秒。</p>
-            </div>
-            <el-form-item label="输出上限">
+            <el-form-item>
+              <template #label>
+                <span class="form-field-label">输出上限<FormTip :text="limitOn ? `输出上限和真实帧率各管一件事，互不影响。输出上限是模型这次最多新写的 token。写满就停，句子可以停在半截。它不改变看了几帧。这条工作流可填 ${limitMin} 到 ${limitMax}。` : '输出上限和真实帧率各管一件事，互不影响。当前工作流没有句子长度，这项不生效。'" /></span>
+              </template>
               <el-input-number
                 v-model="maxTokens"
                 :min="limitMin"
@@ -45,13 +45,17 @@
                 :controls="false"
                 :disabled="!limitOn"
               />
-              <p class="cartoon-module__hint">{{ limitOn ? `写满就停。这条工作流可填 ${limitMin} 到 ${limitMax}。` : '当前工作流没有句子长度，这项不生效。' }}</p>
             </el-form-item>
-            <el-form-item label="真实帧率">
+            <el-form-item>
+              <template #label>
+                <span class="form-field-label">真实帧率<FormTip :text="fpsOn ? '真实帧率只用于视频，和输出上限互不影响。片子整段解码，再均匀抽 16 帧。时间戳用原始帧号除以帧率，模型看到的时长 = 总帧数 / 帧率。留空就把文件帧率接上。填写后改用这个数。12 秒、30 帧/秒的片子留空或填 30，时间轴仍约 12 秒。' : '图片反推不使用帧率。换成视频工作流后，留空即用文件帧率。'" /></span>
+              </template>
               <el-input v-model="videoFps" :disabled="!fpsOn" placeholder="留空使用文件真实帧率" />
-              <p class="cartoon-module__hint">{{ fpsOn ? '留空就把文件帧率接上。填写后改用这个数。时长 = 总帧数 / 帧率。' : '图片反推不使用帧率。换成视频工作流后，留空即用文件帧率。' }}</p>
             </el-form-item>
-            <el-form-item label="上传图片、视频">
+            <el-form-item>
+              <template #label>
+                <span class="form-field-label">上传图片、视频<FormTip text="可以一次选多张图片或多个视频。" /></span>
+              </template>
               <el-upload
                 action="#"
                 multiple
@@ -62,11 +66,12 @@
               >
                 <el-button type="primary" plain :disabled="!projectId" :loading="uploading">批量上传</el-button>
               </el-upload>
-              <p class="cartoon-module__hint">可以一次选多张图片或多个视频。</p>
             </el-form-item>
-            <el-form-item label="公共补充提示">
+            <el-form-item>
+              <template #label>
+                <span class="form-field-label">公共补充提示<FormTip text="卡片里写了单独补充提示，就用卡片里的。卡片留空，才用这里的公共补充提示。" /></span>
+              </template>
               <el-input v-model="shared" type="textarea" :rows="3" placeholder="可以不填。卡片没有单独补充提示时用这一段" />
-              <p class="cartoon-module__hint">卡片里写了单独补充提示，就用卡片里的。卡片留空，才用这里的公共补充提示。</p>
             </el-form-item>
           </el-form>
         </section>
@@ -109,6 +114,7 @@ import PageShell from '../components/PageShell.vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
 import VideoWithRate from '../components/VideoWithRate.vue';
+import FormTip from '../components/common/FormTip.vue';
 
 const route = useRoute();
 const router = useRouter();

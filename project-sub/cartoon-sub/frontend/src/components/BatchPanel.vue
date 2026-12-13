@@ -1,6 +1,6 @@
 <template>
   <div>
-    <p class="cartoon-module__hint">{{ hint }}</p>
+    <p class="form-callout">{{ hint }}</p>
     <el-form label-position="top" class="cartoon-entry-form" @submit.prevent="addDraft">
       <el-form-item label="标题"><el-input v-model="draft.title" /></el-form-item>
       <el-form-item label="正文"><el-input v-model="draft.body" type="textarea" :rows="3" /></el-form-item>

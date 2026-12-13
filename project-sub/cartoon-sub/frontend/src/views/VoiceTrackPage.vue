@@ -4,7 +4,7 @@
       <el-button type="primary" @click="openExtract">视频抽离</el-button>
     </template>
     <div class="cartoon-track-page">
-      <p class="cartoon-module__hint">音色来自音色库注入，或从导入视频里抽出的音轨。</p>
+      <p class="form-callout">音色来自音色库注入，或从导入视频里抽出的音轨。</p>
       <div class="cartoon-toolbar">
         <el-select v-model="source" clearable placeholder="来源类型" style="width: 160px" @change="page = 1">
           <el-option label="注入" value="inject" />
@@ -59,7 +59,7 @@
     </el-dialog>
 
     <el-drawer v-model="drawerOpen" title="视频抽离" size="480px" append-to-body>
-      <p class="cartoon-module__hint">导入一条视频，抽出音轨后保存成音色。</p>
+      <p class="form-callout">导入一条视频，抽出音轨后保存成音色。</p>
       <el-form label-position="top">
         <el-form-item label="音色名称">
           <el-input v-model="form.name" placeholder="留空则使用视频文件名" />

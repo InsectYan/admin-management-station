@@ -2,7 +2,7 @@
   <section class="cartoon-edit-inspector cartoon-module">
     <h3 class="cartoon-module__title">片段</h3>
     <div class="cartoon-edit-snapshot">
-      <span>快照</span>
+      <span class="form-field-label">快照<FormTip text="选中或清除快照，都会按产物重新排列时间线，并换掉这里可选的片段。" /></span>
       <el-select
         :model-value="importId"
         clearable
@@ -13,7 +13,6 @@
         <el-option v-for="item in imports" :key="item.id" :label="snapshotLabel(item)" :value="String(item.id)" />
       </el-select>
     </div>
-    <p class="cartoon-module__hint">选中或清除快照，都会按产物重新排列时间线，并换掉这里可选的片段。</p>
     <el-empty v-if="!clip" description="点时间线上的一段" />
     <el-form v-else label-position="top">
       <el-form-item label="绑定的视频">
@@ -33,9 +32,11 @@
         <el-input-number :model-value="seconds(clip.duration_ms)" :min="0.2" :step="0.1" :precision="1" @change="onDuration" />
       </el-form-item>
       <p v-if="clip.missing" class="cartoon-module__hint is-error">素材文件不在磁盘上，预览和导出都会停在这里。</p>
-      <p v-else class="cartoon-module__hint">源时长 {{ seconds(clip.source_duration_ms || 0) }} 秒。出点不能超过源片。</p>
-      <el-button type="danger" plain :disabled="!canMake()" @click="removeClip">删除这段</el-button>
-      <p class="cartoon-module__hint">从时间线去掉这一段，后面的片段会往前接上。点保存后写入。可以撤销。</p>
+      <p v-else class="form-callout">源时长 {{ seconds(clip.source_duration_ms || 0) }} 秒。出点不能超过源片。</p>
+      <span class="form-field-label">
+        <el-button type="danger" plain :disabled="!canMake()" @click="removeClip">删除这段</el-button>
+        <FormTip text="从时间线去掉这一段，后面的片段会往前接上。点保存后写入。可以撤销。" />
+      </span>
     </el-form>
   </section>
 </template>
@@ -44,6 +45,7 @@
 import { computed } from 'vue';
 import { useEditTimelineStore } from '../../stores/editTimeline.js';
 import { canMake } from '../../lib/appAccess.js';
+import FormTip from '../common/FormTip.vue';
 
 defineProps({
   imports: { type: Array, default: () => [] },

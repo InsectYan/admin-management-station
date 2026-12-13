@@ -1,6 +1,6 @@
 <template>
   <PageShell title="节点配置" :loading="loading">
-    <p class="cartoon-module__hint">这里只保存节点和模型参数。运行仍走原来的 Skill、预检和 ComfyUI，不会把生产稿写进故事包。</p>
+    <p class="form-callout">这里只保存节点和模型参数。运行仍走原来的 Skill、预检和 ComfyUI，不会把生产稿写进故事包。</p>
     <div class="cartoon-module">
       <el-select v-model="contentType" style="width: 180px" @change="load">
         <el-option v-for="item in CONTENT_TYPES" :key="item.id" :label="item.label" :value="item.id" />
@@ -52,7 +52,7 @@
 
     <el-dialog v-model="agentVisible" :title="agentForm.label || '模型参数'" width="520px">
       <el-form label-position="top" class="cartoon-entry-form">
-        <p v-if="agentForm.role === 'writer'" class="cartoon-module__hint">编剧只产出生产稿，不写故事包。</p>
+        <p v-if="agentForm.role === 'writer'" class="form-callout">编剧只产出生产稿，不写故事包。</p>
         <div class="cartoon-entry-grid">
           <el-form-item label="输入"><el-input v-model="agentForm.input_text" /></el-form-item>
           <el-form-item label="输出"><el-input v-model="agentForm.output_text" /></el-form-item>

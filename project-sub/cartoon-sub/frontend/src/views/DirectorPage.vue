@@ -2,11 +2,21 @@
   <section class="cartoon-module director-page">
     <header class="director-page__head">
       <h3 class="cartoon-module__title">导演台</h3>
-        <p class="cartoon-module__hint">把多条镜头收成一条时间线。手动组合会提交采样。用模型编排只保存草稿，不提交采样。</p>
+        <p class="form-callout">把多条镜头收成一条时间线。手动组合会提交采样。用模型编排只保存草稿，不提交采样。</p>
         <div class="cartoon-toolbar">
-          <el-button :loading="saving" @click="saveCurrent('manual')">保存组合</el-button>
+          <el-select
+            v-model="chapterId"
+            class="director-chapter"
+            placeholder="选快照章节"
+            filterable
+            :disabled="!chapters.length"
+            @change="onChapter"
+          >
+            <el-option v-for="item in chapters" :key="item.id" :label="item.title || '未命名章节'" :value="item.id" />
+          </el-select>
+          <el-button :loading="saving" :disabled="!chapterId" @click="saveCurrent('manual')">保存组合</el-button>
           <el-tooltip content="只把当前镜头顺序和提示词存成草稿，不会向 ComfyUI 提交采样。自动编排尚未接入。" placement="top">
-            <el-button @click="saveCurrent('model')">用模型编排</el-button>
+            <el-button :disabled="!chapterId" @click="saveCurrent('model')">用模型编排</el-button>
           </el-tooltip>
           <el-button type="primary" :loading="generating" :disabled="!form.segments.length" @click="generateCurrent">提交采样</el-button>
           <el-button v-if="directorBusy" type="danger" plain :loading="takeStopping" @click="stopCurrent">停止</el-button>
@@ -18,11 +28,11 @@
     <div class="director-page__body">
       <aside class="director-page__takes">
         <div class="cartoon-toolbar">
-          <el-button type="primary" plain @click="startNew">新组合</el-button>
+          <el-button type="primary" plain :disabled="!chapterId" @click="startNew">新组合</el-button>
         </div>
-        <el-empty v-if="!takes.length" description="还没有组合" />
+        <el-empty v-if="!shownTakes.length" :description="chapterId ? '还没有组合' : '还没有快照章节'" />
         <button
-          v-for="item in takes"
+          v-for="item in shownTakes"
           :key="item.id"
           type="button"
           class="director-take"
@@ -48,17 +58,21 @@
               </el-select>
             </el-form-item>
           </div>
-          <el-form-item label="工作流">
-            <el-select v-model="form.precheck_workflow_id" placeholder="导演台工作流" style="width: 100%">
-              <el-option v-for="item in workflows" :key="item.id" :label="`${item.name} #${item.id}`" :value="item.id" />
-            </el-select>
-            <p v-if="!workflows.length" class="cartoon-module__hint">预检里还没有导演台工作流。重启预检后再打开这一页。</p>
-          </el-form-item>
-          <el-form-item v-if="needsSource" label="原视频">
+          <div class="director-form-row">
+            <el-form-item label="工作流" class="director-form-row__item director-workflow-item">
+              <el-select v-model="form.precheck_workflow_id" filterable fit-input-width placeholder="导演台工作流" style="width: 100%">
+                <el-option v-for="item in workflows" :key="item.id" :label="workflowLabel(item)" :value="item.id" />
+              </el-select>
+            </el-form-item>
+          </div>
+          <p v-if="!workflows.length" class="form-callout">预检里还没有导演台工作流。重启预检后再打开这一页。</p>
+          <el-form-item v-if="needsSource">
+            <template #label>
+              <span class="form-field-label">原视频<FormTip text="v2v / rv2v 按这条成片的时间往下走。页面上的每段提示词会改对应时间段。" /></span>
+            </template>
             <el-select v-model="form.sourcePath" placeholder="选一条已有成片" style="width: 100%" filterable>
               <el-option v-for="item in videos" :key="item.path" :label="item.label" :value="item.path" />
             </el-select>
-            <p class="cartoon-module__hint">v2v / rv2v 按这条成片的时间往下走。页面上的每段提示词会改对应时间段。</p>
           </el-form-item>
           <el-form-item v-if="needsSource" label="声音">
             <el-select v-model="form.audio_mode" style="width: 220px">
@@ -95,7 +109,7 @@
             </header>
             <div class="director-frames">
               <div class="director-frame">
-                <span>首帧</span>
+                <span class="form-field-label">首帧<FormTip text="锁定这一段自己的静图。段间引导打开时，从第二段起改为接上一段结尾的 22 帧，这一段的首帧会让位。" /></span>
                 <img v-if="frameUrl(segment, 'start')" :src="frameUrl(segment, 'start')" alt="" />
                 <el-upload
                   action="#"
@@ -109,7 +123,7 @@
                 <el-button v-if="segment.start_path" size="small" @click="clearFrame(segment, 'start')">删除首帧</el-button>
               </div>
               <div class="director-frame">
-                <span>尾帧</span>
+                <span class="form-field-label">尾帧<FormTip text="锁定这一段自己的静图。段间引导打开时，尾帧仍锁定这一段。" /></span>
                 <img v-if="frameUrl(segment, 'end')" :src="frameUrl(segment, 'end')" alt="" />
                 <el-upload
                   action="#"
@@ -123,7 +137,6 @@
                 <el-button v-if="segment.end_path" size="small" @click="clearFrame(segment, 'end')">删除尾帧</el-button>
               </div>
             </div>
-            <p class="cartoon-module__hint">首帧和尾帧锁定这一段自己的静图。段间引导打开时，从第二段起改为接上一段结尾的 22 帧，这一段的首帧会让位。</p>
             <span class="director-label">分段提示词 <el-tooltip :content="TIP_SEGMENT_PROMPT" placement="top" popper-class="director-tip-pop"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
             <el-input v-model="segment.prompt" type="textarea" :rows="3" placeholder="这一段的动作和画面，不会写回镜头原稿" />
             <span class="director-label">本段素材 <el-tooltip :content="TIP_SEGMENT_IMAGES" placement="top" popper-class="director-tip-pop"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
@@ -161,7 +174,7 @@
             <el-select v-model="form.audioAssetIds" multiple placeholder="最多 3 条" style="width: 100%">
               <el-option v-for="asset in audioAssets" :key="asset.id" :label="asset.name" :value="asset.id" />
             </el-select>
-            <p v-if="!audioAssets.length" class="cartoon-module__hint">当前镜头素材里没有音频文件。声音仍可由任务类型的「声音」选项决定。</p>
+            <p v-if="!audioAssets.length" class="form-callout">当前镜头素材里没有音频文件。声音仍可由任务类型的「声音」选项决定。</p>
           </el-form-item>
           <el-form-item label="尺寸">
             <el-input-number v-model="form.width" :min="256" :max="1920" :step="16" />
@@ -237,6 +250,7 @@ import { DArrowLeft, DArrowRight, QuestionFilled } from '@element-plus/icons-vue
 import { request, resolveApiBase } from '../services/apiConfig.js';
 import DirectorPicturePick from '../components/director/DirectorPicturePick.vue';
 import DirectorOutputList from '../components/director/DirectorOutputList.vue';
+import FormTip from '../components/common/FormTip.vue';
 
 const TIP_SHARED_PROMPT = '写整条片子都要守的画风、时代、光线，不要写某一段才有的动作。各段都写了提示词时，文生视频和参考主体会把这里写在该段前面，空一行再接分段提示词；首尾帧、图生视频、原视频改写仍只用分段提示词。某一段没写时，除文生视频外用这里补上。';
 const TIP_SEGMENT_PROMPT = '这一段的动作和画面。文生视频、参考主体在总提示词有内容时，先写总提示词再写这段。首尾帧、图生视频、原视频改写有这段就只用这段。不会写回镜头原稿。';
@@ -258,6 +272,8 @@ const props = defineProps({
 });
 const route = useRoute();
 const takes = ref([]);
+const chapters = ref([]);
+const chapterId = ref(null);
 const candidates = ref([]);
 const workflows = ref([]);
 const videos = ref([]);
@@ -274,6 +290,15 @@ const directorBusy = computed(() => {
 let pollTimer = 0;
 
 const form = reactive(blankForm());
+const shownTakes = computed(() => {
+  const id = Number(chapterId.value);
+  return takes.value
+    .filter(item => Number(item.import_id) === id)
+    .sort((a, b) => {
+      const delta = new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
+      return delta || Number(a.id) - Number(b.id);
+    });
+});
 
 const needsSource = computed(() => form.task_type === 'v2v' || form.task_type === 'rv2v');
 const sharedAssets = computed(() => {
@@ -513,7 +538,7 @@ function bodyOf(draftSource) {
     slots.push({ kind: 'video', slot_index: 1, file_path: form.sourcePath, label: '原视频' });
   }
   return {
-    import_id: Number(route.query.import) > 0 ? Number(route.query.import) : null,
+    import_id: Number(chapterId.value) > 0 ? Number(chapterId.value) : null,
     precheck_workflow_id: form.precheck_workflow_id,
     title: form.title,
     task_type: form.task_type,
@@ -604,17 +629,42 @@ function preferredWorkflowId() {
   const full = workflows.value.find(item => String(item.name || '').includes('满血'));
   return (full || workflows.value[0] || {}).id || null;
 }
-function startNew() {
-  const next = blankForm();
-  Object.assign(form, next);
+function workflowLabel(item) {
+  const duplicated = workflows.value.filter(row => row.name === item.name).length > 1;
+  return duplicated ? `${item.name} #${item.id}` : item.name;
+}
+function resetEditor() {
+  Object.assign(form, blankForm());
   form.segments = [];
   pickedIds.value = [];
   form.precheck_workflow_id = preferredWorkflowId();
-  const ids = String(route.query.shots || '').split(',').map(item => Number(item)).filter(item => item > 0);
-  if (ids.length) {
-    pickedIds.value = ids;
-    syncSegments();
+}
+function startNew() {
+  if (!Number(chapterId.value)) {
+    ElMessage.warning('先选择快照章节');
+    return;
   }
+  resetEditor();
+}
+function applyChapters(detail) {
+  chapters.value = (detail?.imports || [])
+    .filter(item => !item.deleted_at)
+    .map(item => ({ id: item.id, title: String(item.chapter_title || '').trim() }));
+  const current = Number(chapterId.value);
+  if (!chapters.value.some(item => item.id === current)) {
+    chapterId.value = chapters.value[0]?.id || null;
+  }
+}
+async function loadCandidates() {
+  const importId = Number(chapterId.value);
+  const query = importId > 0 ? `?import_id=${importId}` : '';
+  const shotRows = await request(`/projects/${projectId()}/director-candidates${query}`);
+  candidates.value = Array.isArray(shotRows) ? shotRows : [];
+}
+async function onChapter() {
+  const open = takes.value.find(item => item.id === form.id);
+  if (form.id && Number(open?.import_id) !== Number(chapterId.value)) resetEditor();
+  await loadCandidates();
 }
 async function reloadTakes() {
   const id = projectId();
@@ -623,15 +673,13 @@ async function reloadTakes() {
 }
 async function loadAll() {
   const id = projectId();
-  const importId = Number(route.query.import) > 0 ? `?import_id=${Number(route.query.import)}` : '';
-  const [takeRows, shotRows, contracts, detail] = await Promise.all([
+  const [takeRows, contracts, detail] = await Promise.all([
     request(`/projects/${id}/director-takes`),
-    request(`/projects/${id}/director-candidates${importId}`),
     request('/generate-inputs').catch(() => ({ workflows: [] })),
     request(`/projects/${id}`).catch(() => ({ tasks: [] })),
   ]);
   takes.value = Array.isArray(takeRows) ? takeRows : [];
-  candidates.value = Array.isArray(shotRows) ? shotRows : [];
+  applyChapters(detail);
   workflows.value = (contracts?.workflows || []).filter(item => item.media === 'director' || item.line === 'director');
   videos.value = [];
   (detail?.tasks || []).forEach(task => {
@@ -645,8 +693,13 @@ async function loadAll() {
     });
   });
   if (!form.id) form.precheck_workflow_id = form.precheck_workflow_id || preferredWorkflowId();
+  await loadCandidates();
 }
 async function saveCurrent(draftSource) {
+  if (!Number(chapterId.value)) {
+    ElMessage.warning('先选择快照章节');
+    return null;
+  }
   if (!form.segments.length) {
     ElMessage.warning('先选择镜头');
     return null;
@@ -747,7 +800,8 @@ function watchTake() {
 onMounted(async () => {
   try {
     await loadAll();
-    const ids = String(route.query.shots || '').split(',').map(item => Number(item)).filter(item => item > 0);
+    const known = new Set(candidates.value.map(item => item.id));
+    const ids = String(route.query.shots || '').split(',').map(item => Number(item)).filter(item => known.has(item));
     if (ids.length) {
       pickedIds.value = ids;
       syncSegments();
@@ -797,6 +851,9 @@ onUnmounted(() => {
 .director-page__rail {
   flex: 0 0 33%;
   width: 33%;
+}
+.director-chapter {
+  width: 240px;
 }
 .director-form-row {
   display: flex;

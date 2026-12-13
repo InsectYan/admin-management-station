@@ -24,7 +24,7 @@
 <ShotVideoImages />
 
         <el-tab-pane v-if="api.surface === 'all'" label="首尾帧" name="frames" :lazy="false">
-          <p class="cartoon-module__hint">首尾帧的文本和图片在单独的首尾帧抽屉里修改并保存。</p>
+          <p class="form-callout">首尾帧的文本和图片在单独的首尾帧抽屉里修改并保存。</p>
         </el-tab-pane>
 
 <ShotFrameForm />

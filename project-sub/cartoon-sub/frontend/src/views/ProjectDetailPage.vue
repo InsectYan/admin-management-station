@@ -17,11 +17,13 @@
               <el-option v-for="item in api.novels" :key="item.id" :label="item.title" :value="String(item.id)" />
             </el-select>
           </el-form-item>
-          <el-form-item v-if="supportsAv(api.detail.project.content_type)" label="专题">
+          <el-form-item v-if="supportsAv(api.detail.project.content_type)">
+            <template #label>
+              <span class="form-field-label">专题<FormTip text="可多选。选了的专题都会在常规提示词之后各走一次收口。AV 仍先写常规稿，双方都写明满二十一岁才套亲密子模版。健身只改动作路径。" /></span>
+            </template>
             <el-select v-model="api.projectForm.topics" multiple clearable placeholder="可不选" style="width: 100%">
               <el-option v-for="item in api.meta.topic_options" :key="item.value" :label="item.label" :value="item.value" />
             </el-select>
-            <p class="cartoon-module__hint">可多选。选了的专题都会在常规提示词之后各走一次收口。AV 仍先写常规稿，双方都写明满二十一岁才套亲密子模版。健身只改动作路径。</p>
           </el-form-item>
           <el-form-item label="画面风格">
             <el-select v-model="api.projectForm.visual_style" filterable clearable placeholder="选择画风" style="width: 100%">
@@ -32,9 +34,11 @@
           </el-form-item>
           <StyleClassFields v-model="api.projectForm.style_layers" :classes="api.meta.style_classes" />
         </div>
-        <el-form-item label="时代背景">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">时代背景<FormTip text="自动抽资产、生图、写提示词和生视频都会带上。画风只管怎么画。这里写年代、地域、日常穿着，以及不要出现的时代。正文已经写明的衣服和房间仍以正文为准。" /></span>
+          </template>
           <el-input v-model="api.projectForm.era_note" type="textarea" :rows="4" maxlength="2000" show-word-limit placeholder="例如：现代中国都市，日常是当代便装和城市室内。不要汉服、铠甲、西式古堡和未来制服。" />
-          <p class="cartoon-module__hint">自动抽资产、生图、写提示词和生视频都会带上。画风只管怎么画。这里写年代、地域、日常穿着，以及不要出现的时代。正文已经写明的衣服和房间仍以正文为准。</p>
         </el-form-item>
         <el-button type="primary" :disabled="!canMake()" @click="api.saveProject">保存设定</el-button>
       </el-form>
@@ -76,6 +80,7 @@ import FlowSteps from '../components/FlowSteps.vue';
 import NovelBriefPanel from '../components/NovelBriefPanel.vue';
 import CopyBlocks from '../components/CopyBlocks.vue';
 import StyleClassFields from '../components/StyleClassFields.vue';
+import FormTip from '../components/common/FormTip.vue';
 import { canMake } from '../lib/appAccess.js';
 import { supportsAv } from '../lib/contentTypes.js';
 const props = defineProps({

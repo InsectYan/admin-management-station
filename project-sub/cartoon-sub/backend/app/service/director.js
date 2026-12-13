@@ -151,7 +151,7 @@ class DirectorService extends Service {
   async list(projectId) {
     const takes = await this.ctx.model.DirectorTake.findAll({
       where: { project_id: Number(projectId) },
-      order: [[ 'id', 'DESC' ]],
+      order: [[ 'created_at', 'ASC' ], [ 'id', 'ASC' ]],
     });
     const views = [];
     for (const take of takes) views.push(await this.present(take));

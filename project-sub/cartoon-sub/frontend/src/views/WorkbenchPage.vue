@@ -42,14 +42,14 @@
 
       <section v-else-if="api.node === 'subtitle'" class="cartoon-module cartoon-workbench__note">
         <h3 class="cartoon-module__title">字幕</h3>
-        <p class="cartoon-module__hint">用镜头台词和已登记的字幕样式排时间轴，不调用技能。节点未启用时不能排。</p>
+        <p class="form-callout">用镜头台词和已登记的字幕样式排时间轴，不调用技能。节点未启用时不能排。</p>
         <div class="cartoon-toolbar">
           <el-button type="primary" @click="api.buildSubtitles">按台词排时间轴</el-button>
         </div>
       </section>
       <section v-else-if="api.node === 'review'" class="cartoon-module cartoon-workbench__note">
         <h3 class="cartoon-module__title">AI 初审</h3>
-        <p class="cartoon-module__hint">初审只列出问题。通过或驳回仍在人工确认里完成。</p>
+        <p class="form-callout">初审只列出问题。通过或驳回仍在人工确认里完成。</p>
         <div class="cartoon-toolbar">
           <el-button @click="api.suggestReview">请技能建议</el-button>
           <el-button type="primary" :disabled="!api.reviewSuggestions.length" @click="api.applyReview">记下问题</el-button>
@@ -68,7 +68,7 @@
       </template>
       <template v-else-if="api.node === 'export'">
         <ExportSpecs class="cartoon-workbench__note" :project-id="api.projectId" />
-        <p class="cartoon-module__hint cartoon-workbench__note">这里按规格重新编码已有成片。有台词时烧进画面，长版可以混入背景音乐。原来的成片在「合成」页点「导出成片」。</p>
+        <p class="form-callout">这里按规格重新编码已有成片。有台词时烧进画面，长版可以混入背景音乐。原来的成片在「合成」页点「导出成片」。</p>
       </template>
     </RegionLoad>
     <aside class="cartoon-workbench__side">

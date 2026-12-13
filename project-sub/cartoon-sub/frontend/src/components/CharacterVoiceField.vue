@@ -16,15 +16,16 @@
       />
     </el-select>
     <el-button :disabled="!current" @click="preview">试听</el-button>
+    <FormTip text="生成视频时，工作流里有音色入口就会写入这条音色。" />
   </div>
   <audio ref="audio" class="cartoon-voice-player" controls></audio>
-  <p class="cartoon-module__hint">生成视频时，工作流里有音色入口就会写入这条音色。</p>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { request, resolveApiBase } from '../services/apiConfig.js';
+import FormTip from './common/FormTip.vue';
 
 const props = defineProps({
   modelValue: { type: String, default: '' },

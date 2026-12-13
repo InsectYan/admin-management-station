@@ -18,7 +18,7 @@ const api = inject('cartoonWorkbench');
           </div>
         </div>
         <template v-if="api.voiceMode === 'dub'">
-        <p class="cartoon-module__hint">先在音色库里试听并选定一条，再勾选对白。点「用这个音色配音」后，勾选的对白就把这条音色记成关联音色，同一镜头里没勾选的对白保持原样。试听播放的是样本，不是这句台词的成片。AI 把多句写进一条时，用「拆分」或「新增对白」拆开。</p>
+        <p class="form-callout">先在音色库里试听并选定一条，再勾选对白。点「用这个音色配音」后，勾选的对白就把这条音色记成关联音色，同一镜头里没勾选的对白保持原样。试听播放的是样本，不是这句台词的成片。AI 把多句写进一条时，用「拆分」或「新增对白」拆开。</p>
         <p v-if="api.voiceSkipped.length" class="cartoon-module__hint is-error">这些分组的文件名过长，读不到：{{ api.voiceSkipped.join('、') }}</p>
         <div class="cartoon-voice">
           <div class="cartoon-voice__library">
@@ -118,7 +118,7 @@ const api = inject('cartoonWorkbench');
         </div>
         </template>
         <template v-else>
-          <p class="cartoon-module__hint">从这条镜头已经生成的视频里抽出音轨，不重新生成画面。没有成片的镜头不会出现在这里。</p>
+          <p class="form-callout">从这条镜头已经生成的视频里抽出音轨，不重新生成画面。没有成片的镜头不会出现在这里。</p>
           <el-table v-loading="audioLoading" :data="api.audioRows" size="small">
             <el-table-column prop="shot_code" label="镜头" width="120" />
             <el-table-column label="音轨" min-width="280">

@@ -1,5 +1,7 @@
 <script setup>
 import { inject } from 'vue';
+import FormTip from '../common/FormTip.vue';
+import { TIP_FACE } from '../../lib/formTips.js';
 const api = inject('cartoonShotForm');
 </script>
 
@@ -9,11 +11,13 @@ const api = inject('cartoonShotForm');
           <el-button :type="api.media === 'image' ? 'primary' : 'default'" :disabled="api.readOnly" @click="api.media = 'image'">生图</el-button>
           <el-button :type="api.media === 'video' ? 'primary' : 'default'" :disabled="api.readOnly" @click="api.media = 'video'">生视频</el-button>
         </el-form-item>
-        <el-form-item label="工作流">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">工作流<FormTip text="生图列出文生图和改图。生视频列出文生视频、首尾帧、图生视频。这条镜头还没保存过工作流时，生视频默认是满血 H3 首尾帧 [RefMod]。带 [RefMod] 的工作流会把参考图和开头的角色锁定一起交给模型。选了首尾帧后要确认首帧；尾帧可以不传，不传就只按首帧生成。" /></span>
+          </template>
           <el-select v-model="api.workflowId" filterable placeholder="选择工作流" style="width: 100%">
             <el-option v-for="item in api.choices" :key="item.id" :label="api.workflowLabel(item)" :value="item.id" />
           </el-select>
-          <p class="cartoon-module__hint">生图列出文生图和改图。生视频列出文生视频、首尾帧、图生视频。这条镜头还没保存过工作流时，生视频默认是满血 H3 首尾帧 [RefMod]。带 [RefMod] 的工作流会把参考图和开头的角色锁定一起交给模型。选了首尾帧后要确认首帧；尾帧可以不传，不传就只按首帧生成。</p>
         </el-form-item>
         <el-form-item label="主景别">
           <el-select v-model="api.shotSizes" multiple collapse-tags :disabled="api.readOnly" style="width: 100%" placeholder="多选景别">
@@ -68,13 +72,17 @@ const api = inject('cartoonShotForm');
         <el-form-item v-if="api.conditionAssets.length || api.stageLineText" :label="api.media === 'video' ? '送给模型的提示词' : '这次的生成条件'">
           <el-input :model-value="api.conditionPreview" type="textarea" :rows="6" readonly />
         </el-form-item>
-        <el-form-item v-if="api.media === 'video'" label="时长（秒）">
+        <el-form-item v-if="api.media === 'video'">
+          <template #label>
+            <span class="form-field-label">时长（秒）<FormTip text="有视频提示词时，时长取时间轴结尾。提交时再按工作流帧率对齐。生图不用填。" /></span>
+          </template>
           <el-input-number v-model="api.durationSec" :min="0.5" :max="60" :step="0.5" :precision="1" />
-          <p class="cartoon-module__hint">有视频提示词时，时长取时间轴结尾。提交时再按工作流帧率对齐。生图不用填。</p>
         </el-form-item>
-        <el-form-item v-if="api.media === 'video'" label="脸部修复">
+        <el-form-item v-if="api.media === 'video'">
+          <template #label>
+            <span class="form-field-label">脸部修复<FormTip :text="TIP_FACE" /></span>
+          </template>
           <el-switch v-model="api.faceRefine" />
-          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
         </el-form-item>
         <p v-if="api.contractError" class="cartoon-module__hint is-error">{{ api.contractError }}</p>
         </el-tab-pane>

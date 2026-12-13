@@ -5,6 +5,7 @@ import RefModPacks from '../RefModPacks.vue';
 import AssetImageField from '../AssetImageField.vue';
 import AssetThumb from '../AssetThumb.vue';
 import CharacterVoiceField from '../CharacterVoiceField.vue';
+import FormTip from '../common/FormTip.vue';
 import RegionLoad from '../RegionLoad.vue';
 const api = inject('cartoonWorkbench');
 </script>
@@ -27,7 +28,7 @@ const api = inject('cartoonWorkbench');
             <el-button type="danger" plain :disabled="!api.assets.length" @click="api.clearAssets">一键清除</el-button>
           </div>
         </div>
-        <p class="cartoon-module__hint">自动生成只补还没有参考图的人物和场景。人物出面部特写和全身全景两张，场景出一张全景，都写入 RefMod，说明分别是【人脸、面部细节参考图】【全景人像参考图】【场景参考图】。重置会重画这一章的全部参考图并覆盖 RefMod。全流程不会重画已有图。点一行打开编辑。</p>
+        <p class="form-callout">自动生成只补还没有参考图的人物和场景。人物出面部特写和全身全景两张，场景出一张全景，都写入 RefMod，说明分别是【人脸、面部细节参考图】【全景人像参考图】【场景参考图】。重置会重画这一章的全部参考图并覆盖 RefMod。全流程不会重画已有图。点一行打开编辑。</p>
         <el-tabs v-model="api.assetTab" class="cartoon-asset-tabs">
           <el-tab-pane label="资产清单" name="list">
         <el-empty v-if="!api.assets.length" description="还没有资产" />
@@ -103,9 +104,11 @@ const api = inject('cartoonWorkbench');
                 <el-option label="转场" value="transition" />
               </el-select>
             </el-form-item>
-            <el-form-item class="is-wide" label="描述">
+            <el-form-item class="is-wide">
+              <template #label>
+                <span class="form-field-label">描述<FormTip v-if="[ 'character', 'scene', 'prop' ].includes(api.assetForm.kind)" text="描述按项目画风生成，不写多视角。人物会另出两张：面部特写【人脸、面部细节参考图】、全身全景【全景人像参考图】。场景只出一张全景【场景参考图】，画面里不出现人物。" /></span>
+              </template>
               <el-input v-model="api.assetForm.description" type="textarea" :rows="6" placeholder="这段文字就是生图提示词" />
-              <p v-if="[ 'character', 'scene', 'prop' ].includes(api.assetForm.kind)" class="cartoon-module__hint">描述按项目画风生成，不写多视角。人物会另出两张：面部特写【人脸、面部细节参考图】、全身全景【全景人像参考图】。场景只出一张全景【场景参考图】，画面里不出现人物。</p>
             </el-form-item>
             <template v-if="api.assetForm.kind === 'character'">
               <p class="cartoon-entry-label">角色</p>

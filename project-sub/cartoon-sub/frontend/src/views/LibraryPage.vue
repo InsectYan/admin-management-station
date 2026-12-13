@@ -3,7 +3,7 @@
     <template v-if="route.name === 'assets'" #extra>
       <el-button type="primary" @click="openRegister">公共资产登记</el-button>
     </template>
-    <p class="cartoon-module__hint">{{ page.hint }}</p>
+    <p class="form-callout">{{ page.hint }}</p>
     <p v-if="route.name === 'assets'" class="cartoon-module__hint">
       <router-link v-for="item in assetLinks" :key="item.kind" :to="`/assets/${item.kind}`">{{ item.label }}</router-link>
     </p>
@@ -57,7 +57,7 @@
     </el-table>
 
     <el-drawer v-model="voiceEditOpen" title="选择音色" size="520px" append-to-body>
-      <p class="cartoon-module__hint">{{ voiceEditRow?.name || '人物' }} 的音色。保存后，生成视频时如果工作流有音色入口，会把这条音色写进去。</p>
+      <p class="form-callout">{{ voiceEditRow?.name || '人物' }} 的音色。</p>
       <CharacterVoiceField v-model="voiceEditKey" />
       <template #footer>
         <div class="cartoon-drawer-footer__actions">
@@ -67,7 +67,6 @@
     </el-drawer>
 
     <el-drawer v-model="drawerOpen" title="公共资产登记" size="640px" append-to-body>
-      <p class="cartoon-module__hint">角色和场景默认作为公共资产。关闭公共标识后，需要绑定到一个已有项目。</p>
       <el-form label-position="top" class="cartoon-entry-form" @submit.prevent="createShared">
         <div class="cartoon-entry-grid">
           <el-form-item label="名称"><el-input v-model="shared.name" /></el-form-item>
@@ -83,7 +82,10 @@
           <el-form-item class="is-wide" label="描述">
             <el-input v-model="shared.description" type="textarea" :rows="2" />
           </el-form-item>
-          <el-form-item class="is-wide" label="公共资产">
+          <el-form-item class="is-wide">
+            <template #label>
+              <span class="form-field-label">公共资产<FormTip text="角色和场景默认作为公共资产。关闭公共标识后，需要绑定到一个已有项目。" /></span>
+            </template>
             <div class="cartoon-public-switch">
               <el-switch :model-value="shared.isPublic" :before-change="beforeDrawerPublic" />
               <span v-if="shared.isPublic">当前为公共资产</span>
@@ -110,10 +112,16 @@
       :close-on-click-modal="false"
       @closed="onBindClosed"
     >
-      <p class="cartoon-module__hint">关闭公共资产后，选择一个已有项目进行绑定。</p>
-      <el-select v-model="bindProjectId" filterable placeholder="选择项目" style="width: 100%">
-        <el-option v-for="item in projects" :key="item.id" :label="item.name" :value="item.id" />
-      </el-select>
+      <el-form label-position="top">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">项目<FormTip text="关闭公共资产后，选择一个已有项目进行绑定。" /></span>
+          </template>
+          <el-select v-model="bindProjectId" filterable placeholder="选择项目" style="width: 100%">
+            <el-option v-for="item in projects" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
       <template #footer>
         <el-button @click="cancelBind">取消</el-button>
         <el-button type="primary" :disabled="!bindProjectId" @click="confirmBind">绑定</el-button>
@@ -129,6 +137,7 @@ import { ElMessage } from 'element-plus';
 import PageShell from '../components/PageShell.vue';
 import AssetThumb from '../components/AssetThumb.vue';
 import CharacterVoiceField from '../components/CharacterVoiceField.vue';
+import FormTip from '../components/common/FormTip.vue';
 import { useRegionLoad } from '../lib/useRegionLoad.js';
 import { request } from '../services/apiConfig.js';
 

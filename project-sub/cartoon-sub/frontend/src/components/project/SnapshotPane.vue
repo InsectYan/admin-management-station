@@ -10,7 +10,7 @@ const api = inject('cartoonProjectDetail');
       <div class="cartoon-module cartoon-snap-source">
         <el-tabs v-model="api.snapSourceTab">
           <el-tab-pane label="从小说拉取" name="pull">
-            <p class="cartoon-module__hint">新项目按叙事工作台已发布的故事包版本拉取。旧项目仍可直接拉章节，并标记为未钉扎。</p>
+            <p class="form-callout">新项目按叙事工作台已发布的故事包版本拉取。旧项目仍可直接拉章节，并标记为未钉扎。</p>
             <el-form label-position="top">
               <el-form-item v-if="api.packageVersions.length" label="故事包版本">
                 <el-select v-model="api.packageVersion" placeholder="选择已发布版本" style="width: 100%" @change="api.onPackageVersion">

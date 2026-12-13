@@ -10,7 +10,7 @@
             <el-checkbox v-for="item in group.items" :key="item.value" :value="item.value">{{ item.name }}</el-checkbox>
           </div>
         </el-checkbox-group>
-        <p v-else class="precheck-preview-hint">画风列表还没读到。风格提示词可以手动填写。</p>
+        <p v-else class="form-callout">画风列表还没读到。风格提示词可以手动填写。</p>
       </el-form-item>
       <el-form-item v-for="group in classes" :key="group.key" class="precheck-preview-duration" :label="group.name">
         <el-checkbox-group
@@ -27,19 +27,24 @@
       <el-form-item class="precheck-preview-duration" label="产物名称">
         <el-input v-model="outputName" maxlength="80" placeholder="留空时使用「产物」。落库和下载名称是产物名称加种子" />
       </el-form-item>
-      <el-form-item class="precheck-preview-duration" label="双采">
+      <el-form-item class="precheck-preview-duration">
+        <template #label>
+          <span class="form-field-label">双采<FormTip text="只影响这一次预览。图片工作流会再采样一次；MiniMax H3 会在成片画面上按倍数放大。保存工作流后，卡通生成视频才沿用编辑页里的开关。" /></span>
+        </template>
         <div class="precheck-workflow-size">
           <el-switch v-model="dualOn" aria-label="开启双采" />
           <el-select v-if="dualOn" v-model="dualFactor" style="width: 140px">
             <el-option v-for="item in DUAL_SCALES" :key="item" :label="`${item} 倍`" :value="item" />
           </el-select>
         </div>
-        <p class="precheck-preview-hint">只影响这一次预览。图片工作流会再采样一次；MiniMax H3 会在成片画面上按倍数放大。保存工作流后，卡通生成视频才沿用编辑页里的开关。</p>
       </el-form-item>
     </el-form>
     <el-empty v-if="!fields.length && loaded" description="这份工作流没有可改的提示词或尺寸参数，仍可直接生成" />
     <el-form v-else label-position="top" class="precheck-preview-form">
-      <el-form-item v-if="showRefmod" class="precheck-preview-duration" label="检测包">
+      <el-form-item v-if="showRefmod" class="precheck-preview-duration">
+        <template #label>
+          <span class="form-field-label">检测包<FormTip :text="refmodHint" /></span>
+        </template>
         <el-select v-model="refmodIds" multiple placeholder="选择人物或场景" style="width: 100%">
           <el-option-group label="人物">
             <el-option v-for="pack in characterPacks" :key="pack.id" :label="`${pack.name}（${pack.image_count} 张）`" :value="pack.id" />
@@ -48,7 +53,6 @@
             <el-option v-for="pack in scenePacks" :key="pack.id" :label="`${pack.name}（${pack.image_count} 张）`" :value="pack.id" />
           </el-option-group>
         </el-select>
-        <p class="precheck-preview-hint precheck-preview-hint-picture">{{ refmodHint }}</p>
         <el-upload
           v-model:file-list="refFileList"
           class="precheck-image-upload"
@@ -66,14 +70,11 @@
       </el-form-item>
       <template v-for="field in fields" :key="field.id">
       <el-form-item
-        :label="field.tip ? undefined : field.label"
+        :label="fieldLabelTip(field) ? undefined : field.label"
         :class="{ 'precheck-preview-duration': field.type === 'duration' || field.type === 'image' || field.type === 'video' || (batchable && isSeedField(field)) || promptRow(field) }"
       >
-        <template v-if="field.tip" #label>
-          <span>{{ field.label }}</span>
-          <el-tooltip :content="field.hint" placement="top">
-            <el-icon class="precheck-tip"><QuestionFilled /></el-icon>
-          </el-tooltip>
+        <template v-if="fieldLabelTip(field)" #label>
+          <span class="form-field-label">{{ field.label }}<FormTip :text="fieldLabelTip(field)" /></span>
         </template>
         <template v-if="field.type === 'duration'">
           <el-input-number
@@ -86,7 +87,6 @@
             :value-on-clear="null"
             placeholder="留空沿用工作流帧数"
           />
-          <p class="precheck-preview-hint">{{ durationHint(field) }}</p>
         </template>
         <template v-else-if="field.type === 'image' || field.type === 'video'">
           <div class="precheck-image-field">
@@ -106,7 +106,6 @@
             >
               <el-button type="primary" plain>{{ field.type === 'video' ? '选择视频' : '选择图片' }}</el-button>
             </el-upload>
-            <p class="precheck-preview-hint">{{ field.spec }}</p>
           </div>
         </template>
         <div v-else-if="field.type === 'note'" class="precheck-preview-relation">
@@ -122,14 +121,12 @@
           <el-select v-model="field.value" style="width: 100%">
             <el-option v-for="item in field.options || []" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
-          <p class="precheck-preview-hint">{{ field.hint }}</p>
           <el-button size="small" :disabled="!workflowId" :loading="savingSize" @click="saveResolution(field)">保存分辨率</el-button>
         </template>
         <template v-else-if="samplerChoice(field)">
           <el-select v-model="field.value" filterable style="width: 100%">
             <el-option v-for="name in choiceOptions(field)" :key="name" :label="name" :value="name" />
           </el-select>
-          <p class="precheck-preview-hint">列表来自当前 ComfyUI。这里改的只影响这一次预览。</p>
         </template>
         <el-input v-else-if="field.type === 'text'" v-model="field.value" type="textarea" :rows="3" />
         <el-input-number
@@ -146,13 +143,14 @@
           @change="batchable && isSeedField(field) ? clearShownSeeds() : undefined"
         />
         <el-input v-else v-model="field.value" />
-        <p v-if="field.hint && !field.tip && field.type !== 'note'" class="precheck-preview-hint">{{ field.hint }}</p>
-        <p v-if="field.class_type === 'TextEncodeQwenImage21' && field.key === 'height'" class="precheck-preview-hint">宽度和高度都填了才按这个尺寸出图。都留 0 时，出图跟着分辨率和参考图比例。</p>
         <div v-if="batchable && field.id === primarySeedId && shownSeeds.length" class="precheck-preview-seeds">
           <span v-for="(code, index) in shownSeeds" :key="`${code}-${index}`" class="precheck-preview-seed">{{ shownSeeds.length > 1 ? `第 ${index + 1} ${batchUnit} ` : '' }}{{ code }}</span>
         </div>
       </el-form-item>
-      <el-form-item v-if="batchable && field.id === primarySeedId" label="批次">
+      <el-form-item v-if="batchable && field.id === primarySeedId">
+        <template #label>
+          <span class="form-field-label">批次<FormTip :text="batchHint()" /></span>
+        </template>
         <el-input-number
           v-model="batchCount"
           :min="1"
@@ -162,7 +160,6 @@
           :value-on-clear="1"
           @change="clearShownSeeds"
         />
-        <p class="precheck-preview-hint">{{ batchHint() }}</p>
       </el-form-item>
       </template>
     </el-form>
@@ -183,8 +180,8 @@
         <p class="precheck-preview-used__title">本次实际选项</p>
         <el-button size="small" :disabled="!focusRun || fillingBack" :loading="fillingBack" @click="fillBack">一键回填</el-button>
       </div>
-      <p v-if="!focusRun" class="precheck-preview-hint">生成之后，这里显示这次提交的参数和引用图片。</p>
-      <p v-else-if="!usedOptions.length" class="precheck-preview-hint">这次生成没有提示词以外的选项。</p>
+      <p v-if="!focusRun" class="form-callout">生成之后，这里显示这次提交的参数和引用图片。</p>
+      <p v-else-if="!usedOptions.length" class="form-callout">这次生成没有提示词以外的选项。</p>
       <ul v-else class="precheck-preview-options">
         <li v-for="(item, index) in usedOptions" :key="`${item.label}-${index}`" :class="{ 'is-media': item.images && item.images.length }">
           <span>{{ item.label }}</span>
@@ -211,8 +208,8 @@
         <el-button size="small" :disabled="!focusRun || fillingBack" :loading="fillingBack" @click="fillBack">一键回填</el-button>
       </div>
       <p v-if="usedTitle" class="precheck-preview-hint">产物 {{ usedTitle }}</p>
-      <p v-if="!focusRun" class="precheck-preview-hint">生成之后，这里显示实际交给 ComfyUI 的提示词，包括自动拼上的风格描述。</p>
-      <p v-else-if="!usedPrompts.length" class="precheck-preview-hint">这次生成没有文本提示词。</p>
+      <p v-if="!focusRun" class="form-callout">生成之后，这里显示实际交给 ComfyUI 的提示词，包括自动拼上的风格描述。</p>
+      <p v-else-if="!usedPrompts.length" class="form-callout">这次生成没有文本提示词。</p>
       <ul v-else>
         <li v-for="item in usedPrompts" :key="item.label">
           <span>{{ item.label }}</span>
@@ -275,7 +272,7 @@
     <el-dialog v-model="snapshotOpen" :title="snapshotTitle" width="760px" append-to-body destroy-on-close>
       <el-tabs v-model="snapshotTab">
         <el-tab-pane label="本次实际选项" name="options">
-          <p v-if="!snapshotOptions.length" class="precheck-preview-hint">这次生成没有提示词以外的选项。</p>
+          <p v-if="!snapshotOptions.length" class="form-callout">这次生成没有提示词以外的选项。</p>
           <ul v-else class="precheck-preview-options precheck-snapshot-list">
             <li v-for="(item, index) in snapshotOptions" :key="`${item.label}-${index}`" :class="{ 'is-media': item.images && item.images.length }">
               <span>{{ item.label }}</span>
@@ -298,7 +295,7 @@
         </el-tab-pane>
         <el-tab-pane label="本次实际提示词" name="prompts">
           <p v-if="snapshotProduct" class="precheck-preview-hint">产物 {{ snapshotProduct }}</p>
-          <p v-if="!snapshotPrompts.length" class="precheck-preview-hint">这次生成没有文本提示词。</p>
+          <p v-if="!snapshotPrompts.length" class="form-callout">这次生成没有文本提示词。</p>
           <ul v-else class="precheck-snapshot-list">
             <li v-for="item in snapshotPrompts" :key="item.label">
               <span>{{ item.label }}</span>
@@ -315,6 +312,7 @@
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import MediaFileList from './MediaFileList.vue';
+import FormTip from './FormTip.vue';
 import { QuestionFilled } from '@element-plus/icons-vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 
@@ -502,6 +500,18 @@ function imageWorkflow(graph) {
 }
 function clearShownSeeds() {
   shownSeeds.value = [];
+}
+function fieldLabelTip(field) {
+  if (!field || field.type === 'note') return '';
+  const parts = [];
+  if (field.type === 'duration') parts.push(durationHint(field));
+  else if ((field.type === 'image' || field.type === 'video') && field.spec) parts.push(field.spec);
+  else if (samplerChoice(field)) parts.push('列表来自当前 ComfyUI。这里改的只影响这一次预览。');
+  if (field.hint && field.type !== 'duration') parts.push(field.hint);
+  if (field.class_type === 'TextEncodeQwenImage21' && field.key === 'height') {
+    parts.push('宽度和高度都填了才按这个尺寸出图。都留 0 时，出图跟着分辨率和参考图比例。');
+  }
+  return parts.filter((text, index) => text && parts.indexOf(text) === index).join('');
 }
 function batchHint() {
   const unit = batchUnit.value;
@@ -1199,7 +1209,7 @@ onUnmounted(stop);
 .precheck-preview-relation {
   display: grid;
   gap: 6px;
-  margin: 0;
+  margin: 12px 0;
   padding: 10px 12px;
   border-radius: 8px;
   background: #f3f7f4;

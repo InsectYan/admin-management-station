@@ -1,6 +1,6 @@
 <template>
   <div>
-    <p class="cartoon-module__hint">文案只存在这个视频项目里，不会在叙事工作台新建作品。</p>
+    <p class="form-callout">文案只存在这个视频项目里，不会在叙事工作台新建作品。</p>
     <el-form label-position="top" class="cartoon-entry-form" @submit.prevent="save">
       <el-form-item label="标题"><el-input v-model="form.title" /></el-form-item>
       <el-form-item label="正文"><el-input v-model="form.body" type="textarea" :rows="5" /></el-form-item>

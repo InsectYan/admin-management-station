@@ -16,53 +16,69 @@
             <el-form-item label="建议显存（GB）">
               <el-input v-model="suggestedVram" placeholder="留空表示不限制" />
             </el-form-item>
-            <el-form-item v-if="showSize && h3Image" class="precheck-workflow-steps" label="分辨率">
+            <el-form-item v-if="showSize && h3Image" class="precheck-workflow-steps">
+              <template #label>
+                <span class="form-field-label">分辨率<FormTip text="约 1MP 从 1024 和 1344×768 起，2048 约 4MP，4096 约 16MP。图生图可以跟随要改的图。改完后点保存，预览和之后的生成才用新尺寸。" /></span>
+              </template>
               <el-select v-model="sizeChoice" style="width: 280px" @change="writeSizeChoice">
                 <el-option v-for="item in h3SizeOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
-              <p class="precheck-module__hint">约 1MP 从 1024 和 1344×768 起，2048 约 4MP，4096 约 16MP。图生图可以跟随要改的图。改完后点保存，预览和之后的生成才用新尺寸。</p>
             </el-form-item>
-            <el-form-item v-else-if="showSize" class="precheck-workflow-steps" label="出图尺寸">
+            <el-form-item v-else-if="showSize" class="precheck-workflow-steps">
+              <template #label>
+                <span class="form-field-label">出图尺寸<FormTip text="宽和高分开记在工作流里。封面可以用 768×1024，横版视频可以用 1344×768。Qwen-Image 2.1 按这里的宽高出图，参考图仍按较长边缩放。" /></span>
+              </template>
               <div class="precheck-workflow-size">
                 <el-input-number v-model="width" :min="64" :max="4096" :step="32" :controls="false" @change="writeSize" />
                 <span>×</span>
                 <el-input-number v-model="height" :min="64" :max="4096" :step="32" :controls="false" @change="writeSize" />
               </div>
-              <p class="precheck-module__hint">宽和高分开记在工作流里。封面可以用 768×1024，横版视频可以用 1344×768。Qwen-Image 2.1 按这里的宽高出图，参考图仍按较长边缩放。</p>
             </el-form-item>
-            <el-form-item v-if="stepNodeIds.length" class="precheck-workflow-steps" label="默认步数">
+            <el-form-item v-if="stepNodeIds.length" class="precheck-workflow-steps">
+              <template #label>
+                <span class="form-field-label">默认步数<FormTip text="写入采样器的 steps。Z-Image Turbo 和 Qwen-Image 2.1 Turbo 用 8 步，Qwen-Image 2.1 用 25 步。MiniMax H3 生图是 6 步蒸馏，噪声表用生图自己的 6 档，步数保持 6。预览里还可以临时改这一次的步数。" /></span>
+              </template>
               <el-input-number v-model="steps" :min="1" :max="50" :step="1" :controls="false" @change="writeSteps" />
-              <p class="precheck-module__hint">写入采样器的 steps。Z-Image Turbo 和 Qwen-Image 2.1 Turbo 用 8 步，Qwen-Image 2.1 用 25 步。MiniMax H3 生图是 6 步蒸馏，噪声表用生图自己的 6 档，步数保持 6。预览里还可以临时改这一次的步数。</p>
             </el-form-item>
-            <el-form-item v-for="item in choiceTargets" :key="`${item.id}:${item.key}`" class="precheck-workflow-steps" :label="choiceLabel(item)">
+            <el-form-item v-for="item in choiceTargets" :key="`${item.id}:${item.key}`" class="precheck-workflow-steps">
+              <template #label>
+                <span class="form-field-label">{{ choiceLabel(item) }}<FormTip :text="`选项来自当前 ComfyUI 的 ${item.classType}。改完后点保存，之后的生成才用新选项。预览里改的只影响这一次。`" /></span>
+              </template>
               <el-select :model-value="item.value" filterable style="width: 280px" @change="value => writeChoice(item, value)">
                 <el-option v-for="name in choiceOptions(item)" :key="name" :label="name" :value="name" />
               </el-select>
-              <p class="precheck-module__hint">选项来自当前 ComfyUI 的 {{ item.classType }}。改完后点保存，之后的生成才用新选项。预览里改的只影响这一次。</p>
             </el-form-item>
-            <el-form-item v-if="fpsTargets.length" class="precheck-workflow-steps" label="每秒帧数">
+            <el-form-item v-if="fpsTargets.length" class="precheck-workflow-steps">
+              <template #label>
+                <span class="form-field-label">每秒帧数<FormTip text="写入成片节点的每秒帧数。预览里填写生成时间时，按这个数把秒数换成帧数。MiniMax H3 常用 24，Wan 常用 8。" /></span>
+              </template>
               <el-input-number v-model="fps" :min="1" :max="120" :step="1" :precision="0" :controls="false" @change="writeFps" />
-              <p class="precheck-module__hint">写入成片节点的每秒帧数。预览里填写生成时间时，按这个数把秒数换成帧数。MiniMax H3 常用 24，Wan 常用 8。</p>
             </el-form-item>
-            <el-form-item v-for="item in loraTargets" :key="item.id" class="precheck-workflow-steps" :label="loraLabel(item)">
+            <el-form-item v-for="item in loraTargets" :key="item.id" class="precheck-workflow-steps">
+              <template #label>
+                <span class="form-field-label">{{ loraLabel(item) }}<FormTip :text="`写入这个 LoRA 节点的 strength_model。0 等于不施加，1 是训练时的满强度。改完后点保存，之后的生成才用新数值。${item.file.includes('detailed_penis') ? '这颗的训练触发词是 Pen15，提示词里写上才会按训练方式出现。' : ''}`" /></span>
+              </template>
               <el-input-number :model-value="loraStrength[item.id]" :min="0" :max="2" :step="0.05" :precision="2" :controls="false" @change="value => writeLora(item.id, value)" />
-              <p class="precheck-module__hint">写入这个 LoRA 节点的 strength_model。0 等于不施加，1 是训练时的满强度。改完后点保存，之后的生成才用新数值。<template v-if="item.file.includes('detailed_penis')">这颗的训练触发词是 Pen15，提示词里写上才会按训练方式出现。</template></p>
             </el-form-item>
-            <el-form-item class="precheck-workflow-steps" label="双采">
+            <el-form-item class="precheck-workflow-steps">
+              <template #label>
+                <span class="form-field-label">双采<FormTip text="默认关闭。图片工作流开启后先采样，再按倍数放大潜空间并采样第二次。MiniMax H3 的采样画布有上限，第二次扩散不会把画面采得更大，开启后改为采样完成再按倍数放大成片画面。卡通生成视频走已保存的这份配置。" /></span>
+              </template>
               <div class="precheck-workflow-size">
                 <el-switch v-model="dualSample" aria-label="开启双采" />
                 <el-select v-if="dualSample" v-model="dualScale" style="width: 140px">
                   <el-option v-for="item in DUAL_SCALES" :key="item" :label="`${item} 倍`" :value="item" />
                 </el-select>
               </div>
-              <p class="precheck-module__hint">默认关闭。图片工作流开启后先采样，再按倍数放大潜空间并采样第二次。MiniMax H3 的采样画布有上限，第二次扩散不会把画面采得更大，开启后改为采样完成再按倍数放大成片画面。卡通生成视频走已保存的这份配置。</p>
             </el-form-item>
-            <el-form-item class="precheck-workflow-steps" label="基础提示词规则">
+            <el-form-item class="precheck-workflow-steps">
+              <template #label>
+                <span class="form-field-label">基础提示词规则<FormTip text="有内容时，这条工作流每次生成都会把这段接在正向提示词末尾。画风仍拼在前面。留空就只提交原来的提示词。规则跟工作流走，换工作流或换模型时改这里，不用改项目。" /></span>
+              </template>
               <el-input v-model="promptRule" type="textarea" :rows="4" placeholder="留空则不追加" />
-              <p class="precheck-module__hint">有内容时，这条工作流每次生成都会把这段接在正向提示词末尾。画风仍拼在前面。留空就只提交原来的提示词。规则跟工作流走，换工作流或换模型时改这里，不用改项目。</p>
             </el-form-item>
             <div v-if="slots.length" class="precheck-workflow-models">
-              <p class="precheck-module__hint">模型来自当前 ComfyUI 已加载的列表。有子目录时逐级选到文件。改完后点保存，工作流才换成新模型。</p>
+              <p class="form-callout">模型来自当前 ComfyUI 已加载的列表。有子目录时逐级选到文件。改完后点保存，工作流才换成新模型。</p>
               <el-form-item v-for="slot in slots" :key="`${slot.id}:${slot.key}`" :label="slotLabel(slot)">
                 <ModelCascader :folder="slot.folder" :model-value="slot.value" @update:model-value="value => writeModel(slot, value)" />
               </el-form-item>
@@ -79,7 +95,7 @@
       </el-tab-pane>
       <el-tab-pane label="预览" name="preview">
         <div class="precheck-module">
-          <p class="precheck-module__hint">改提示词、宽高或时长。每次生成都会留下一条，可以删除。</p>
+          <p class="form-callout">改提示词、宽高或时长。每次生成都会留下一条，可以删除。</p>
           <WorkflowPreview :workflow-id="workflowId" :api-json="previewJson" :refmod="name.includes('[RefMod]')" :dual-sample="dualSample" :dual-scale="dualScale" @saved="onPreviewSaved" />
         </div>
       </el-tab-pane>
@@ -95,6 +111,7 @@ import PageShell from '../components/PageShell.vue';
 import DependencyCheck from '../components/DependencyCheck.vue';
 import WorkflowPreview from '../components/WorkflowPreview.vue';
 import ModelCascader from '../components/ModelCascader.vue';
+import FormTip from '../components/FormTip.vue';
 import { request } from '../services/apiConfig.js';
 import { WORKFLOW_CATEGORIES } from '../lib/workflowCategory.js';
 import { FOLDER_LABEL, modelSlots } from '../lib/modelFolders.js';

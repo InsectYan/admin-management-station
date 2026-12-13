@@ -70,7 +70,7 @@
           </dl>
           <section class="cartoon-module">
             <h3 class="cartoon-module__title">壳上登记的成员</h3>
-            <p class="cartoon-module__hint">这是主应用里登记的项目访问成员，只有账号和角色。视频项目不在这里加人，只把名单读出来展示。</p>
+            <p class="form-callout">这是主应用里登记的项目访问成员，只有账号和角色。视频项目不在这里加人，只把名单读出来展示。</p>
             <el-alert v-if="shellNote" type="info" :title="shellNote" show-icon :closable="false" />
             <el-empty v-else-if="!shellMembers.length" description="壳上还没有登记这个项目的成员" />
             <el-table v-else :data="shellMembers" size="small">

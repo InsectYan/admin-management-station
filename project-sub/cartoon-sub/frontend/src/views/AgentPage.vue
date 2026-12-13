@@ -1,6 +1,6 @@
 <template>
   <PageShell title="Agent" :loading="loading">
-    <p class="cartoon-module__hint">这里查看各内容类型已经保存的角色参数。没有 Skill 的角色不能启用。修改仍在流水线页完成。</p>
+    <p class="form-callout">这里查看各内容类型已经保存的角色参数。没有 Skill 的角色不能启用。修改仍在流水线页完成。</p>
     <el-select v-model="contentType" style="width: 180px" @change="load">
       <el-option v-for="item in CONTENT_TYPES" :key="item.id" :label="item.label" :value="item.id" />
     </el-select>

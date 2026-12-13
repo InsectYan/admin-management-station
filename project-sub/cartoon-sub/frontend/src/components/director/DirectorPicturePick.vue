@@ -12,7 +12,7 @@
     >
       <el-option v-for="asset in visibleAssets" :key="asset.id" :label="asset.name" :value="asset.id" />
     </el-select>
-    <p class="cartoon-module__hint">已勾 {{ selectedCount }} 张，提交时最多带 9 张。</p>
+    <p class="form-callout">已勾 {{ selectedCount }} 张，提交时最多带 9 张。</p>
     <p v-if="!shownAssets.length" class="cartoon-module__hint">还没有选中资产。</p>
     <div v-for="asset in shownAssets" :key="asset.id" class="director-picks__asset">
       <p>{{ asset.name }}</p>

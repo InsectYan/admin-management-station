@@ -1,10 +1,12 @@
 <script setup>
 import { inject } from 'vue';
 import { canMake } from '../../lib/appAccess.js';
+import { TIP_FACE, TIP_TAIL } from '../../lib/formTips.js';
 import CartoonMarkdown from '../CartoonMarkdown.vue';
 import ShotGeneratePage from '../../views/ShotGeneratePage.vue';
 import RegionLoad from '../RegionLoad.vue';
 import PromptDraftForm from '../PromptDraftForm.vue';
+import FormTip from '../common/FormTip.vue';
 const api = inject('cartoonProjectDetail');
 </script>
 
@@ -38,10 +40,16 @@ const api = inject('cartoonProjectDetail');
       </template>
     </el-drawer>
     <el-dialog v-model="api.shotMoveOpen" title="调整顺序" width="480px" append-to-body>
-      <p class="cartoon-module__hint">把 {{ api.shotMoveCode }} 放到所选镜头的下一个。镜头编号不变。</p>
-      <el-select v-model="api.shotMoveAfter" filterable placeholder="选择镜头" style="width: 100%">
-        <el-option v-for="row in api.shotMoveTargets" :key="row.id" :label="api.shotPickLabel(row)" :value="row.id" />
-      </el-select>
+      <el-form label-position="top">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">放到这个镜头后面<FormTip :text="`把 ${api.shotMoveCode} 放到所选镜头的下一个。镜头编号不变。`" /></span>
+          </template>
+          <el-select v-model="api.shotMoveAfter" filterable placeholder="选择镜头" style="width: 100%">
+            <el-option v-for="row in api.shotMoveTargets" :key="row.id" :label="api.shotPickLabel(row)" :value="row.id" />
+          </el-select>
+        </el-form-item>
+      </el-form>
       <template #footer>
         <el-button @click="api.shotMoveOpen = false">取消</el-button>
         <el-button type="primary" :disabled="!canMake() || !api.shotMoveAfter" @click="api.confirmShotMove">确定</el-button>
@@ -55,7 +63,10 @@ const api = inject('cartoonProjectDetail');
             <el-option label="尾帧" value="end" />
           </el-select>
         </el-form-item>
-        <el-form-item label="生图工作流">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">生图工作流<FormTip text="文生图和图生图都会列出来。反推和改图不在这里。" /></span>
+          </template>
           <el-select v-model="api.frameBoardWorkflowId" filterable placeholder="选择生图工作流" style="width: 100%" :loading="api.frameBoardLoading" @change="api.syncFrameBoardSize">
             <el-option-group label="文生图">
               <el-option v-for="item in api.frameBoardTextWorkflows" :key="`board-text-${item.id}`" :label="item.name" :value="item.id" />
@@ -64,7 +75,6 @@ const api = inject('cartoonProjectDetail');
               <el-option v-for="item in api.frameBoardEditWorkflows" :key="`board-edit-${item.id}`" :label="item.name" :value="item.id" />
             </el-option-group>
           </el-select>
-          <p class="cartoon-module__hint">文生图和图生图都会列出来。反推和改图不在这里。</p>
         </el-form-item>
         <el-form-item :label="api.frameBoardH3 ? '分辨率' : '宽高'">
           <el-select v-if="api.frameBoardH3" v-model="api.frameBoardSizeChoice" filterable style="width: 100%">
@@ -123,7 +133,7 @@ const api = inject('cartoonProjectDetail');
       </template>
     </el-drawer>
     <el-dialog v-model="api.snapshotDeleteOpen" title="批量删除" width="560px" append-to-body :close-on-click-modal="false">
-      <p class="cartoon-module__hint">删除选中的快照，并一起去掉这些快照上的剧本、场次、镜头、提示词和产物。正在执行的快照不能删。</p>
+      <p class="form-callout">删除选中的快照，并一起去掉这些快照上的剧本、场次、镜头、提示词和产物。正在执行的快照不能删。</p>
       <el-form label-position="top">
         <el-form-item label="快照">
           <el-select v-model="api.snapshotDeleteIds" multiple filterable collapse-tags placeholder="选择快照" style="width: 100%">
@@ -137,7 +147,7 @@ const api = inject('cartoonProjectDetail');
       </template>
     </el-dialog>
     <el-dialog v-model="api.batchOpen" :title="api.batchMode === 'video' ? '批量视频' : '批量生成'" width="640px" append-to-body :close-on-click-modal="false">
-      <p class="cartoon-module__hint">按所选快照一轮一轮做。一个快照里勾选的步骤全部结束，才开始下一个快照。</p>
+      <p class="form-callout">按所选快照一轮一轮做。一个快照里勾选的步骤全部结束，才开始下一个快照。</p>
       <el-form label-position="top">
         <el-form-item label="快照">
           <el-select v-model="api.batchImportIds" multiple filterable collapse-tags placeholder="选择快照" style="width: 100%">
@@ -171,9 +181,11 @@ const api = inject('cartoonProjectDetail');
             <el-input-number v-model="api.batchVideoHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
           </div>
         </el-form-item>
-        <el-form-item v-if="api.batchSteps.includes('video')" label="脸部修复">
+        <el-form-item v-if="api.batchSteps.includes('video')">
+          <template #label>
+            <span class="form-field-label">脸部修复<FormTip :text="TIP_FACE" /></span>
+          </template>
           <el-switch v-model="api.batchFace" />
-          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -197,7 +209,7 @@ const api = inject('cartoonProjectDetail');
       <el-empty v-if="!api.promptFailLoading && !api.promptFailRows.length" description="没有失败记录" />
     </el-dialog>
     <el-dialog v-model="api.videoAutoOpen" title="自动生成视频" width="480px" :close-on-click-modal="false">
-      <p class="cartoon-module__hint">本次只执行下拉框里勾选的镜头，并按镜头顺序排列。每个镜头用自己已经挂上的生视频工作流。首帧先用指定首帧，没有再用上镜尾帧，都没有才按首尾帧工作流生成。尾帧先用指定尾帧，没有才按下面的选项决定要不要生成。任务开始后，再改镜头上的工作流，不会影响这一轮。</p>
+      <p class="form-callout">本次只执行下拉框里勾选的镜头，并按镜头顺序排列。每个镜头用自己已经挂上的生视频工作流。首帧先用指定首帧，没有再用上镜尾帧，都没有才按首尾帧工作流生成。尾帧先用指定尾帧，没有才按下面的选项决定要不要生成。任务开始后，再改镜头上的工作流，不会影响这一轮。</p>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="镜头ID">
           <el-select
@@ -221,34 +233,42 @@ const api = inject('cartoonProjectDetail');
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="是否生成尾帧">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">是否生成尾帧<FormTip :text="TIP_TAIL" /></span>
+          </template>
           <el-checkbox v-model="api.videoAutoGenerateEnd">生成尾帧</el-checkbox>
-          <p class="cartoon-module__hint">有指定尾帧就用指定尾帧，这一轮不再生成尾帧。没有指定尾帧时，勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不传尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
         </el-form-item>
-        <el-form-item label="脸部修复">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">脸部修复<FormTip :text="TIP_FACE" /></span>
+          </template>
           <el-switch v-model="api.videoAutoFace" />
-          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
         </el-form-item>
       </el-form>
-      <p class="cartoon-module__hint">{{ api.videoAutoHint }}</p>
+      <p v-if="api.videoAutoHint" class="form-callout">{{ api.videoAutoHint }}</p>
       <template #footer>
         <el-button @click="api.videoAutoOpen = false">取消</el-button>
         <el-button type="primary" :disabled="!api.videoAutoIds.length" @click="api.confirmVideoAuto">开始生成</el-button>
       </template>
     </el-dialog>
     <el-dialog v-model="api.allResetOpen" class="cartoon-dialog" title="重置全自动" width="480px" append-to-body :close-on-click-modal="false">
-          <p class="cartoon-module__hint">会重写当前快照里每一条镜头的提示词，已经写好的也会覆盖。然后按下面的次数，用每个镜头自己挂的生视频工作流重新生成。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。重置只是这一轮视频从 0 条重新计，不改工作流。首帧先用指定首帧，没有再用上镜尾帧。尾帧先用指定尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
+          <p class="form-callout">会重写当前快照里每一条镜头的提示词，已经写好的也会覆盖。然后按下面的次数，用每个镜头自己挂的生视频工作流重新生成。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。重置只是这一轮视频从 0 条重新计，不改工作流。首帧先用指定首帧，没有再用上镜尾帧。尾帧先用指定尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="每个镜头的生成次数">
           <el-input-number v-model="api.allResetCount" :min="1" :max="8" :step="1" :precision="0" controls-position="right" />
         </el-form-item>
-        <el-form-item label="是否生成尾帧">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">是否生成尾帧<FormTip :text="TIP_TAIL" /></span>
+          </template>
           <el-checkbox v-model="api.allResetGenerateEnd">生成尾帧</el-checkbox>
-          <p class="cartoon-module__hint">有指定尾帧就用指定尾帧，这一轮不再生成尾帧。没有指定尾帧时，勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不传尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
         </el-form-item>
-        <el-form-item label="脸部修复">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">脸部修复<FormTip :text="TIP_FACE" /></span>
+          </template>
           <el-switch v-model="api.allResetFace" />
-          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -257,16 +277,21 @@ const api = inject('cartoonProjectDetail');
       </template>
     </el-dialog>
     <el-dialog v-model="api.videoResetOpen" class="cartoon-dialog" title="重新生成视频" width="480px" append-to-body :close-on-click-modal="false">
-          <p class="cartoon-module__hint">会给当前快照里每一条镜头按次数，用各自已经挂上的生视频工作流再生成。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。重置只是这一轮视频从 0 条重新计，不改工作流。首帧先用指定首帧，没有再用上镜尾帧。尾帧先用指定尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
+          <p class="form-callout">会给当前快照里每一条镜头按次数，用各自已经挂上的生视频工作流再生成。次数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。重置只是这一轮视频从 0 条重新计，不改工作流。首帧先用指定首帧，没有再用上镜尾帧。尾帧先用指定尾帧。已经有的视频会保留。这一轮新视频接在已有尾帧后面，下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。</p>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="每个镜头的生成次数">
           <el-input-number v-model="api.videoResetCount" :min="1" :max="8" :step="1" :precision="0" controls-position="right" />
         </el-form-item>
-        <el-form-item label="是否生成尾帧">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">是否生成尾帧<FormTip :text="TIP_TAIL" /></span>
+          </template>
           <el-checkbox v-model="api.videoResetGenerateEnd">生成尾帧</el-checkbox>
-          <p class="cartoon-module__hint">有指定尾帧就用指定尾帧，这一轮不再生成尾帧。没有指定尾帧时，勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不传尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
         </el-form-item>
-        <el-form-item label="首尾帧生图工作流">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">首尾帧生图工作流<FormTip text="可以不选。选了只决定这一轮补首尾帧用哪条生图工作流，不改镜头上已经挂好的生视频工作流。" /></span>
+          </template>
           <el-select v-model="api.videoResetFrameId" clearable filterable placeholder="不选则沿用上次的首尾帧工作流" style="width: 100%" :loading="api.videoResetLoading">
             <el-option-group label="文生图">
               <el-option v-for="item in api.videoResetTextWorkflows" :key="`reset-text-${item.id}`" :label="item.name" :value="item.id" />
@@ -275,11 +300,12 @@ const api = inject('cartoonProjectDetail');
               <el-option v-for="item in api.videoResetEditWorkflows" :key="`reset-edit-${item.id}`" :label="item.name" :value="item.id" />
             </el-option-group>
           </el-select>
-          <p class="cartoon-module__hint">可以不选。选了只决定这一轮补首尾帧用哪条生图工作流，不改镜头上已经挂好的生视频工作流。</p>
         </el-form-item>
-        <el-form-item label="脸部修复">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">脸部修复<FormTip :text="TIP_FACE" /></span>
+          </template>
           <el-switch v-model="api.videoResetFace" />
-          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -296,12 +322,15 @@ const api = inject('cartoonProjectDetail');
       </div>
     </el-dialog>
     <el-dialog v-model="api.fullAutoOpen" class="cartoon-dialog" title="全流程" width="560px" append-to-body :close-on-click-modal="false">
-      <p class="cartoon-module__hint">这次会按顺序做到视频。人物出两张参考图：面部特写和全身全景。场景出一张全景，不再出多视角。每个镜头用自己已经挂上的生视频工作流，这里不另选。</p>
-      <el-checkbox v-model="api.fullAutoFresh">全新</el-checkbox>
-      <p v-if="api.fullAutoFresh" class="cartoon-module__hint">勾选后会重新生成剧本、分镜、提示词、首尾帧和视频。已经有设定图的资产会保留，不会重画，也不会改已有说明。</p>
-      <p v-else class="cartoon-module__hint">不勾选时，已经有的剧本、分镜、提示词和图片会跳过。每个镜头已有的视频少于下面的条数时，会补到这个条数。</p>
-      <p v-if="api.fullAutoFresh && api.fullAutoShotCount" class="cartoon-module__hint">当前快照已有 {{ api.fullAutoShotCount }} 条分镜，开始后会按新剧本替换。</p>
+      <p class="form-callout">这次会按顺序做到视频。人物出两张参考图：面部特写和全身全景。场景出一张全景，不再出多视角。每个镜头用自己已经挂上的生视频工作流，这里不另选。</p>
       <el-form label-position="top">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">全新<FormTip :text="api.fullAutoFresh ? '勾选后会重新生成剧本、分镜、提示词、首尾帧和视频。已经有设定图的资产会保留，不会重画，也不会改已有说明。' : '不勾选时，已经有的剧本、分镜、提示词和图片会跳过。每个镜头已有的视频少于下面的条数时，会补到这个条数。'" /></span>
+          </template>
+          <el-checkbox v-model="api.fullAutoFresh">重新生成已有内容</el-checkbox>
+        </el-form-item>
+        <p v-if="api.fullAutoFresh && api.fullAutoShotCount" class="form-callout">当前快照已有 {{ api.fullAutoShotCount }} 条分镜，开始后会按新剧本替换。</p>
         <el-form-item label="人物和场景设定图">
           <el-select v-model="api.fullAutoAssetId" filterable placeholder="选择生图工作流" style="width: 100%" :loading="api.fullAutoLoading" @change="api.syncFullAutoSize('asset')">
             <el-option v-for="item in api.fullAutoTextWorkflows" :key="`asset-${item.id}`" :label="item.name" :value="item.id" />
@@ -313,7 +342,10 @@ const api = inject('cartoonProjectDetail');
             <el-input-number v-model="api.fullAutoAssetHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
           </div>
         </el-form-item>
-        <el-form-item label="首尾帧">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">首尾帧<FormTip :text="api.fullAutoFrameRefCap ? `这条图生图最多 ${api.fullAutoFrameRefCap} 张参考图。生成首尾帧时，会先补齐这一镜需要的人物和场景设定图，再按这个上限送进去，人物优先，场景占最后一格。` : (api.fullAutoFrameId ? '这条是文生图，首尾帧只按提示词生成，不使用参考图。' : '')" /></span>
+          </template>
           <el-select v-model="api.fullAutoFrameId" filterable placeholder="选择生图工作流" style="width: 100%" :loading="api.fullAutoLoading" @change="api.syncFullAutoSize('frame')">
             <el-option-group label="文生图">
               <el-option v-for="item in api.fullAutoTextWorkflows" :key="`frame-text-${item.id}`" :label="item.name" :value="item.id" />
@@ -322,8 +354,6 @@ const api = inject('cartoonProjectDetail');
               <el-option v-for="item in api.fullAutoEditWorkflows" :key="`frame-edit-${item.id}`" :label="item.name" :value="item.id" />
             </el-option-group>
           </el-select>
-          <p v-if="api.fullAutoFrameRefCap" class="cartoon-module__hint">这条图生图最多 {{ api.fullAutoFrameRefCap }} 张参考图。生成首尾帧时，会先补齐这一镜需要的人物和场景设定图，再按这个上限送进去，人物优先，场景占最后一格。</p>
-          <p v-else-if="api.fullAutoFrameId" class="cartoon-module__hint">这条是文生图，首尾帧只按提示词生成，不使用参考图。</p>
           <div class="cartoon-full-size">
             <span>宽</span>
             <el-input-number v-model="api.fullAutoFrameWidth" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
@@ -331,18 +361,23 @@ const api = inject('cartoonProjectDetail');
             <el-input-number v-model="api.fullAutoFrameHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
           </div>
         </el-form-item>
-        <el-form-item label="每个镜头的视频条数">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">每个镜头的视频条数<FormTip :text="api.fullAutoFresh ? '每个镜头这一轮新生成这么多条，接在已有视频后面。条数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。没有对应尾帧时再单独生成首帧。' : '每个镜头这一轮生成这么多条视频，默认 1 条，最多 8 条。条数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。没有指定首帧时，从已有视频的下一条开始接上一镜同序号尾帧。尾帧不够的那一条再单独生成首帧，不占用指定首帧。'" /></span>
+          </template>
           <el-input-number v-model="api.fullAutoVideoCount" :min="1" :max="8" :step="1" :precision="0" controls-position="right" />
-          <p v-if="api.fullAutoFresh" class="cartoon-module__hint">每个镜头这一轮新生成这么多条，接在已有视频后面。条数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。下一镜用上一镜这一轮新尾帧，也就是全部尾帧的最后几条。没有对应尾帧时再单独生成首帧。</p>
-          <p v-else class="cartoon-module__hint">每个镜头这一轮生成这么多条视频，默认 1 条，最多 8 条。条数大于 1 时，先让全部镜头各生成一条，这一轮走完再开始下一条。没有指定首帧时，从已有视频的下一条开始接上一镜同序号尾帧。尾帧不够的那一条再单独生成首帧，不占用指定首帧。</p>
         </el-form-item>
-        <el-form-item label="是否生成尾帧">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">是否生成尾帧<FormTip :text="TIP_TAIL" /></span>
+          </template>
           <el-checkbox v-model="api.fullAutoGenerateEnd">生成尾帧</el-checkbox>
-          <p class="cartoon-module__hint">有指定尾帧就用指定尾帧，这一轮不再生成尾帧。没有指定尾帧时，勾选后按工作流生成这一镜尾帧，交给视频，并作为下一镜的上镜尾帧。不勾选则不传尾帧，视频完成后截取成片最后一帧，作为下一镜的上镜尾帧。</p>
         </el-form-item>
-        <el-form-item label="脸部修复">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">脸部修复<FormTip :text="TIP_FACE" /></span>
+          </template>
           <el-switch v-model="api.fullAutoFace" />
-          <p class="cartoon-module__hint">打开后，视频解码出来先修脸再合成。关掉则解码结果直接合成。导演台仍用自己的开关。</p>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -377,12 +412,15 @@ const api = inject('cartoonProjectDetail');
       />
     </el-dialog>
     <el-dialog v-model="api.promoteVisible" title="提升到叙事工作台" width="520px">
-      <p class="cartoon-module__hint">镜头对白是拆分进生产稿的句子，可以已经和小说不一样。原句必须是钉扎章节里的一整句，改后才是要写回小说的新句子。应用发生在叙事工作台，这里的生产稿不会被改回去。</p>
+      <p class="form-callout">镜头对白是拆分进生产稿的句子，可以已经和小说不一样。原句必须是钉扎章节里的一整句，改后才是要写回小说的新句子。应用发生在叙事工作台，这里的生产稿不会被改回去。</p>
       <el-form label-position="top">
         <el-form-item label="当前镜头对白"><el-input :model-value="api.promoteDialogue" type="textarea" :rows="3" readonly /></el-form-item>
-        <el-form-item label="原句">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">原句<FormTip text="原句必须是钉扎章节里的一整句。" /></span>
+          </template>
           <el-input v-model="api.promoteBefore" type="textarea" :rows="3" />
-          <p class="cartoon-module__hint">{{ api.promoteMatched ? '这一句能在钉扎章节里对上。' : '钉扎章节里没有和当前对白相同的句子，请从钉扎正文抄一整句。' }}</p>
+          <p class="form-callout">{{ api.promoteMatched ? '这一句能在钉扎章节里对上。' : '钉扎章节里没有和当前对白相同的句子，请从钉扎正文抄一整句。' }}</p>
         </el-form-item>
         <el-form-item label="改后"><el-input v-model="api.promoteAfter" type="textarea" :rows="3" /></el-form-item>
       </el-form>
@@ -399,7 +437,7 @@ const api = inject('cartoonProjectDetail');
     </el-dialog>
     <el-drawer v-model="api.scriptEditOpen" title="编辑概要" size="640px" append-to-body>
       <el-form label-position="top">
-        <p style="margin: 0 0 12px; color: #5c6b62; font-size: 13px">点保存时，镜头里空着的说明会补上；生图、生视频各自只补空着的那一种工作流。点重置时，这一剧本下全部镜头的说明改成当前表单。选了生图就改每镜的生图工作流，选了生视频就改每镜的生视频工作流，两种互不影响。自动任务和重置都不会改镜头上已经挂好的生视频工作流。</p>
+        <p class="form-callout">点保存时，镜头里空着的说明会补上；生图、生视频各自只补空着的那一种工作流。点重置时，这一剧本下全部镜头的说明改成当前表单。选了生图就改每镜的生图工作流，选了生视频就改每镜的生视频工作流，两种互不影响。自动任务和重置都不会改镜头上已经挂好的生视频工作流。</p>
         <el-form-item v-for="(person, index) in api.scriptDraft.characters" :key="`person-${person.name}-${index}`" :label="`角色说明·${person.name}`">
           <el-input v-model="person.stage_note" type="textarea" :rows="2" maxlength="500" placeholder="留空则使用该角色的资产说明。有需要再写这一章不一样的地方" />
         </el-form-item>

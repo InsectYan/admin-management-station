@@ -1,17 +1,20 @@
 <script setup>
 import { inject } from 'vue';
+import FormTip from '../common/FormTip.vue';
 const api = inject('cartoonShotForm');
 </script>
 
 <template>
 <el-tab-pane v-if="api.surface !== 'frames'" label="图片" name="image" :lazy="false">
-        <el-form-item label="关联资产">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">关联资产<FormTip v-if="!api.readOnly" text="改这里会写到镜头表的关联资产。去掉的资产就是这一镜不用。生图按选择顺序带上人物、场景、道具的描述，这次选中的首帧或尾帧提示词附在最后。生视频只要选中角色，就把该角色的 RefMod 锁定写在提示词开头。勾选这镜要用的参考图。说明写在资产的 RefMod 里，生成时按编号分开写。" /></span>
+          </template>
           <el-select v-model="api.assetIds" multiple filterable :disabled="api.readOnly" placeholder="可多选角色、场景、道具" style="width: 100%">
             <el-option-group v-for="group in api.assetGroups" :key="group.kind" :label="group.label">
               <el-option v-for="item in group.items" :key="item.id" :label="item.name" :value="item.id" />
             </el-option-group>
           </el-select>
-          <p v-if="!api.readOnly" class="cartoon-module__hint">改这里会写到镜头表的关联资产。去掉的资产就是这一镜不用。</p>
           <div v-if="api.linkedSheets.length" class="cartoon-linked-sheets">
             <figure v-for="(item, index) in api.linkedSheets" :key="item.key">
               <el-image
@@ -25,9 +28,7 @@ const api = inject('cartoonShotForm');
               <figcaption>{{ api.kindLabel(item.kind) }} · {{ item.name }}</figcaption>
             </figure>
           </div>
-          <p v-if="!api.readOnly" class="cartoon-module__hint">生图按选择顺序带上人物、场景、道具的描述，这次选中的首帧或尾帧提示词附在最后。生视频只要选中角色，就把该角色的 RefMod 锁定写在提示词开头。</p>
           <div v-if="api.refmodChoices.length" class="cartoon-refmod-pick">
-            <p class="cartoon-module__hint">勾选这镜要用的参考图。说明写在资产的 RefMod 里，生成时按编号分开写。</p>
             <div v-for="item in api.refmodChoices" :key="item.id" class="cartoon-refmod-pick__asset">
               <p>{{ api.kindLabel(item.kind) }}「{{ item.name }}」</p>
               <label v-for="image in item.images" :key="image.name" class="cartoon-refmod-pick__row">
@@ -42,9 +43,12 @@ const api = inject('cartoonShotForm');
             </div>
           </div>
         </el-form-item>
-        <el-form-item v-if="api.needsRefmod" label="RefMod 对应">
+        <el-form-item v-if="api.needsRefmod">
+          <template #label>
+            <span class="form-field-label">RefMod 对应<FormTip text="点图片组查看全部参考图。生成时按这个顺序把角色锁定写在提示词开头，并挂上对应参考图。还没选到带图集的角色或场景时，这里是空的。剧情里自动关联上的也算。" /></span>
+          </template>
           <div class="cartoon-refmod-plan">
-            <p v-if="!api.picturePlan.length" class="cartoon-module__hint">先选中已经绑了 RefMod 的角色或场景。剧情里自动关联上的角色和场景也算。</p>
+            <p v-if="!api.picturePlan.length" class="form-callout">先选中已经绑了 RefMod 的角色或场景。</p>
             <div v-for="item in api.picturePlan" :key="item.id" class="cartoon-refmod-bind">
               <p class="cartoon-module__hint">
                 <template v-if="item.count">{{ api.kindLabel(item.kind) }}「{{ item.name }}」 · {{ item.count }} 张</template>
@@ -56,11 +60,13 @@ const api = inject('cartoonShotForm');
                 <span v-if="item.images.length > 4">+{{ item.images.length - 4 }}</span>
               </button>
             </div>
-            <p class="cartoon-module__hint">点图片组查看全部参考图。生成时按这个顺序把角色锁定写在提示词开头，并挂上对应参考图。</p>
           </div>
         </el-form-item>
-        <el-form-item v-if="api.usesFrames || api.hasStoredFrames" label="首尾帧">
-          <p v-if="api.usesFrames" class="cartoon-module__hint">{{ api.frameChoiceText }}</p>
+        <el-form-item v-if="api.usesFrames || api.hasStoredFrames">
+          <template #label>
+            <span class="form-field-label">首尾帧<FormTip text="指定首帧优先于上镜尾帧。没有指定尾帧就不传尾帧。" /></span>
+          </template>
+          <p v-if="api.usesFrames" class="form-callout">{{ api.frameChoiceText }}</p>
           <div class="cartoon-frame-row">
             <figure v-if="api.frameSrc('manual')">
               <el-image :src="api.frameSrc('manual')" fit="contain" :preview-src-list="[api.frameSrc('manual')]" preview-teleported hide-on-click-modal :style="api.frameBox('manual')" />
@@ -77,15 +83,20 @@ const api = inject('cartoonShotForm');
           </div>
         </el-form-item>
         <el-form-item v-if="api.media === 'video' && api.linkedVoices.length && !api.audioSlots.length" label="人物音色">
-          <p class="cartoon-module__hint">已选人物里有音色，但这套工作流没有音色入口，生成时不会写入音频。</p>
+          <p class="form-callout">已选人物里有音色，但这套工作流没有音色入口，生成时不会写入音频。</p>
         </el-form-item>
-        <el-form-item v-for="slot in api.audioSlots" :key="slot.id" :label="slot.label">
+        <el-form-item v-for="slot in api.audioSlots" :key="slot.id">
+          <template #label>
+            <span class="form-field-label">{{ slot.label }}<FormTip :text="`${slot.spec} 不选时，按已关联人物里设过音色的顺序写入。`" /></span>
+          </template>
           <el-select v-model="api.voicePicks[slot.id]" clearable filterable placeholder="选择要插入的人物音色" style="width: 100%">
             <el-option v-for="item in api.voicedCharacters" :key="item.id" :label="item.name" :value="item.id" />
           </el-select>
-          <p class="cartoon-module__hint">{{ slot.spec }} 不选时，按已关联人物里设过音色的顺序写入。</p>
         </el-form-item>
-        <el-form-item v-for="slot in api.pictureSlots" :key="slot.id" :label="slot.label">
+        <el-form-item v-for="slot in api.pictureSlots" :key="slot.id">
+          <template #label>
+            <span class="form-field-label">{{ slot.label }}<FormTip :text="slot.role === 'end' ? '上传后记为指定尾帧。有指定尾帧时，单独生成和自动化都优先用它。' : (slot.role === 'start' ? '上传后记为指定首帧，生成时优先于上镜尾帧。' : slot.spec)" /></span>
+          </template>
           <div class="cartoon-image-field">
             <el-upload
               :key="`${api.workflowId}-${slot.id}`"
@@ -102,7 +113,6 @@ const api = inject('cartoonShotForm');
             >
               <el-button type="primary" plain>选择图片</el-button>
             </el-upload>
-            <p class="cartoon-module__hint">{{ slot.role === 'end' ? '上传后记为指定尾帧。有指定尾帧时，单独生成和自动化都优先用它。' : (slot.role === 'start' ? '上传后记为指定首帧，生成时优先于上镜尾帧。' : slot.spec) }}</p>
           </div>
         </el-form-item>
         </el-tab-pane>

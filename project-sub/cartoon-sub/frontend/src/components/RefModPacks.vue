@@ -1,8 +1,8 @@
 <template>
   <section class="cartoon-module" :class="{ 'cartoon-workbench__note': variant === 'full' }">
     <div v-if="variant === 'editor'" class="cartoon-refmod-editor">
-      <p class="cartoon-module__hint">一个资产一份图集，每张图写一句说明，例如「正面脸」「这套服装」。镜头绑上这个资产后，可以再勾掉这镜不用的图。</p>
-      <p v-if="!assetId && !draft.length" class="cartoon-module__hint">可以先选图并写说明，创建资产时一起保存。</p>
+      <p class="form-callout">一个资产一份图集，每张图写一句说明，例如「正面脸」「这套服装」。镜头绑上这个资产后，可以再勾掉这镜不用的图。</p>
+      <p v-if="!assetId && !draft.length" class="form-callout">可以先选图并写说明，创建资产时一起保存。</p>
       <div v-for="(item, index) in draft" :key="item.key" class="cartoon-refmod-row">
         <el-image
           :src="item.url"
@@ -28,10 +28,10 @@
     </div>
     <template v-if="variant !== 'cards' && variant !== 'editor'">
     <h3 v-if="variant === 'full'" class="cartoon-module__title">RefMod</h3>
-    <p class="cartoon-module__hint">RefMod 必须绑在已保存的角色、场景或道具上。一个资产一份，放 1 到 8 张清晰图。导出的 JSON 只是这些图的访问清单，生成时不读这个文件。</p>
+    <p class="form-callout">RefMod 必须绑在已保存的角色、场景或道具上。一个资产一份，放 1 到 8 张清晰图。导出的 JSON 只是这些图的访问清单，生成时不读这个文件。</p>
     <el-form label-position="top" class="cartoon-refmod-form" @submit.prevent>
-      <p v-if="assetId" class="cartoon-module__hint">绑定到{{ kindLabel(assetKind) }}「{{ assetName || '未命名' }}」</p>
-      <p v-else class="cartoon-module__hint">先在表格里点选已保存的角色、场景或道具，再新增 RefMod。</p>
+      <p v-if="assetId" class="form-callout">绑定到{{ kindLabel(assetKind) }}「{{ assetName || '未命名' }}」</p>
+      <p v-else class="form-callout">先在表格里点选已保存的角色、场景或道具，再新增 RefMod。</p>
       <template v-if="assetId">
       <el-form-item label="参考图">
         <el-upload
@@ -50,8 +50,8 @@
     </el-form>
     </template>
     <template v-if="variant !== 'editor'">
-    <p v-if="variant !== 'form' && !assetId" class="cartoon-module__hint">点选角色、场景或道具后，这里显示它的 RefMod。</p>
-    <p v-else-if="variant !== 'form' && !visualAsset" class="cartoon-module__hint">这个类型不用 RefMod。</p>
+    <p v-if="variant !== 'form' && !assetId" class="form-callout">点选角色、场景或道具后，这里显示它的 RefMod。</p>
+    <p v-else-if="variant !== 'form' && !visualAsset" class="form-callout">这个类型不用 RefMod。</p>
     <p v-else-if="variant !== 'form' && !shownPacks.length" class="cartoon-module__hint">「{{ assetName || '这个资产' }}」还没有 RefMod。</p>
     <article v-for="pack in shownPacks" :key="pack.id" class="cartoon-refmod-card">
       <MediaFileList

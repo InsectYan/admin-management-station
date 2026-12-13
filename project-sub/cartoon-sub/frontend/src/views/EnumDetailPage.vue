@@ -7,7 +7,7 @@
       <el-button link type="primary" @click="router.push('/skills/enums')">返回</el-button>
       {{ detail.description }}
     </p>
-    <p class="cartoon-module__hint">改编码或名称后，已经引用它的项目和镜头会一起改过去。编号不能改。</p>
+    <p class="form-callout">改编码或名称后，已经引用它的项目和镜头会一起改过去。编号不能改。</p>
     <el-table :data="detail.items" empty-text="还没有数据">
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column v-for="field in detail.fields" :key="field.key" :label="field.label" min-width="140">

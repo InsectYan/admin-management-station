@@ -21,11 +21,11 @@
             :closable="false"
             title="本机没有 ffmpeg，只能预览"
           />
-          <p v-else-if="store.dirty" class="cartoon-module__hint">先保存，再导出。字幕和背景音乐这一期不会烧进成片。</p>
+          <p v-else-if="store.dirty" class="form-callout">先保存，再导出。字幕和背景音乐这一期不会烧进成片。</p>
 
           <section v-if="!store.edit" class="cartoon-module">
             <el-empty description="还没有成片时间线" />
-            <p class="cartoon-module__hint">先在分镜上生成视频，再按镜序排进时间线。</p>
+            <p class="form-callout">先在分镜上生成视频，再按镜序排进时间线。</p>
             <el-button type="primary" :disabled="!canMake()" :loading="seeding" @click="seed(false)">从产物排列</el-button>
           </section>
 
@@ -55,7 +55,7 @@
       <el-tab-pane label="本地视频" name="local">
         <section class="cartoon-edit-imports">
           <h3 class="cartoon-module__title">导入的视频</h3>
-          <p class="cartoon-module__hint">这些视频只放在本机临时目录，不写入数据库。可以删除。它们会出现在「绑定的视频」里，选中后当前片段改用这条；点「加入剪辑」会在时间线末尾再加一段。保存后才会写进时间线。</p>
+          <p class="form-callout">这些视频只放在本机临时目录，不写入数据库。可以删除。它们会出现在「绑定的视频」里，选中后当前片段改用这条；点「加入剪辑」会在时间线末尾再加一段。保存后才会写进时间线。</p>
           <div class="cartoon-edit-import-scroll">
             <el-empty v-if="!importedVideos.length" description="还没有导入的视频" />
             <div v-else class="cartoon-edit-import-grid">
@@ -75,7 +75,7 @@
       <el-tab-pane label="导出视频" name="exported">
         <section class="cartoon-edit-imports">
           <h3 class="cartoon-module__title">导出的视频</h3>
-          <p class="cartoon-module__hint">每次导出的成片都留在这里，并记下所属项目。点「查看」可预览这一条成片。</p>
+          <p class="form-callout">每次导出的成片都留在这里，并记下所属项目。点「查看」可预览这一条成片。</p>
           <p v-if="job && (job.status === 'queued' || job.status === 'running')" class="cartoon-module__hint">导出{{ jobLabel }}</p>
           <el-progress v-if="job && (job.status === 'queued' || job.status === 'running')" :percentage="job.progress || 0" />
           <div class="cartoon-edit-import-scroll">

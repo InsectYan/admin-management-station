@@ -46,25 +46,31 @@
             <el-option v-for="item in contentTypes" :key="item.id" :label="item.label" :value="item.id" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="!isLocalType(form.content_type)" label="来源小说">
-          <p v-if="isOptionalType(form.content_type)" class="cartoon-module__hint">可以不选。歌词写在面板里。</p>
+        <el-form-item v-if="!isLocalType(form.content_type)">
+          <template #label>
+            <span class="form-field-label">来源小说<FormTip :text="isOptionalType(form.content_type) ? '可以不选。歌词写在面板里。' : ''" /></span>
+          </template>
           <el-select v-model="form.source_novel_id" filterable clearable placeholder="从小说平台选择" style="width: 100%">
             <el-option v-for="item in novels" :key="item.id" :label="item.title" :value="String(item.id)" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="supportsAv(form.content_type)" label="专题">
+        <el-form-item v-if="supportsAv(form.content_type)">
+          <template #label>
+            <span class="form-field-label">专题<FormTip text="可多选。选了的专题都会在常规提示词之后各走一次收口。AV 仍要求双方写明满二十一岁才写亲密内容。" /></span>
+          </template>
           <el-select v-model="form.topics" multiple clearable placeholder="可不选" style="width: 100%">
             <el-option v-for="item in topicOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
-          <p class="cartoon-module__hint">可多选。选了的专题都会在常规提示词之后各走一次收口。AV 仍要求双方写明满二十一岁才写亲密内容。</p>
         </el-form-item>
-        <el-form-item label="画面风格">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">画面风格<FormTip :text="selectedStyleNote" /></span>
+          </template>
           <el-select v-model="form.visual_style" filterable placeholder="选择风格" style="width: 100%">
             <el-option-group v-for="group in styleGroups" :key="group.label" :label="group.label">
               <el-option v-for="item in group.options" :key="item.value" :label="item.label" :value="item.value" />
             </el-option-group>
-          </el-select>
-          <p v-if="selectedStyleNote" class="cartoon-module__hint">{{ selectedStyleNote }}</p>
+            </el-select>
         </el-form-item>
         <StyleClassFields v-model="form.style_layers" :classes="styleClasses" />
       </el-form>
@@ -85,6 +91,7 @@ import { request } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
 import { CONTENT_TYPES, isLocalType as localTypeOf, isOptionalType as optionalTypeOf, supportsAv, TOPIC_OPTIONS, typeLabel as labelOf } from '../lib/contentTypes.js';
 import StyleClassFields from '../components/StyleClassFields.vue';
+import FormTip from '../components/common/FormTip.vue';
 import { composedStyleLabel, groupVisualStyles } from '../utils/visualStyles.js';
 
 const router = useRouter();

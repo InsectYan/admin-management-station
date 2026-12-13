@@ -1,7 +1,7 @@
 <template>
   <PageShell title="RefMod 包检测">
     <div class="precheck-module">
-      <p class="precheck-module__hint">这里只检测包能不能挂上工作流，不按项目保存。正式的人物包和场景包放到 AI 视频对应项目里。一个包对应一个人物或一个场景，放 4 到 8 张清晰图。生成时按选择顺序变成 &lt;Picture 1&gt; 起，一次最多 9 张。</p>
+      <p class="form-callout">这里只检测包能不能挂上工作流，不按项目保存。正式的人物包和场景包放到 AI 视频对应项目里。</p>
       <el-form label-position="top" class="precheck-refmod-form" @submit.prevent>
         <el-form-item label="类型">
           <el-radio-group v-model="kind">
@@ -12,7 +12,10 @@
         <el-form-item :label="kind === 'scene' ? '场景名称' : '人物名称'">
           <el-input v-model="name" :placeholder="kind === 'scene' ? '例如：林家客厅' : '例如：林夏'" />
         </el-form-item>
-        <el-form-item label="参考图">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">参考图<FormTip text="一个包对应一个人物或一个场景，放 4 到 8 张清晰图。生成时按选择顺序变成 Picture 1 起，一次最多 9 张。" /></span>
+          </template>
           <el-upload
             v-model:file-list="fileList"
             list-type="picture"
@@ -51,6 +54,7 @@ import { onMounted, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import MediaFileList from '../components/MediaFileList.vue';
 import PageShell from '../components/PageShell.vue';
+import FormTip from '../components/FormTip.vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 
 const name = ref('');

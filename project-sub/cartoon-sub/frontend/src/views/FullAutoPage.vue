@@ -58,7 +58,7 @@
     </div>
     <div v-else class="cartoon-flow__list">
       <h3 class="cartoon-module__title">全自动</h3>
-      <p class="cartoon-module__hint">按类型查看。全流程、到分镜、提示词、视频和提示词加视频各有一张流程图。视频一键执行的镜头条目在详情里。</p>
+      <p class="form-callout">按类型查看。全流程、到分镜、提示词、视频和提示词加视频各有一张流程图。视频一键执行的镜头条目在详情里。</p>
       <div v-if="kindFilter !== 'all'" class="cartoon-flow__canvas">
         <PipelineFlowGraph
           scope="full-auto-template"

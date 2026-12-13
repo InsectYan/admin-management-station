@@ -14,8 +14,8 @@
             <div v-if="defaultSteps != null"><dt>默认步数</dt><dd>{{ defaultSteps }}</dd></div>
             <div v-if="defaultFps != null"><dt>每秒帧数</dt><dd>{{ defaultFps }}</dd></div>
           </dl>
-          <p v-if="refmod" class="precheck-module__hint">这条工作流可以导入本页检测用的人物包和场景包。在预览里按顺序选择，提示词用 &lt;Picture 1&gt; 起指代。正式包按项目放在 AI 视频里。</p>
-          <p v-else-if="imageRefmod" class="precheck-module__hint">这条生图工作流可以挂检测包。文生图从 &lt;Picture 1&gt; 排起。图生图里要改的那张仍是 &lt;Picture 1&gt;，检测包排在后面。</p>
+          <p v-if="refmod" class="form-callout">这条工作流可以导入本页检测用的人物包和场景包。在预览里按顺序选择，提示词用 &lt;Picture 1&gt; 起指代。正式包按项目放在 AI 视频里。</p>
+          <p v-else-if="imageRefmod" class="form-callout">这条生图工作流可以挂检测包。文生图从 &lt;Picture 1&gt; 排起。图生图里要改的那张仍是 &lt;Picture 1&gt;，检测包排在后面。</p>
           <p>节点：{{ (row.required_nodes || []).join('、') || '无' }}</p>
           <p>模型：{{ (row.required_models || []).join('、') || '无' }}</p>
           <DependencyCheck :run="inspect" />
@@ -23,7 +23,7 @@
       </el-tab-pane>
       <el-tab-pane label="预览" name="preview">
         <div class="precheck-module">
-          <p class="precheck-module__hint">填写正向提示词和负向提示词。需要图片的工作流先上传图片。每次生成都会留下一条产物，可以删除。</p>
+          <p class="form-callout">填写正向提示词和负向提示词。需要图片的工作流先上传图片。每次生成都会留下一条产物，可以删除。</p>
           <WorkflowPreview :workflow-id="row.id" :api-json="row.api_json" :refmod="refmod" @saved="graph => { row.api_json = graph; }" />
         </div>
       </el-tab-pane>

@@ -1,7 +1,7 @@
 <template>
   <section class="cartoon-module">
     <h3 class="cartoon-module__title">片库</h3>
-    <p class="cartoon-module__hint">这一项目生成的视频、首尾帧，以及合成导出的成片。点记录编号打开对应预览。</p>
+    <p class="form-callout">这一项目生成的视频、首尾帧，以及合成导出的成片。点记录编号打开对应预览。</p>
     <el-tabs v-model="tab">
       <el-tab-pane :label="`视频（${videos.length}）`" name="video" />
       <el-tab-pane :label="`首尾帧（${frames.length}）`" name="frame" />

@@ -443,7 +443,6 @@ export function installShotGeneratePart3(box) {
     if (live) emit('running', { live: true, taskId });
   });
   box.saveFrame = saveFrame;
-  box.frameLead = frameLead;
   box.frameRefCap = frameRefCap;
   box.frameAssetLabel = frameAssetLabel;
   box.framePickedNames = framePickedNames;

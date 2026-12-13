@@ -1,6 +1,6 @@
 <template>
   <PageShell title="规则" :loading="loading">
-    <p class="cartoon-module__hint">规则按内容类型保存。已经开始的批次仍用创建时的快照，之后的修改只影响新批次。</p>
+    <p class="form-callout">规则按内容类型保存。已经开始的批次仍用创建时的快照，之后的修改只影响新批次。</p>
     <div class="cartoon-module">
       <el-select v-model="contentType" style="width: 160px" @change="load">
         <el-option v-for="item in CONTENT_TYPES" :key="item.id" :label="item.label" :value="item.id" />

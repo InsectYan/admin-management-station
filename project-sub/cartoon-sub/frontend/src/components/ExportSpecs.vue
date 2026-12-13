@@ -1,7 +1,7 @@
 <template>
   <div class="cartoon-panel">
     <h3 class="cartoon-module__title">导出规格</h3>
-    <p class="cartoon-module__hint">有成片时按规格重新编码，不改原来的成片。分镜里有台词时，横屏、竖屏、平板、短版和长版会烧进画面。无字幕不烧录，多语种写外挂字幕。长版会混入未停用的背景音乐，没有音乐文件时保留原声。运维打开 AI 标识时，成片右上角会写上「AI生成」，文件信息里也会写上「AI生成」。</p>
+    <p class="form-callout">有成片时按规格重新编码，不改原来的成片。分镜里有台词时，横屏、竖屏、平板、短版和长版会烧进画面。无字幕不烧录，多语种写外挂字幕。长版会混入未停用的背景音乐，没有音乐文件时保留原声。运维打开 AI 标识时，成片右上角会写上「AI生成」，文件信息里也会写上「AI生成」。</p>
     <el-form label-position="top" class="cartoon-entry-form" @submit.prevent="save">
       <div class="cartoon-entry-grid">
         <el-form-item label="规格">

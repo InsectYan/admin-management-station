@@ -77,10 +77,6 @@ export function installProjectDetailPart1(box) {
   const promoteShotId = ref(null);
   const shotDrawerMode = ref('detail');
   const shotDrawerSurface = ref('edit');
-  const shotDrawerTitle = computed(() => {
-    if (shotDrawerSurface.value === 'frames') return '首尾帧';
-    return shotDrawerMode.value === 'edit' ? '编辑镜头' : '镜头详情';
-  });
   const shotCreateOpen = ref(false);
   const shotMoveOpen = ref(false);
   const shotMoveId = ref(null);
@@ -176,6 +172,13 @@ export function installProjectDetailPart1(box) {
   const viewedShot = computed(() => (
     (detail.value?.shots || []).find(item => String(item.id) === String(generateShotId.value)) || null
   ));
+  const shotDrawerTitle = computed(() => {
+    const action = shotDrawerSurface.value === 'frames'
+      ? '首尾帧'
+      : (shotDrawerMode.value === 'edit' ? '编辑镜头' : '镜头详情');
+    const code = String(viewedShot.value?.shot_code || '').trim();
+    return code ? `${action}-${code}` : action;
+  });
   const runMark = autoRunMark(projectKey());
   const autoRunning = computed({
     get: () => runMark.running,
