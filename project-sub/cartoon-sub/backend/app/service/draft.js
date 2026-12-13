@@ -274,7 +274,7 @@ const PROMPT_FORM_FIELDS = [
   { key: 'scene_label', label: '场次', hint: '这一镜的地点和时间。', rows: 1 },
   { key: 'wardrobe_state', label: '服装', hint: '这一镜结束时还穿着什么。', rows: 2 },
   { key: 'visual_style_label', label: '画面风格', hint: '项目选定的风格名称。只用于这次生成，不改项目设置。', rows: 1 },
-  { key: 'visual_style_prompt', label: '风格说明', hint: '写进提示词的风格句子。只用于这次生成，不改项目设置。', rows: 3 },
+  { key: 'visual_style_prompt', label: '风格说明', hint: '只用来选光影和材质用词，不写进提示词或资产说明。生图和生视频提交时再加在开头。', rows: 3 },
   { key: 'era_note', label: '时代背景', hint: '项目上的时代说明。这次生成会带上，不改项目设置。', rows: 3 },
   { key: 'genre', label: '题材', hint: '来源小说的题材。', rows: 1 },
   { key: 'genre_subcategory', label: '题材细分', hint: '来源小说的细分题材。', rows: 1 },

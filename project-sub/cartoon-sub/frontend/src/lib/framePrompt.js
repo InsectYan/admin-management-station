@@ -17,18 +17,25 @@ function styleName(label) {
   return String(label || '').trim().replace(/【[\s\S]*】$/, '').trim();
 }
 
-export function collapseFrameStyle(text, label, prompt) {
+export function stripEmbeddedStyle(text, label, prompt) {
   let body = String(text || '');
   const essay = String(prompt || '').trim();
   const name = styleName(label);
   if (essay) body = body.split(essay).join('');
   body = body.replace(/【风格】[\s\S]*?(?=【[^】]{1,16}】|$)/g, '');
   body = body.replace(/画面风格：[^\n]*/g, '');
+  body = body.replace(/未指定画面风格/g, '');
   if (name) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     body = body.replace(new RegExp(`${escaped}【\\s*】`, 'g'), '');
   }
-  body = body.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return body.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export function collapseFrameStyle(text, label, prompt) {
+  const body = stripEmbeddedStyle(text, label, prompt);
+  const name = styleName(label);
+  const essay = String(prompt || '').trim();
   const head = [];
   if (name) head.push(`画面风格：${name}`);
   if (essay) head.push(essay);

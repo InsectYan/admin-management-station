@@ -138,7 +138,7 @@
             <el-table-column label="执行中任务" min-width="140">
               <template #default="{ row }">{{ runningLabel(row) }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="180" fixed="right" class-name="cartoon-ops-cell">
+            <el-table-column label="操作" width="200" fixed="right" class-name="cartoon-ops-cell">
               <template #default="{ row }">
                 <div class="cartoon-snap__actions">
                   <el-button type="primary" plain @click="openChapterOutputs(row)">查看产物</el-button>

@@ -4,23 +4,34 @@ function styleName(label) {
   return String(label || '').trim().replace(/【[\s\S]*】$/, '').trim();
 }
 
-function collapseFrameStyle(text, label, prompt) {
+function stripEmbeddedStyle(text, label, prompt) {
   let body = String(text || '');
   const essay = String(prompt || '').trim();
   const name = styleName(label);
   if (essay) body = body.split(essay).join('');
   body = body.replace(/【风格】[\s\S]*?(?=【[^】]{1,16}】|$)/g, '');
   body = body.replace(/画面风格：[^\n]*/g, '');
+  body = body.replace(/未指定画面风格/g, '');
   if (name) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     body = body.replace(new RegExp(`${escaped}【\\s*】`, 'g'), '');
   }
-  body = body.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return body.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function prependProjectStyle(text, label, prompt) {
+  const body = stripEmbeddedStyle(text, label, prompt);
+  const name = styleName(label);
+  const essay = String(prompt || '').trim();
   const head = [];
   if (name) head.push(`画面风格：${name}`);
   if (essay) head.push(essay);
   if (!head.length) return body;
   return body ? `${head.join('\n')}\n${body}` : head.join('\n');
+}
+
+function collapseFrameStyle(text, label, prompt) {
+  return prependProjectStyle(text, label, prompt);
 }
 
 function withReferenceUse(text, line) {
@@ -58,4 +69,10 @@ function referenceUseLine(entries) {
   return `**${parts.join('；')}。不要复制三视图、不要出现多个视角、不要拼贴正面侧面背面、不要出现角色设定图排版。**`;
 }
 
-module.exports = { collapseFrameStyle, referenceUseLine, withReferenceUse };
+module.exports = {
+  collapseFrameStyle,
+  prependProjectStyle,
+  referenceUseLine,
+  stripEmbeddedStyle,
+  withReferenceUse,
+};

@@ -61,6 +61,8 @@ function groupShot(row) {
       type: ref.type || 'input',
       subfolder: ref.subfolder || '',
       label: String(ref.label || '').slice(0, 80),
+      note: String(ref.note || '').slice(0, 80),
+      assetKind: String(ref.assetKind || ''),
     }));
   }
   return shot;
@@ -95,6 +97,8 @@ function applyDirector(graph, spec) {
       refs: (item.pictures || []).filter(pic => pic.file).map(pic => ({
         ...fileItem(Number.isInteger(Number(pic.index)) ? Number(pic.index) : 0, pic.file, 'imageFile'),
         label: String(pic.label || '').slice(0, 80),
+        note: String(pic.note || '').slice(0, 80),
+        assetKind: String(pic.assetKind || ''),
       })),
       refAudios: (item.audios || []).filter(pic => pic.file).map(pic => fileItem(Number(pic.index) || 0, pic.file, 'audioFile')),
     };

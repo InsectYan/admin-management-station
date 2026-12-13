@@ -4,8 +4,20 @@ const fs = require('fs');
 const path = require('path');
 const Service = require('egg').Service;
 const { outputRoot, resolveInside } = require('../lib/mediaPaths');
+const { composeProjectStyle } = require('../lib/cartoonMeta');
+const { prependProjectStyle, stripEmbeddedStyle } = require('../lib/framePrompt');
 
 const TASK_TYPES = [ 't2v', 'i2v', 'fl2v', 'r2v', 'v2v', 'rv2v', 'mixed' ];
+
+function placeDirectorStyle(taskType, shared, segments, label, prompt) {
+  const concat = taskType === 't2v' || taskType === 'r2v';
+  const cleanShared = stripEmbeddedStyle(shared, label, prompt);
+  segments.forEach(item => {
+    const body = stripEmbeddedStyle(item.prompt, label, prompt);
+    item.prompt = concat ? body : prependProjectStyle(body, label, prompt);
+  });
+  return concat ? prependProjectStyle(cleanShared, label, prompt) : cleanShared;
+}
 
 function unwrap(body) {
   if (body && typeof body === 'object' && Object.prototype.hasOwnProperty.call(body, 'data')) return body.data;
@@ -73,6 +85,41 @@ function choosePictureSlots(relatedIds, segmentSlots, sharedSlots) {
   return chosen.slice(0, 9);
 }
 
+function referenceWho(kind, name) {
+  if (kind === 'scene') return `场景「${name}」`;
+  if (kind === 'prop') return `道具「${name}」`;
+  return `角色「${name}」`;
+}
+
+function referenceLock(pictures) {
+  const lines = [];
+  let index = 0;
+  while (index < pictures.length) {
+    const name = String(pictures[index].label || '参考').trim() || '参考';
+    const kind = String(pictures[index].assetKind || '');
+    let next = index + 1;
+    while (next < pictures.length) {
+      const other = String(pictures[next].label || '参考').trim() || '参考';
+      if (other !== name || String(pictures[next].assetKind || '') !== kind) break;
+      next += 1;
+    }
+    const who = referenceWho(kind, name);
+    const numbers = [];
+    for (let cursor = index; cursor < next; cursor += 1) {
+      const number = Number(pictures[cursor].index) + 1;
+      numbers.push(number);
+      const note = String(pictures[cursor].note || '').trim();
+      if (note) lines.push(`<Picture ${number}>：${note}`);
+      lines.push(`<Picture ${number}> 是${who}的参考图`);
+    }
+    lines.push(`这些图都是${who}，按每张图自己的说明使用，不要互相替代`);
+    lines.push(`文中的「${name}」外貌使用 ${numbers.map(number => `<Picture ${number}>`).join(' ')}`);
+    index = next;
+  }
+  lines.push('脸、发型、体态和常服以这些参考图为准。正文里的外貌描写让位于参考图，不要另画一张脸或另一套常服。');
+  return lines.join('\n');
+}
+
 function refmodImages(pack) {
   let names = [];
   let notes = {};
@@ -132,9 +179,17 @@ class DirectorService extends Service {
       ? await this.ctx.model.Output.findAll({ where: { task_id: taskIds }, order: [[ 'id', 'DESC' ]] })
       : [];
     const taskById = new Map(tasks.map(item => [ item.id, item ]));
+    const style = composeProjectStyle(await this.ctx.model.Project.findByPk(row.project_id));
+    const label = style.visual_style_label;
+    const essay = style.visual_style_prompt;
     return {
       ...row,
-      segments: segments.map(item => item.toJSON()),
+      shared_prompt: stripEmbeddedStyle(row.shared_prompt, label, essay),
+      segments: segments.map(item => {
+        const json = item.toJSON();
+        json.prompt = stripEmbeddedStyle(json.prompt, label, essay);
+        return json;
+      }),
       slots: slots.map(item => item.toJSON()),
       task: task ? task.toJSON() : null,
       outputs: outputs.map(item => ({
@@ -170,6 +225,7 @@ class DirectorService extends Service {
       imagesByAsset.set(pack.asset_id, list);
     });
     const assetById = new Map(assets.map(item => [ item.id, item ]));
+    const style = composeProjectStyle(await this.ctx.model.Project.findByPk(projectId));
     return shots.map(shot => {
       const prompt = promptByShot.get(shot.id);
       const used = bindings.filter(item => item.shot_id === shot.id).map(item => {
@@ -188,7 +244,7 @@ class DirectorService extends Service {
         scene_label: String(shot.scene_label || '').trim(),
         description: shot.description || '',
         duration_ms: shot.duration_ms || 5000,
-        prompt: prompt?.positive_zh || '',
+        prompt: stripEmbeddedStyle(prompt?.positive_zh || '', style.visual_style_label, style.visual_style_prompt),
         start_path: shot.manual_frame_path || shot.first_frame_path || '',
         end_path: existingFrame(this.app, `frames/${shot.project_id}/${shot.id}/end.png`),
         assets: used,
@@ -362,15 +418,20 @@ class DirectorService extends Service {
     });
     const assetIds = [ ...new Set(view.slots.map(slot => Number(slot.asset_id)).concat(bindings.map(row => Number(row.asset_id))).filter(id => id > 0)) ];
     const named = assetIds.length
-      ? await this.ctx.model.Asset.findAll({ where: { id: assetIds }, attributes: [ 'id', 'name' ] })
+      ? await this.ctx.model.Asset.findAll({ where: { id: assetIds }, attributes: [ 'id', 'name', 'kind' ] })
       : [];
     const nameOf = new Map(named.map(row => [ row.id, String(row.name || '').trim() ]));
+    const kindOf = new Map(named.map(row => [ row.id, String(row.kind || '') ]));
     const picturePayload = async slot => {
       const file = await this.slotPayload(slot);
       if (!file) return null;
+      const name = nameOf.get(Number(slot.asset_id)) || '参考';
+      const slotLabel = String(slot.label || '').trim();
       return {
         file,
-        label: nameOf.get(Number(slot.asset_id)) || '参考',
+        label: name,
+        note: slotLabel && slotLabel !== name ? slotLabel.slice(0, 80) : '',
+        assetKind: kindOf.get(Number(slot.asset_id)) || '',
         kind: 'image',
       };
     };
@@ -392,7 +453,6 @@ class DirectorService extends Service {
     if ((take.task_type === 'v2v' || take.task_type === 'rv2v') && !sourceVideo) {
       this.ctx.throw(400, '原视频改写需要选择一条已有成片');
     }
-    const referencePrompt = take.task_type === 'r2v' || take.task_type === 'rv2v';
     const segments = [];
     for (const segment of view.segments) {
       const segmentSlots = view.slots.filter(item => item.segment_id === segment.id);
@@ -412,15 +472,10 @@ class DirectorService extends Service {
           kind: 'audio',
         });
       }
-      let prompt = segment.prompt || '';
-      if (referencePrompt && picturesForSegment.length && !/<Picture\s+\d+/i.test(prompt)) {
-        const lines = picturesForSegment.map(pic => `<Picture ${pic.index + 1}> 是${pic.label}的参考图`);
-        prompt = `${lines.join('\n')}\n${prompt}`.trim();
-      }
       segments.push({
         shot_id: segment.shot_id,
         shot_code: segment.shot_code,
-        prompt,
+        prompt: segment.prompt || '',
         durationSec: Math.max(0.5, Number(segment.duration_ms || 5000) / 1000),
         startImage: segment.start_path ? this.readFile(segment.start_path) : null,
         endImage: segment.end_path ? this.readFile(segment.end_path) : null,
@@ -428,9 +483,27 @@ class DirectorService extends Service {
         audios: audiosForSegment,
       });
     }
+    const anyStill = segments.some(item => item.startImage || item.endImage);
+    const anyPics = segments.some(item => item.pictures.length);
+    let taskType = take.task_type;
+    if ([ 't2v', 'i2v', 'fl2v' ].includes(taskType) && anyPics && !anyStill) taskType = 'r2v';
+    if (taskType === 'r2v' || taskType === 'rv2v') {
+      segments.forEach(item => {
+        if (!item.pictures.length || /<Picture\s+\d+/i.test(item.prompt || '')) return;
+        item.prompt = `${referenceLock(item.pictures)}\n${item.prompt || ''}`.trim();
+      });
+    }
+    const style = composeProjectStyle(await this.ctx.model.Project.findByPk(take.project_id));
+    const globalPrompt = placeDirectorStyle(
+      taskType,
+      take.shared_prompt,
+      segments,
+      style.visual_style_label,
+      style.visual_style_prompt,
+    );
     const director = {
-      taskType: take.task_type,
-      globalPrompt: take.shared_prompt,
+      taskType,
+      globalPrompt,
       width: take.width,
       height: take.height,
       fps: take.fps,

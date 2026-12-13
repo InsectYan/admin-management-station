@@ -26,14 +26,6 @@ export function installShotGeneratePart3(box) {
       savingAssets.value = false;
     }
   }
-  function frameLead(text) {
-    const label = String(projectStyle.value?.label || '').trim();
-    const prompt = String(projectStyle.value?.prompt || '').trim();
-    const lines = [];
-    if (label && !text.includes(label)) lines.push(`画面风格：${label}`);
-    if (prompt && !text.includes(prompt)) lines.push(prompt);
-    return lines.join('\n');
-  }
   function frameRefCap(workflow) {
     const slots = (workflow?.images || []).filter(slot => slot.role === 'reference' || slot.role === 'image');
     if (!slots.length) return 0;
@@ -259,7 +251,6 @@ export function installShotGeneratePart3(box) {
           width,
           height,
           seed: Number(nextSeed),
-          lead_zh: frameLead(text),
           stage_notes: stagePayload(),
         },
       });

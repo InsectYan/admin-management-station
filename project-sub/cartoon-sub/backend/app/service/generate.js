@@ -13,7 +13,7 @@ const { begin, finish, cancelProject, noteChain } = require('../lib/activeRuns')
 const { usageSummary } = require('../lib/usageSummary');
 const { cardLine } = require('../lib/assetProfile');
 const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
-const { collapseFrameStyle, referenceUseLine, withReferenceUse } = require('../lib/framePrompt');
+const { prependProjectStyle, referenceUseLine, withReferenceUse } = require('../lib/framePrompt');
 const { composeProjectStyle } = require('../lib/cartoonMeta');
 const { neighborWhere, neighborOrder } = require('../lib/shotList');
 const { applyVideoFace } = require('../lib/videoFace');
@@ -459,7 +459,7 @@ class GenerateService extends Service {
       pictureNote = this.ctx.service.refmod.lockLines(await this.withPictureFacts(projectId, entries));
     }
     if (useRefs && !composed.refmodIds.length && !ephemeralId) {
-      this.ctx.throw(400, '请勾选已经绑了 RefMod 的角色或场景，并至少留一张参考图');
+      this.ctx.throw(400, '请勾选已经绑了 RefMod 的角色、场景或道具，并至少留一张参考图');
     }
     if (payload.stage_notes) {
       await this.ctx.service.project.updateShot(shot.id, { stage_notes: payload.stage_notes });
@@ -491,7 +491,7 @@ class GenerateService extends Service {
     if (!videoKind && /图生图/.test(workflowName)) {
       const choice = workflowOverride ? await this.choiceById(workflowOverride) : null;
       const bundle = await this.frameRefmodBundle(projectId, frameAssetIds, picks, choice);
-      if (!bundle.slots.length) this.ctx.throw(400, '请勾选已经绑了 RefMod 的角色或场景，并至少留一张参考图');
+      if (!bundle.slots.length) this.ctx.throw(400, '请勾选已经绑了 RefMod 的角色、场景或道具，并至少留一张参考图');
       rawImages = rawImages.concat(bundle.slots);
       frameEntries = bundle.entries;
     }
@@ -504,13 +504,7 @@ class GenerateService extends Service {
       }
     }
     const project = await this.ctx.model.Project.findByPk(projectId);
-    const composedStyle = composeProjectStyle(project);
-    if (!videoKind) {
-      positive = withReferenceUse(
-        collapseFrameStyle(positive, composedStyle.visual_style_label, composedStyle.visual_style_prompt),
-        referenceUseLine(frameEntries),
-      );
-    }
+    if (!videoKind) positive = withReferenceUse(positive, referenceUseLine(frameEntries));
     const compliance = await complianceCheck(this.ctx, positive);
     const hit = compliance?.hits?.[0];
     if (hit) this.ctx.throw(400, `命中规则 ${hit.id}`);
@@ -1192,8 +1186,14 @@ class GenerateService extends Service {
       return task.reload();
     }
     if (await this.stopped(task, options.signal)) return task.reload();
+    const project = await this.ctx.model.Project.findByPk(task.project_id);
+    const style = composeProjectStyle(project);
+    const visual = [ 'image', 'video', 'i2v', 't2v', 'refmod' ].includes(task.kind);
+    const styled = visual
+      ? prependProjectStyle(text, style.visual_style_label, style.visual_style_prompt)
+      : text;
     options.references = await this.archiveReferences(task, images, refImages);
-    await this.rememberGeneration(task, workflowId, text, options, workflowName);
+    await this.rememberGeneration(task, workflowId, styled, options, workflowName);
     const depUrl = `${this.precheckBase()}/api/workflows/${workflowId}/dependencies`;
     this.ctx.logger.info('[cartoon] precheck GET %s', depUrl);
     let diff;
@@ -1234,7 +1234,7 @@ class GenerateService extends Service {
     if (await this.stopped(task, options.signal)) return task.reload();
     let graph;
     try {
-      graph = await this.bindWorkflow(workflowId, text, images, refImages, options.seed, options.durationSec, options.negative);
+      graph = await this.bindWorkflow(workflowId, styled, images, refImages, options.seed, options.durationSec, options.negative);
       alignGraph(graph);
       applySize(graph, options.width, options.height);
       if (refImages.length) assertReferenceGraph(graph, refImages.length);

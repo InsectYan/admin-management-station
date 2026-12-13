@@ -3,6 +3,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { useRegionLoad } from '../../lib/useRegionLoad.js';
+import { collapseFrameStyle } from '../../lib/framePrompt.js';
 import { h3ImageSizeOptions } from '../../lib/h3ImageSize.js';
 
 export function installShotGeneratePart1(box) {
@@ -352,7 +353,11 @@ export function installShotGeneratePart1(box) {
       packs.value,
       media.value === 'video',
     );
-    return [ base, stageLineText.value ].filter(Boolean).join('\n');
+    return collapseFrameStyle(
+      [ base, stageLineText.value ].filter(Boolean).join('\n'),
+      projectStyle.value?.label,
+      projectStyle.value?.prompt,
+    );
   });
   const usesFrames = computed(() => slots.value.some(slot => slot.role === 'start' || slot.role === 'end'));
   const hasStoredFrames = computed(() => Boolean(frameSrc('manual') || frameSrc('end') || frameSrc('auto')));

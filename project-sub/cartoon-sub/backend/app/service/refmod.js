@@ -118,8 +118,12 @@ class RefmodService extends Service {
         lines.push(`<Picture ${cursor}> 是${who}的参考图`);
       });
       lines.push(`这些图都是${who}，按每张图自己的说明使用，不要互相替代`);
+      if (name) lines.push(`文中的「${name}」外貌使用 ${batch.map((_, offset) => `<Picture ${cursor - batch.length + offset + 1}>`).join(' ')}`);
       const fact = batch.map(item => String(item.fact || '').trim()).find(Boolean);
       if (fact) lines.push(fact);
+    }
+    if (lines.length) {
+      lines.push('脸、发型、体态和常服以这些参考图为准。正文里的外貌描写让位于参考图，不要另画一张脸或另一套常服。');
     }
     return lines.join('\n');
   }
@@ -198,7 +202,7 @@ class RefmodService extends Service {
     const ordered = ids
       .map(id => byId.get(id))
       .filter(row => row && !row.disabled && VISUAL_KINDS.has(row.kind));
-    const used = lock ? ordered.filter(row => row.kind === 'character' || row.kind === 'scene') : ordered;
+    const used = ordered;
     const packs = used.length
       ? await this.ctx.model.Refmod.findAll({
         where: { project_id: projectId, asset_id: used.map(row => row.id) },
@@ -215,17 +219,19 @@ class RefmodService extends Service {
       const notes = pack ? noteMap(pack.image_notes) : {};
       const label = KIND_LABEL[asset.kind] || '资产';
       const scene = asset.kind === 'scene';
+      const prop = asset.kind === 'prop';
       const who = lock
-        ? `${scene ? '场景' : '角色'}「${asset.name}」`
+        ? (prop ? `道具「${asset.name}」` : `${scene ? '场景' : '角色'}「${asset.name}」`)
         : `${label}「${asset.name}」`;
       if (pictures && names.length) {
-        const fact = scene ? '' : cardLine(asset, true);
+        const fact = scene || prop ? '' : cardLine(asset, true);
         names.forEach(name => {
           const note = noteText(notes[name]);
           entries.push({
             name: asset.name,
             scene,
-            note: note || `${scene ? '场景' : '人物'}「${asset.name}」设定总图`,
+            prop,
+            note: note || `${prop ? '道具' : scene ? '场景' : '人物'}「${asset.name}」设定总图`,
             fact,
           });
         });
@@ -233,10 +239,12 @@ class RefmodService extends Service {
         return;
       }
       if (lock) {
-        lines.push(scene
-          ? `${who}。锁定这个场景的空间、陈设和结构，本段画面保持一致`
-          : `${who}。锁定这张脸、体态和服装，本段画面保持一致`);
-        const fact = scene ? '' : cardLine(asset, true);
+        lines.push(prop
+          ? `${who}。锁定这个道具的外形，本段画面保持一致`
+          : scene
+            ? `${who}。锁定这个场景的空间、陈设和结构，本段画面保持一致`
+            : `${who}。锁定这张脸、体态和服装，本段画面保持一致`);
+        const fact = scene || prop ? '' : cardLine(asset, true);
         if (fact) lines.push(fact);
         return;
       }

@@ -6,7 +6,7 @@ const Service = require('egg').Service;
 const { outputRoot, resolveInside } = require('../lib/mediaPaths');
 const {
   assertEnum, assertShotSizes, serializeShotSizes, normalizeShotSizes, splitIncomingStyle,
-  assertCameraMoves, serializeCameraMoves, normalizeCameraMoves,
+  assertCameraMoves, serializeCameraMoves, normalizeCameraMoves, composeProjectStyle,
 } = require('../lib/cartoonMeta');
 const { sameBody, keepsProductionText, withOverride } = require('../lib/rebasePlan');
 const { reportAudit } = require('../lib/reportAudit');
@@ -15,6 +15,7 @@ const { auditShot, mentionedAssetIds, shotText } = require('../lib/shotAssets');
 const { characterTag, placeTag, normalizeScript } = require('../lib/rosterNames');
 const { briefLook } = require('../lib/assetProfile');
 const { uniquePrompt } = require('../lib/promptText');
+const { stripEmbeddedStyle } = require('../lib/framePrompt');
 const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
 const { topicPatch } = require('../lib/topics');
 const { chapterParagraphs, matchExcerpt } = require('../lib/sourceExcerpt');
@@ -83,12 +84,23 @@ function cleanFrameForm(raw) {
   };
 }
 
-function presentPrompt(row) {
+function presentPrompt(row, style) {
   if (!row) return null;
   const json = row.toJSON ? row.toJSON() : { ...row };
-  json.positive_zh = uniquePrompt(json.positive_zh);
-  json.frame_start_zh = uniquePrompt(json.frame_start_zh);
-  json.frame_end_zh = uniquePrompt(json.frame_end_zh);
+  const label = style?.visual_style_label;
+  const prompt = style?.visual_style_prompt;
+  json.positive_zh = stripEmbeddedStyle(uniquePrompt(json.positive_zh), label, prompt);
+  json.frame_start_zh = stripEmbeddedStyle(uniquePrompt(json.frame_start_zh), label, prompt);
+  json.frame_end_zh = stripEmbeddedStyle(uniquePrompt(json.frame_end_zh), label, prompt);
+  return json;
+}
+
+function presentAsset(row, style) {
+  const json = row.toJSON ? row.toJSON() : { ...row };
+  const label = style?.visual_style_label;
+  const prompt = style?.visual_style_prompt;
+  json.description = stripEmbeddedStyle(json.description, label, prompt);
+  json.consistency_note = stripEmbeddedStyle(json.consistency_note, label, prompt);
   return json;
 }
 
@@ -370,6 +382,7 @@ class ProjectService extends Service {
       }
     }
     taskViews = this.ctx.service.generate.linkFrameViews(taskViews, promptByShot);
+    const style = composeProjectStyle(project);
     const carryFor = new Map();
     const carryCache = new Map();
     const previousByImport = new Map();
@@ -416,7 +429,7 @@ class ProjectService extends Service {
         board_end_mtime: boardEnd?.mtime || 0,
         board_end_width: boardEnd?.width || 0,
         board_end_height: boardEnd?.height || 0,
-        prompt: presentPrompt(promptByShot.get(shot.id)),
+        prompt: presentPrompt(promptByShot.get(shot.id), style),
         carry_frames: carryFor.get(shot.id) || [],
         asset_marks: this.assetMarksFor(shot, assets, importById, promptByShot, bindings),
       };
@@ -424,7 +437,7 @@ class ProjectService extends Service {
     return {
       project,
       imports,
-      assets,
+      assets: assets.map(row => presentAsset(row, style)),
       copy_blocks: copyBlocks,
       gaps: templateGaps(project.template_id, project, assets),
       shots: shotViews,
@@ -519,6 +532,7 @@ class ProjectService extends Service {
       : [];
     const promptByShot = new Map(prompts.map(item => [ item.shot_id, item ]));
     await this.alignPromptDurations(shots, promptByShot);
+    const style = composeProjectStyle(await this.ctx.model.Project.findByPk(projectId));
     const leads = total
       ? await this.ctx.model.Shot.findAll({
         where,
@@ -554,7 +568,7 @@ class ProjectService extends Service {
         end_frame_height: endFrame?.height || 0,
         board_start_mtime: boardStart?.mtime || 0,
         board_end_mtime: boardEnd?.mtime || 0,
-        prompt: presentPrompt(promptByShot.get(shot.id)),
+        prompt: presentPrompt(promptByShot.get(shot.id), style),
       };
     }));
     return {
@@ -2436,9 +2450,6 @@ class ProjectService extends Service {
     if (!workflowId) this.ctx.throw(400, '请先在首尾帧里保存工作流');
     const workflow = await this.ctx.service.fullAuto.imageChoice(workflowId, { allowReference: true });
     const project = await this.ctx.model.Project.findByPk(projectId);
-    const chapter = shot.import_id ? await this.ctx.model.Import.findByPk(shot.import_id) : null;
-    const style = await this.ctx.service.draft.styleContext(project, chapter);
-    const lead = this.ctx.service.fullAuto.frameStyleLead(style, text);
     const frameForm = cleanFrameForm(shot.frame_form) || {};
     const sideAssets = Array.isArray(frameForm[side === 'end' ? 'end_assets' : 'start_assets'])
       ? frameForm[side === 'end' ? 'end_assets' : 'start_assets']
@@ -2485,7 +2496,6 @@ class ProjectService extends Service {
         width: width > 0 && height > 0 ? width : undefined,
         height: width > 0 && height > 0 ? height : undefined,
         seed: boardSeed(),
-        lead_zh: lead,
       }, 'image');
     } catch (err) {
       locks.delete(key);

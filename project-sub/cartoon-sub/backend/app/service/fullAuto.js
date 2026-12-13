@@ -9,6 +9,7 @@ const { cancelProject } = require('../lib/activeRuns');
 const { listOrder, neighborWhere, neighborOrder } = require('../lib/shotList');
 const { outputRoot, resolveInside } = require('../lib/mediaPaths');
 const { ownPassage, sceneIsSparse, polishSheetPrompt } = require('../lib/assetExcerpt');
+const { stripEmbeddedStyle } = require('../lib/framePrompt');
 const {
   mergeCharacter,
   mergeScene,
@@ -1444,13 +1445,16 @@ class FullAutoService extends Service {
       costume_note: asset?.costume_note || '',
       av_nude: avNude,
     }, { signal: this.signal(this.signalKey(run)) });
-    const descriptionPrompt = polishSheetPrompt(written.description);
+    const descriptionPrompt = stripEmbeddedStyle(
+      polishSheetPrompt(written.description),
+      style?.visual_style_label,
+      style?.visual_style_prompt,
+    );
     if (!descriptionPrompt) throw new Error(`没有返回「${item.name}」的设定图提示词`);
     const variants = sheetVariants(item.kind);
     if (!variants.length) throw new Error(`「${item.name}」没有对应的参考图类型`);
-    const lead = item.kind === 'character' ? this.frameStyleLead(style, descriptionPrompt) : '';
-    if (lead) {
-      await this.pushLog(run, options.quiet ? 'video' : 'assets', `人物「${item.name}」参考图带上项目风格「${style?.visual_style_label || '未命名'}」`);
+    if (style?.visual_style_label) {
+      await this.pushLog(run, options.quiet ? 'video' : 'assets', `${item.kind === 'scene' ? '场景' : '人物'}「${item.name}」出图时带上项目风格「${style.visual_style_label}」`);
     }
     if (item.kind === 'character' && avNude) {
       await this.pushLog(run, options.quiet ? 'video' : 'assets', `人物「${item.name}」全身参考图按全裸绘制`);
@@ -1460,7 +1464,6 @@ class FullAutoService extends Service {
     const rendered = [];
     for (const variant of variants) {
       let prompt = `${descriptionPrompt}\n${variant.tail}`;
-      if (lead) prompt = `${lead}\n${prompt}`;
       if (avNude && variant.file === 'full.png' && !prompt.includes('禁止非全裸')) prompt = `${prompt}\n${NUDE_LINE}`;
       const bytes = await this.renderSheet(run, prompt);
       rendered.push({ variant, bytes, prompt });
@@ -2056,16 +2059,6 @@ class FullAutoService extends Service {
     return rendered;
   }
 
-  frameStyleLead(style, frameText) {
-    const text = String(frameText || '');
-    const label = String(style?.visual_style_label || '').trim();
-    const prompt = String(style?.visual_style_prompt || '').trim();
-    const lines = [];
-    if (label && !text.includes(label)) lines.push(`画面风格：${label}`);
-    if (prompt && !text.includes(prompt)) lines.push(prompt);
-    return lines.join('\n');
-  }
-
   async renderFrame(run, shot, target, videoText, frameStart, frameEnd, negative) {
     const choice = await this.ctx.service.generate.choiceById(run.frame_workflow_id);
     const dedicated = String((target === 'end' ? frameEnd : frameStart) || '').trim();
@@ -2074,13 +2067,14 @@ class FullAutoService extends Service {
     const project = await this.ctx.model.Project.findByPk(run.project_id);
     const chapter = await this.ctx.model.Import.findByPk(run.import_id);
     const style = await this.ctx.service.draft.styleContext(project, chapter);
-    const lead = this.frameStyleLead(style, frameText);
     const code = shot.shot_code || shot.id;
     const label = target === 'end' ? '尾帧' : '首帧';
     if (!dedicated && frameText) {
       await this.pushLog(run, 'video', `${code} 没有${label}提示词，改用视频提示词补${label}`);
     }
-    if (lead) await this.pushLog(run, 'video', `${code} ${label}带上项目风格「${style?.visual_style_label || '未命名'}」`);
+    if (style?.visual_style_label) {
+      await this.pushLog(run, 'video', `${code} ${label}提交时带上项目风格「${style.visual_style_label}」`);
+    }
     let task = await this.ctx.service.generate.start(run.project_id, shot.id, {
       positive_zh: videoText,
       frame_start_zh: target === 'start' ? frameText : frameStart,
@@ -2092,7 +2086,6 @@ class FullAutoService extends Service {
       seed: this.takeSeed(run),
       asset_ids: [],
       reference_asset_ids: frameAssets,
-      lead_zh: lead,
       width: run.frame_width,
       height: run.frame_height,
     }, 'image');

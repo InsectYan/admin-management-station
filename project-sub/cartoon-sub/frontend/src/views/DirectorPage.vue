@@ -41,7 +41,7 @@
             </el-form-item>
             <el-form-item class="director-form-row__item">
               <template #label>
-                <span class="director-label">任务类型 <el-tooltip content="t2v 以文字为主。i2v 用镜头首帧。fl2v 用首尾帧。这三种在有角色参考图时也会把参考图送给模型。r2v 用参考图。v2v 按原视频时间线重绘。rv2v 在原视频上再加参考图和声音。mixed 一段一种。" placement="top"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
+                <span class="director-label">任务类型 <el-tooltip content="t2v 以文字为主。i2v 用镜头首帧。fl2v 用首尾帧，有参考图时补首帧没露出的部分。这三种如果整段都没有首尾帧、但勾了参考图，提交时会改成参考主体来锁脸。r2v 用参考图。v2v 按原视频时间线重绘。rv2v 在原视频上再加参考图和声音。mixed 一段一种。" placement="top"><el-icon><QuestionFilled /></el-icon></el-tooltip></span>
               </template>
               <el-select v-model="form.task_type" style="width: 100%">
                 <el-option v-for="item in TASKS" :key="item.value" :label="item.label" :value="item.value" />
@@ -240,7 +240,7 @@ import DirectorOutputList from '../components/director/DirectorOutputList.vue';
 
 const TIP_SHARED_PROMPT = '写整条片子都要守的画风、时代、光线，不要写某一段才有的动作。各段都写了提示词时，文生视频和参考主体会把这里写在该段前面，空一行再接分段提示词；首尾帧、图生视频、原视频改写仍只用分段提示词。某一段没写时，除文生视频外用这里补上。';
 const TIP_SEGMENT_PROMPT = '这一段的动作和画面。文生视频、参考主体在总提示词有内容时，先写总提示词再写这段。首尾帧、图生视频、原视频改写有这段就只用这段。不会写回镜头原稿。';
-const TIP_SEGMENT_IMAGES = '某个角色、场景或道具在这一段勾了图，就只用这些图。这一段没勾这个资产时，改用共用图片里该资产的图。按这个顺序送给模型，最多 9 张。首尾帧和图生视频在首帧、尾帧后面接上这些参考图。文生视频没有首尾帧时，从第一张参考图开始。参考主体和原视频改写直接用这批图。';
+const TIP_SEGMENT_IMAGES = '某个角色、场景或道具在这一段勾了图，就只用这些图。这一段没勾这个资产时，改用共用图片里该资产的图。有首帧或接上一段时，人物以首帧和上一段结尾为准，这些图补没露出的部分。整段都没有首尾帧时，改用参考主体，按这些图锁脸和衣服。最多 9 张。';
 const TIP_SHARED_IMAGES = '某一段里，这个资产没有自己的参考图时，用这里勾中的图。这一段已经勾了该资产，就不用这里的。默认不选。';
 
 const TASKS = [

@@ -2,6 +2,7 @@ import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { fitDurationSec, promptCoveredMs } from '../../lib/promptDuration.js';
+import { composedProjectStyle } from '../../utils/visualStyles.js';
 
 export function installShotGeneratePart2(box) {
   const { pickedNames, kindLabel, cardFact, pictureLock, shot, choices, imageFrame, inWorkbench, router, route, projectId, shotId, files, imageLists, slots, frameSrc, IMAGE_TYPES, runRegionLoad, sizeOptions, moveOptions, projectStyle, projectAssets, assetKey, assetIds, assetMarks, refmodPicks, promptText, frameStartText, frameEndText, frameAssetTouched, syncFrameAssets, negativeText, shotSizes, cameraMoves, durationSec, chapterTitle, fillStage, contracts, packs, videoWorkflowId, imageWorkflowId, media, workflowId, frameWorkflowId, frameWidth, frameHeight, projectKey, generating, readOnly, refmodFilesPayload, savingAssets, stagePayload, props, emit } = box;
@@ -224,7 +225,12 @@ export function installShotGeneratePart2(box) {
     ]);
     if (meta?.shot_sizes?.length) sizeOptions.value = meta.shot_sizes;
     if (meta?.camera_moves?.length) moveOptions.value = meta.camera_moves;
-    projectStyle.value = (meta?.visual_styles || []).find(item => item.value === detail.project?.visual_style) || null;
+    projectStyle.value = composedProjectStyle(
+      meta?.visual_styles,
+      meta?.style_classes,
+      detail.project?.visual_style,
+      detail.project?.style_layers,
+    );
     const found = (detail.shots || []).find(item => String(item.id) === String(shotId.value));
     if (!found) {
       ElMessage.error('分镜不存在');
