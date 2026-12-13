@@ -53,6 +53,16 @@ function groupShot(row) {
   };
   if (row.startImage) shot.startImage = row.startImage;
   if (row.endImage) shot.endImage = row.endImage;
+  const subjects = (row.refs || []).filter(ref => ref && ref.imageFile).slice(0, 9);
+  if (subjects.length) {
+    shot.subjectRefs = subjects.map(ref => ({
+      imageFile: ref.imageFile,
+      fileName: ref.fileName,
+      type: ref.type || 'input',
+      subfolder: ref.subfolder || '',
+      label: String(ref.label || '').slice(0, 80),
+    }));
+  }
   return shot;
 }
 
@@ -82,7 +92,10 @@ function applyDirector(graph, spec) {
       durationSec: Number(item.durationSec || item.duration_sec) > 0 ? Number(item.durationSec || item.duration_sec) : item.frames / fps,
       prompt: String(item.prompt || ''),
       taskType: TASKS[item.taskType || item.task_type] || '',
-      refs: (item.pictures || []).filter(pic => pic.file).map(pic => fileItem(Number(pic.index) || 0, pic.file, 'imageFile')),
+      refs: (item.pictures || []).filter(pic => pic.file).map(pic => ({
+        ...fileItem(Number.isInteger(Number(pic.index)) ? Number(pic.index) : 0, pic.file, 'imageFile'),
+        label: String(pic.label || '').slice(0, 80),
+      })),
       refAudios: (item.audios || []).filter(pic => pic.file).map(pic => fileItem(Number(pic.index) || 0, pic.file, 'audioFile')),
     };
     const startImage = imageRef(item.startImage || item.start_image);

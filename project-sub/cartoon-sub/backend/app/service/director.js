@@ -29,6 +29,50 @@ function existingFrame(app, relative) {
   return absolute && fs.existsSync(absolute) ? relative : '';
 }
 
+function isPictureSlot(slot) {
+  return slot && slot.kind !== 'audio' && slot.kind !== 'video';
+}
+
+function picturesByAsset(slots) {
+  const byAsset = new Map();
+  const loose = [];
+  (slots || []).forEach(slot => {
+    if (!isPictureSlot(slot)) return;
+    const id = Number(slot.asset_id) || 0;
+    if (!id) {
+      loose.push(slot);
+      return;
+    }
+    const list = byAsset.get(id) || [];
+    list.push(slot);
+    byAsset.set(id, list);
+  });
+  return { byAsset, loose };
+}
+
+function choosePictureSlots(relatedIds, segmentSlots, sharedSlots) {
+  const own = picturesByAsset(segmentSlots);
+  const shared = picturesByAsset(sharedSlots);
+  const order = [];
+  const seen = new Set();
+  const pushId = id => {
+    const key = Number(id) || 0;
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    order.push(key);
+  };
+  (relatedIds || []).forEach(pushId);
+  own.byAsset.forEach((_rows, id) => pushId(id));
+  const chosen = [];
+  order.forEach(id => {
+    const rows = (own.byAsset.get(id) || []).length ? own.byAsset.get(id) : (shared.byAsset.get(id) || []);
+    chosen.push(...rows);
+  });
+  chosen.push(...own.loose);
+  if (!chosen.length) chosen.push(...shared.loose);
+  return chosen.slice(0, 9);
+}
+
 function refmodImages(pack) {
   let names = [];
   let notes = {};
@@ -303,45 +347,80 @@ class DirectorService extends Service {
       const missing = [ ...(diff.missing_nodes || []), ...(diff.missing_models || []).map(item => item.name || item) ];
       this.ctx.throw(400, missing.length ? `预检拦住：${missing.join('、')}` : (diff.error || '预检拦住'));
     }
-    const pictures = [];
     const audios = [];
     let sourceVideo = null;
-    for (const slot of view.slots.filter(item => !item.segment_id)) {
+    const sharedSlots = view.slots.filter(item => !item.segment_id);
+    const shotIds = view.segments.map(item => Number(item.shot_id)).filter(id => id > 0);
+    const bindings = shotIds.length
+      ? await this.ctx.model.ShotBinding.findAll({ where: { shot_id: shotIds }, order: [[ 'id', 'ASC' ]] })
+      : [];
+    const relatedByShot = new Map();
+    bindings.forEach(row => {
+      const list = relatedByShot.get(row.shot_id) || [];
+      list.push(row.asset_id);
+      relatedByShot.set(row.shot_id, list);
+    });
+    const assetIds = [ ...new Set(view.slots.map(slot => Number(slot.asset_id)).concat(bindings.map(row => Number(row.asset_id))).filter(id => id > 0)) ];
+    const named = assetIds.length
+      ? await this.ctx.model.Asset.findAll({ where: { id: assetIds }, attributes: [ 'id', 'name' ] })
+      : [];
+    const nameOf = new Map(named.map(row => [ row.id, String(row.name || '').trim() ]));
+    const picturePayload = async slot => {
       const file = await this.slotPayload(slot);
-      if (!file) continue;
-      if (slot.kind === 'video') {
-        sourceVideo = file;
-        continue;
-      }
-      const bucket = slot.kind === 'audio' ? audios : pictures;
-      bucket.push({
-        index: slot.slot_index,
+      if (!file) return null;
+      return {
         file,
-        label: slot.label,
-        kind: slot.kind === 'audio' ? 'audio' : 'image',
-      });
+        label: nameOf.get(Number(slot.asset_id)) || '参考',
+        kind: 'image',
+      };
+    };
+    for (const slot of sharedSlots) {
+      if (!isPictureSlot(slot)) {
+        const file = await this.slotPayload(slot);
+        if (!file) continue;
+        if (slot.kind === 'video') sourceVideo = file;
+        else if (slot.kind === 'audio') {
+          audios.push({
+            index: audios.length,
+            file,
+            label: nameOf.get(Number(slot.asset_id)) || slot.label || '参考',
+            kind: 'audio',
+          });
+        }
+      }
     }
     if ((take.task_type === 'v2v' || take.task_type === 'rv2v') && !sourceVideo) {
       this.ctx.throw(400, '原视频改写需要选择一条已有成片');
     }
+    const referencePrompt = take.task_type === 'r2v' || take.task_type === 'rv2v';
     const segments = [];
     for (const segment of view.segments) {
+      const segmentSlots = view.slots.filter(item => item.segment_id === segment.id);
       const picturesForSegment = [];
+      for (const slot of choosePictureSlots(relatedByShot.get(segment.shot_id) || [], segmentSlots, sharedSlots)) {
+        const packed = await picturePayload(slot);
+        if (!packed) continue;
+        picturesForSegment.push({ ...packed, index: picturesForSegment.length });
+      }
       const audiosForSegment = [];
-      for (const slot of view.slots.filter(item => item.segment_id === segment.id)) {
+      for (const slot of segmentSlots.filter(item => item.kind === 'audio')) {
         const file = await this.slotPayload(slot);
         if (!file) continue;
-        const bucket = slot.kind === 'audio' ? audiosForSegment : picturesForSegment;
-        bucket.push({
-          index: slot.slot_index,
+        audiosForSegment.push({
+          index: audiosForSegment.length,
           file,
-          kind: slot.kind === 'audio' ? 'audio' : 'image',
+          kind: 'audio',
         });
+      }
+      let prompt = segment.prompt || '';
+      if (referencePrompt && picturesForSegment.length && !/<Picture\s+\d+/i.test(prompt)) {
+        const lines = picturesForSegment.map(pic => `<Picture ${pic.index + 1}> 是${pic.label}的参考图`);
+        prompt = `${lines.join('\n')}\n${prompt}`.trim();
       }
       segments.push({
         shot_id: segment.shot_id,
         shot_code: segment.shot_code,
-        prompt: segment.prompt,
+        prompt,
         durationSec: Math.max(0.5, Number(segment.duration_ms || 5000) / 1000),
         startImage: segment.start_path ? this.readFile(segment.start_path) : null,
         endImage: segment.end_path ? this.readFile(segment.end_path) : null,
@@ -370,7 +449,7 @@ class DirectorService extends Service {
       faceSteps: take.face_steps,
       audioMode: take.audio_mode,
       sourceVideo,
-      pictures,
+      pictures: [],
       audios,
       segments,
     };
