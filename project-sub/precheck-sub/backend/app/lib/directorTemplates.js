@@ -1,10 +1,11 @@
 'use strict';
 
-const { CLIP_NVFP4, CLIP_BF16, VAE_VIDEO, VAE_AUDIO, UNET_LIGHT, UNET_FULL } = require('./h3Templates');
+const { CLIP_NVFP4, CLIP_BF16, VAE_VIDEO, VAE_AUDIO, UNET_LIGHT, UNET_FULL, LORA_DETAIL, LORA_M3 } = require('./h3Templates');
 
 function directorGraph(options = {}) {
   const full = options.full === true;
-  return {
+  // 和满血-h3-首尾帧[RefMod] 一样：细节 LoRA 再接 M3。强度默认 1，预检里改 strength_model。
+  const nodes = {
     1: {
       class_type: 'UNETLoader',
       inputs: { unet_name: full ? UNET_FULL : UNET_LIGHT, weight_dtype: 'default' },
@@ -48,7 +49,7 @@ function directorGraph(options = {}) {
     6: {
       class_type: 'MiniMaxH3Director',
       inputs: {
-        model: [ '1', 0 ],
+        model: [ '10', 0 ],
         video_vae: [ '3', 0 ],
         audio_vae: [ '4', 0 ],
         clip: [ '2', 0 ],
@@ -81,7 +82,16 @@ function directorGraph(options = {}) {
       class_type: 'SaveVideo',
       inputs: { video: [ '7', 0 ], filename_prefix: full ? 'video/h3-director-full' : 'video/h3-director', format: 'mp4' },
     },
+    9: {
+      class_type: 'LoraLoaderModelOnly',
+      inputs: { model: [ '1', 0 ], lora_name: LORA_DETAIL, strength_model: 1 },
+    },
+    10: {
+      class_type: 'LoraLoaderModelOnly',
+      inputs: { model: [ '9', 0 ], lora_name: LORA_M3, strength_model: 1 },
+    },
   };
+  return nodes;
 }
 
 const DIRECTOR_TEMPLATES = [

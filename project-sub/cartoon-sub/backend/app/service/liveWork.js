@@ -63,6 +63,22 @@ function taskStarted(task) {
 function taskWaiting(task) {
   return !task || task.status === 'queued' || task.status === 'pending';
 }
+
+// 一条卡片里可能叠着多条任务。开始时刻取最早的那条，已执行只算当前正在跑的那条。
+function noteClock(group, started, status) {
+  if (!started) return;
+  if (!group.flow_started_at || started < group.flow_started_at) group.flow_started_at = started;
+  if (status === 'running' && (!group.current_started_at || started > group.current_started_at)) {
+    group.current_started_at = started;
+  }
+  if (!group.started_at || started > group.started_at) group.started_at = started;
+}
+
+function finishClock(group) {
+  if (group.current_started_at) group.started_at = group.current_started_at;
+  delete group.current_started_at;
+  return group;
+}
 function taskWork(task) {
   const brief = readJson(task?.generation_brief, {});
   if (brief.part === 'start') return '首帧';
@@ -130,11 +146,18 @@ class LiveWorkService extends Service {
     }
     const openShots = new Set(tasks.map(task => `${task.project_id}:${task.shot_id || 0}`));
     const taskById = new Map(tasks.map(task => [ Number(task.id), task ]));
+    const itemsByJob = new Map();
+    for (const item of jobItems) {
+      const list = itemsByJob.get(Number(item.job_id)) || [];
+      list.push(item);
+      itemsByJob.set(Number(item.job_id), list);
+    }
     const items = [];
     for (const run of runs) items.push(this.runCard(run));
-    for (const job of jobs) items.push(this.jobCard(job));
+    for (const job of jobs) items.push(this.jobCard(job, taskById, itemsByJob.get(Number(job.id)) || []));
     items.push(...this.claimCards(listAll(this.app), openShots));
     items.push(...this.directorCards(takes, taskById));
+    await this.stampDirectorClocks(items, takes, taskById);
     items.push(...this.captionCards(captions));
     items.push(...this.taskCards(tasks.filter(task => (
       !task.take_id && !covered.has(Number(task.id)) && !boardTaskIds.has(Number(task.id))
@@ -703,10 +726,10 @@ class LiveWorkService extends Service {
     return { done: 0, total: 0 };
   }
 
-  jobCard(job) {
+  jobCard(job, taskById, jobItems) {
     const total = Number(job.total) || 0;
     const done = total ? Math.min(total, (Number(job.done) || 0) + 1) : 0;
-    return {
+    const card = {
       key: `job:${job.id}`,
       project_id: job.project_id,
       project_name: '',
@@ -714,12 +737,19 @@ class LiveWorkService extends Service {
       category_label: '视频',
       done,
       total,
-      started_at: iso(job.created_at),
+      started_at: '',
       flow_started_at: iso(job.created_at),
       snapshot_title: '',
       import_id: Number(job.import_id) || 0,
       stop: { type: 'job', project_id: job.project_id, target_id: job.id },
     };
+    for (const item of jobItems || []) {
+      const task = taskById.get(Number(item.task_id));
+      if (!task || taskWaiting(task)) continue;
+      noteClock(card, taskStarted(task), task.status);
+    }
+    if (!card.started_at) card.started_at = card.flow_started_at;
+    return finishClock(card);
   }
 
   claimCards(rows, openShots) {
@@ -766,13 +796,9 @@ class LiveWorkService extends Service {
           }
         }
       }
-      const started = iso(row.started_at);
-      if (started && (!group.started_at || started < group.started_at)) {
-        group.started_at = started;
-        group.flow_started_at = started;
-      }
+      noteClock(group, iso(row.started_at), 'running');
     }
-    return [ ...groups.values() ];
+    return [ ...groups.values() ].map(finishClock);
   }
 
   claimShape(row) {
@@ -844,15 +870,11 @@ class LiveWorkService extends Service {
       } else if (!group.total) {
         group.done += 1;
       }
-      const started = iso(row.created_at || row.updated_at);
-      if (started && (!group.flow_started_at || started < group.flow_started_at)) {
-        group.started_at = started;
-        group.flow_started_at = started;
-      }
+      noteClock(group, iso(row.created_at || row.updated_at), row.status);
     }
     return [ ...groups.values() ].map(group => {
       delete group.kinds;
-      return group;
+      return finishClock(group);
     });
   }
 
@@ -886,13 +908,56 @@ class LiveWorkService extends Service {
       group.done = group.stop.task_ids.length;
       if (taskWaiting(task)) continue;
       group.waiting = false;
-      const started = taskStarted(task);
-      if (started && (!group.flow_started_at || started < group.flow_started_at)) {
-        group.started_at = started;
-        group.flow_started_at = started;
-      }
+      noteClock(group, taskStarted(task), task.status);
     }
-    return [ ...groups.values() ];
+    return [ ...groups.values() ].map(finishClock);
+  }
+
+  async stampDirectorClocks(items, takes, taskById) {
+    const promptOf = new Map();
+    for (const take of takes) {
+      const task = taskById.get(Number(take.task_id));
+      if (!task?.prompt_id || taskWaiting(task)) continue;
+      promptOf.set(`director:${take.id}`, {
+        promptId: String(task.prompt_id),
+        fallback: taskStarted(task),
+      });
+    }
+    if (!promptOf.size) return;
+    const live = await this.ctx.service.generate.liveProgress([ ...new Set([ ...promptOf.values() ].map(row => row.promptId)) ]);
+    const clocks = this.app.directorSegmentClocks || (this.app.directorSegmentClocks = new Map());
+    const seen = new Set();
+    for (const item of items) {
+      const row = promptOf.get(item.key);
+      if (!row) continue;
+      seen.add(row.promptId);
+      const view = live[row.promptId] || {};
+      const director = view.director || {};
+      const segment = Number(director.segment) || 0;
+      const total = Number(director.segment_total) || 0;
+      if (segment && total) {
+        item.done = segment;
+        item.total = total;
+      }
+      const stamped = iso(view.segment_started_at);
+      if (stamped) {
+        item.started_at = stamped;
+        if (segment) clocks.set(row.promptId, { segment, started: stamped });
+        continue;
+      }
+      if (!segment) continue;
+      const prev = clocks.get(row.promptId);
+      if (prev && prev.segment === segment) {
+        item.started_at = prev.started;
+        continue;
+      }
+      const started = (!prev && segment <= 1 && row.fallback) ? row.fallback : new Date().toISOString();
+      clocks.set(row.promptId, { segment, started });
+      item.started_at = started;
+    }
+    for (const key of clocks.keys()) {
+      if (!seen.has(key)) clocks.delete(key);
+    }
   }
 
   async stopTasks(taskIds) {

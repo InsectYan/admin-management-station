@@ -46,8 +46,7 @@ class WorkflowService extends Service {
       const sameMeta = existing.category === item.category
         && existing.suggested_vram_gb === item.suggested_vram_gb
         && (existing.line || 'standard') === (item.line || 'standard');
-      const graphStale = item.line === 'director' && JSON.stringify(existing.api_json) !== JSON.stringify(item.api_json);
-      if (!sameNodes || !sameModels || !sameMeta || graphStale) await existing.update(fields);
+      if (!sameNodes || !sameModels || !sameMeta) await existing.update(fields);
       if (CAPTION_TEMPLATES.some(template => template.name === item.name)) {
         const patched = patchCaptionGraph(existing.api_json);
         if (JSON.stringify(patched) !== JSON.stringify(existing.api_json)) {

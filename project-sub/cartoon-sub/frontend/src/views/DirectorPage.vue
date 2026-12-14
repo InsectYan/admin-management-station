@@ -663,7 +663,7 @@ async function loadCandidates() {
 }
 async function onChapter() {
   const open = takes.value.find(item => item.id === form.id);
-  if (form.id && Number(open?.import_id) !== Number(chapterId.value)) resetEditor();
+  if (!open || Number(open.import_id) !== Number(chapterId.value)) resetEditor();
   await loadCandidates();
 }
 async function reloadTakes() {
@@ -863,6 +863,10 @@ onUnmounted(() => {
 .director-form-row__item {
   flex: 1 1 0;
   min-width: 0;
+}
+.director-workflow-item {
+  flex: 0 0 calc(50% - 8px);
+  max-width: calc(50% - 8px);
 }
 .director-page__body {
   display: flex;

@@ -747,7 +747,7 @@ class WorkflowPreviewService extends Service {
           return [ ...next ];
         };
         if (msg.type === 'execution_start') {
-          remember(promptId, { value: 0, max: 0, node: '', phase: 'running', error: '', doneNodes: [], director: null });
+          remember(promptId, { value: 0, max: 0, node: '', phase: 'running', error: '', doneNodes: [], director: null, segment_started_at: '' });
         } else if (msg.type === 'progress') {
           remember(promptId, {
             value: Number(data.value) || 0,
@@ -776,10 +776,14 @@ class WorkflowPreviewService extends Service {
         } else if (msg.type === 'execution_cached') {
           remember(promptId, { doneNodes: doneWith(data.nodes) });
         } else if (msg.type === 'minimax_director_progress') {
+          const fresh = store.get(promptId) || current;
+          const segment = Number(data.segment) || 0;
+          const sameSegment = segment > 0 && segment === Number(fresh.director?.segment) && fresh.segment_started_at;
           remember(promptId, {
             node: data.node_id || current.node,
+            segment_started_at: sameSegment ? fresh.segment_started_at : new Date().toISOString(),
             director: {
-              segment: Number(data.segment) || 0,
+              segment,
               segment_total: Number(data.segment_total) || 0,
               phase: String(data.phase || ''),
               phase_label: String(data.phase_label || ''),
@@ -833,6 +837,7 @@ class WorkflowPreviewService extends Service {
       node: live?.node || '',
       done_nodes: Array.isArray(live?.doneNodes) ? live.doneNodes.map(id => String(id)) : [],
       director: live?.director || null,
+      segment_started_at: live?.segment_started_at || '',
       graph_nodes: this.graphNodes(queueBody, promptId),
       error: phase === 'error' ? (live?.error || 'ComfyUI 执行失败') : '',
     };
