@@ -36,7 +36,7 @@ export function fitDurationSec(proposed, dialogue, fallback = 10) {
   const speech = Math.ceil(chars / 4);
   const withSpeech = Math.max(video, speech);
   const chosen = raw > video ? Math.max(withSpeech, raw) : withSpeech;
-  return Math.min(30, chosen);
+  return Math.min(20, chosen);
 }
 
 export function promptCoveredMs(text) {

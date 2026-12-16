@@ -640,6 +640,18 @@ export function installProjectDetailPart1(box) {
   const snapshotDeleting = ref(false);
   const batchMode = ref('generate');
   const batchImportIds = ref([]);
+  const batchImportAll = ref(false);
+  const batchImportSome = ref(false);
+  function toggleBatchImportAll(checked) {
+    batchImportSome.value = false;
+    batchImportIds.value = checked ? liveImports.value.map(item => item.id) : [];
+  }
+  watch(batchImportIds, (ids) => {
+    const total = liveImports.value.length;
+    const count = ids.length;
+    batchImportAll.value = total > 0 && count === total;
+    batchImportSome.value = count > 0 && count < total;
+  }, { deep: true });
   const batchSteps = ref([]);
   const batchStepCatalog = [
     { value: 'script', label: '生成剧本' },
@@ -873,6 +885,9 @@ export function installProjectDetailPart1(box) {
   box.snapshotDeleting = snapshotDeleting;
   box.batchMode = batchMode;
   box.batchImportIds = batchImportIds;
+  box.batchImportAll = batchImportAll;
+  box.batchImportSome = batchImportSome;
+  box.toggleBatchImportAll = toggleBatchImportAll;
   box.batchSteps = batchSteps;
   box.batchStepCatalog = batchStepCatalog;
   box.batchVideoSteps = batchVideoSteps;

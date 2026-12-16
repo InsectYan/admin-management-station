@@ -14,14 +14,14 @@ const {
 } = require('../lib/cartoonMeta');
 const { normalizeOmissions, uncoveredParagraphs, skipExcuse } = require('../lib/storyCoverage');
 const { settleScript } = require('../lib/scriptGate');
-const { normalizeScript, placeTag } = require('../lib/rosterNames');
+const { normalizeScript, placeTag, sceneHeading } = require('../lib/rosterNames');
 const { uniquePrompt } = require('../lib/promptText');
 const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
 const { topicsOf, TOPIC_OPTIONS } = require('../lib/topics');
 const { assetFactText, namedAssets } = require('../lib/assetProfile');
 const { chapterParagraphs, resolveExcerpt, matchExcerpt } = require('../lib/sourceExcerpt');
 const { begin, current, finish, notePace, noteChain } = require('../lib/activeRuns');
-const { neighborWhere, neighborOrder } = require('../lib/shotList');
+const { neighborWhere, neighborOrder, compareShots } = require('../lib/shotList');
 const { openRun, closeRun, noteStep } = require('../lib/executionTrace');
 
 function outputOf(result) {
@@ -149,6 +149,24 @@ function clipText(text, max = 6000) {
   return value.length > max ? `${value.slice(0, max)}…` : value;
 }
 
+function sceneNoteOf(text) {
+  const value = String(text || '').replace(/\r\n/g, '\n');
+  const start = value.indexOf('【场记】');
+  if (start < 0) return '';
+  const rest = value.slice(start);
+  const next = rest.match(/\n+【/);
+  const block = (next && next.index > 0 ? rest.slice(0, next.index) : rest).trim();
+  if (block.length < 12) return '';
+  return block.slice(0, 800);
+}
+
+function sceneHeadingFor(script, shot) {
+  const scenes = Array.isArray(script?.scenes) ? script.scenes : [];
+  const index = Number(shot?.scene_index);
+  if (!Number.isInteger(index) || index < 1 || !scenes[index - 1]) return '';
+  return sceneHeading(scenes[index - 1].title || scenes[index - 1].name || '');
+}
+
 function clipSpan(text, head = 1200, tail = 1800) {
   const value = String(text || '').trim();
   if (value.length <= head + tail) return value;
@@ -193,6 +211,8 @@ function tracePacket(shot, extra = {}) {
     wardrobe_state: shot.wardrobe_state || '',
   };
   if (shot.asset_facts) packet.asset_facts = shot.asset_facts;
+  if (shot.scene_sheet) packet.scene_sheet = shot.scene_sheet;
+  if (shot.scene_heading) packet.scene_heading = shot.scene_heading;
   if (shot.prev_shot) {
     packet.prev_shot = {
       shot_code: shot.prev_shot.shot_code || '',
@@ -271,7 +291,8 @@ const PROMPT_FORM_FIELDS = [
   { key: 'shot_sizes', label: '景别', hint: '这一镜会用到的景别，多个用顿号分开。', rows: 1 },
   { key: 'camera_moves', label: '运镜', hint: '这一镜的运镜，按先后写，多个用顿号分开。', rows: 1 },
   { key: 'source_excerpt', label: '原文', hint: '这一镜对应的章节原文。', rows: 4 },
-  { key: 'scene_label', label: '场次', hint: '这一镜的地点和时间。', rows: 1 },
+  { key: 'scene_label', label: '场次', hint: '这一镜的地点。', rows: 1 },
+  { key: 'scene_sheet', label: '本场场记', hint: '同一场已经写好的场记。有内容时原样写入【场记】。本场还没有时留空。', rows: 3 },
   { key: 'wardrobe_state', label: '服装', hint: '这一镜结束时还穿着什么。', rows: 2 },
   { key: 'visual_style_label', label: '画面风格', hint: '项目选定的风格名称。只用于这次生成，不改项目设置。', rows: 1 },
   { key: 'visual_style_prompt', label: '风格说明', hint: '只用来选光影和材质用词，不写进提示词或资产说明。生图和生视频提交时再加在开头。', rows: 3 },
@@ -532,6 +553,33 @@ class DraftService extends Service {
     if (positive) context.positive_zh = positive;
     if (frameEnd) context.frame_end_zh = frameEnd;
     return context;
+  }
+
+  async sceneSheet(projectId, importId, shot) {
+    if (!shot?.id) return '';
+    const { Op } = this.app.Sequelize;
+    const sceneIndex = Number(shot.scene_index);
+    const label = String(shot.scene_label || '').trim();
+    const where = {
+      project_id: projectId,
+      import_id: importId,
+      ...neighborWhere(Op, shot, 'before'),
+    };
+    if (sceneIndex > 0) where.scene_index = sceneIndex;
+    else if (label) where.scene_label = label;
+    else return '';
+    const earlier = await this.ctx.model.Shot.findAll({ where });
+    const ordered = earlier.slice().sort(compareShots);
+    if (!ordered.length) return '';
+    const prompts = await this.ctx.model.Prompt.findAll({
+      where: { shot_id: ordered.map(item => item.id) },
+    });
+    const byShot = new Map(prompts.map(row => [ Number(row.shot_id), row ]));
+    for (const item of ordered) {
+      const note = sceneNoteOf(byShot.get(Number(item.id))?.positive_zh);
+      if (note) return note;
+    }
+    return '';
   }
 
   async ensureShotExcerpt(shot, chapter) {
@@ -986,6 +1034,10 @@ class DraftService extends Service {
     const seedFacts = await this.shotFactText(project.id, [ seedShot.description, seedShot.dialogue ].join('\n'));
     seedShot.asset_facts = seedFacts;
     const prevShot = await this.previousShotContext(project.id, chapter.id, existing);
+    const sceneSheetText = await this.sceneSheet(project.id, chapter.id, existing);
+    const sceneHeadingText = sceneHeadingFor(settledScript.script, existing);
+    if (sceneSheetText) seedShot.scene_sheet = sceneSheetText;
+    if (sceneHeadingText) seedShot.scene_heading = sceneHeadingText;
     let claimError = null;
     let claimResult = null;
     if (prevShot) seedShot.prev_shot = prevShot;
@@ -1057,6 +1109,8 @@ class DraftService extends Service {
       wardrobe_state: wardrobeText(expanded?.wardrobe_state) || seedShot.wardrobe_state || '',
     };
     if (seedShot.prev_shot) shot.prev_shot = seedShot.prev_shot;
+    if (seedShot.scene_sheet) shot.scene_sheet = seedShot.scene_sheet;
+    if (seedShot.scene_heading) shot.scene_heading = seedShot.scene_heading;
     if (!shot.description) {
       await this.rememberTrace(
         existing, 'video', '单段扩写', 'cartoon-storyboard-skill',
@@ -1465,6 +1519,7 @@ class DraftService extends Service {
     const excerpt = await this.ensureShotExcerpt(shot, chapter);
     const facts = await this.shotFactText(project.id, [ shot.description, shot.dialogue, excerpt ].filter(Boolean).join('\n'));
     const prev = await this.previousShotContext(project.id, chapter.id, shot);
+    const sceneSheetText = await this.sceneSheet(project.id, chapter.id, shot);
     const prompt = await this.ctx.model.Prompt.findOne({ where: { shot_id: shot.id } });
     const values = {
       description: String(shot.description || '').trim(),
@@ -1474,6 +1529,7 @@ class DraftService extends Service {
       camera_moves: serializeCameraMoves(normalizeCameraMoves(shot.camera_move)),
       source_excerpt: excerpt,
       scene_label: String(shot.scene_label || '').trim(),
+      scene_sheet: sceneSheetText,
       wardrobe_state: String(shot.wardrobe_state || '').trim(),
       visual_style_label: String(style.visual_style_label || '').trim(),
       visual_style_prompt: String(style.visual_style_prompt || '').trim(),
@@ -1492,6 +1548,8 @@ class DraftService extends Service {
       shot,
       style,
       prev,
+      scene_sheet: sceneSheetText,
+      scene_heading: sceneHeadingFor(chapter.script_data, shot),
       fields: PROMPT_FORM_FIELDS.map(item => ({ ...item, value: values[item.key] || '' })),
       prompts: {
         positive_zh: String(prompt?.positive_zh || '').trim(),
@@ -1558,6 +1616,8 @@ class DraftService extends Service {
       dialogue: String(map.dialogue || '').trim(),
       source_excerpt: String(map.source_excerpt || '').trim(),
       scene_label: String(map.scene_label || '').trim(),
+      scene_sheet: String(map.scene_sheet || loaded.scene_sheet || '').trim(),
+      scene_heading: String(loaded.scene_heading || '').trim(),
       wardrobe_state: String(map.wardrobe_state || '').trim(),
       asset_facts: String(map.asset_facts || '').trim(),
       positive_zh: loaded.prompts.positive_zh,

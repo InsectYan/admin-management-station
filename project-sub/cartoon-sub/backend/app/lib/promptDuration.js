@@ -31,7 +31,7 @@ function declaredSeconds(source) {
 
 const MIN_DURATION_SEC = 5;
 const VIDEO_MAX_SEC = 15;
-const TOTAL_MAX_SEC = 30;
+const TOTAL_MAX_SEC = 20;
 const SPEECH_CHARS_PER_SEC = 4;
 
 function clampDurationSec(value, fallback = 10) {

@@ -150,7 +150,10 @@ const api = inject('cartoonProjectDetail');
       <p class="form-callout">按所选快照一轮一轮做。一个快照里勾选的步骤全部结束，才开始下一个快照。</p>
       <el-form label-position="top">
         <el-form-item label="快照">
-          <el-select v-model="api.batchImportIds" multiple filterable collapse-tags placeholder="选择快照" style="width: 100%">
+          <el-select v-model="api.batchImportIds" multiple filterable collapse-tags collapse-tags-tooltip placeholder="选择快照" style="width: 100%">
+            <template #header>
+              <el-checkbox v-model="api.batchImportAll" :indeterminate="api.batchImportSome" @change="api.toggleBatchImportAll">全选</el-checkbox>
+            </template>
             <el-option v-for="item in api.liveImports" :key="item.id" :label="item.chapter_title || '未命名章节'" :value="item.id" />
           </el-select>
         </el-form-item>
