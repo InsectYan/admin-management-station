@@ -49,14 +49,17 @@ const legacy = computed(() => {
   const text = String(props.modelValue || '').trim();
   if (!text) return '';
   const paths = text.split('\n').map(item => item.trim()).filter(Boolean);
-  const old = paths.filter(item => !item.startsWith('/projects/'));
+  const old = paths.filter(item => !isStoredPath(item));
   return old.join('，');
 });
 
 const previewUrls = computed(() => fileList.value.map(item => item.url).filter(Boolean));
 
+function isStoredPath(item) {
+  return item.startsWith('/projects/') || item.startsWith('/library/');
+}
 function storedPaths(value) {
-  return String(value || '').split('\n').map(item => item.trim()).filter(item => item.startsWith('/projects/'));
+  return String(value || '').split('\n').map(item => item.trim()).filter(isStoredPath);
 }
 
 function rememberUrl(url) {
@@ -109,7 +112,7 @@ async function syncFromModel(value) {
 function emitPaths(list) {
   const paths = (list || fileList.value).map(item => item.path).filter(Boolean);
   const next = props.multiple ? paths.join('\n') : (paths[0] || '');
-  const kept = String(props.modelValue || '').split('\n').map(item => item.trim()).filter(item => item && !item.startsWith('/projects/'));
+  const kept = String(props.modelValue || '').split('\n').map(item => item.trim()).filter(item => item && !isStoredPath(item));
   const merged = [ ...paths, ...kept ];
   emit('update:modelValue', props.multiple ? merged.join('\n') : (merged[0] || next));
 }
@@ -127,7 +130,10 @@ async function onChange(uploadFile) {
   if (!uploadFile?.raw) return;
   try {
     const body = await readFile(uploadFile.raw);
-    const saved = await request(`/projects/${props.projectId}/asset-files`, { method: 'post', data: body });
+    const uploadUrl = props.projectId === 'library'
+      ? '/library/asset-files'
+      : `/projects/${props.projectId}/asset-files`;
+    const saved = await request(uploadUrl, { method: 'post', data: body });
     const row = {
       name: saved.path.split('/').pop(),
       url: rememberUrl(URL.createObjectURL(uploadFile.raw)),

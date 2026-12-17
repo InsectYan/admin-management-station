@@ -255,7 +255,7 @@ export function installWorkbenchPart2(box) {
     if (!assets.value.length) return;
     try {
       await ElMessageBox.confirm(
-        `清除这个项目的 ${assets.value.length} 条资产？设定图、RefMod 和镜头绑定会一起去掉。已经生成的画面会留着。`,
+        `清除这个项目的 ${assets.value.length} 条资产？公共资产只解除本项目的引用。其余资产的设定图、RefMod 和镜头绑定会一起去掉。已经生成的画面会留着。`,
         '一键清除',
         { type: 'warning', confirmButtonText: '清除', cancelButtonText: '取消' },
       );
@@ -273,9 +273,11 @@ export function installWorkbenchPart2(box) {
   async function removeAsset(row) {
     try {
       await ElMessageBox.confirm(
-        `删除「${row.name}」会同时去掉它的 RefMod、上传图片和镜头绑定。已经生成的分镜画面会留着。`,
-        '删除资产',
-        { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+        row.library_public
+          ? `「${row.name}」是公共资产。删除只会解除本项目的引用，公共资产仍保留，资产页的项目列里不再显示这个项目。`
+          : `删除「${row.name}」会同时去掉它的 RefMod、上传图片和镜头绑定。已经生成的分镜画面会留着。`,
+        row.library_public ? '解除引用' : '删除资产',
+        { type: 'warning', confirmButtonText: row.library_public ? '解除引用' : '删除', cancelButtonText: '取消' },
       );
     } catch {
       return;
@@ -285,7 +287,7 @@ export function installWorkbenchPart2(box) {
       if (editingAssetId.value === row.id) {
         resetAssetForm();
       }
-      ElMessage.success('已删除资产和对应的 RefMod、图片');
+      ElMessage.success(row.library_public ? '已解除本项目的引用' : '已删除资产和对应的 RefMod、图片');
       await load();
     } catch (err) {
       ElMessage.error(err.message || '没有删除');

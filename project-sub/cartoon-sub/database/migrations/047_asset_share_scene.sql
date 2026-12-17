@@ -1,0 +1,25 @@
+ALTER TABLE cartoon_assets ADD COLUMN IF NOT EXISTS parent_asset_id INTEGER;
+ALTER TABLE cartoon_assets ADD COLUMN IF NOT EXISTS overhead_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE cartoon_assets ADD COLUMN IF NOT EXISTS grid_camera_note TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS reference_path VARCHAR(300) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS voice_key VARCHAR(80) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS speech_rate VARCHAR(32) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS emotion VARCHAR(64) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS character_id VARCHAR(80) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS consistency_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS scene_type VARCHAR(32) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS front_path VARCHAR(300) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS side_path VARCHAR(300) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS back_path VARCHAR(300) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS expression_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS costume_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS lora_ref VARCHAR(200) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS angle_paths TEXT NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS prop_category VARCHAR(32) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS voice_lang VARCHAR(64) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS speaker_name VARCHAR(80) NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS parent_library_asset_id INTEGER;
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS overhead_note TEXT NOT NULL DEFAULT '';
+ALTER TABLE cartoon_library_assets ADD COLUMN IF NOT EXISTS grid_camera_note TEXT NOT NULL DEFAULT '';

@@ -1,7 +1,19 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const Service = require('egg').Service;
 const { presetOf } = require('../lib/exportPresets');
+const { outputRoot, resolveInside } = require('../lib/mediaPaths');
+const { assertSceneParent } = require('../lib/sceneSpace');
+
+const COPY_FIELDS = [
+  'kind', 'name', 'description', 'reference_path', 'voice_key', 'speech_rate', 'emotion',
+  'consistency_note', 'scene_type', 'front_path', 'side_path', 'back_path',
+  'expression_note', 'costume_note', 'lora_ref', 'angle_paths', 'prop_category',
+  'voice_lang', 'speaker_name', 'overhead_note', 'grid_camera_note',
+];
+const IMAGE_FIELDS = [ 'reference_path', 'front_path', 'side_path', 'back_path', 'angle_paths' ];
 
 const ASSET_KINDS = {
   characters: 'character',
@@ -20,36 +32,36 @@ class LibraryService extends Service {
     return new Map(rows.map(row => [ row.id, row ]));
   }
 
-  presentAsset(row, projects) {
+  presentProject(row, projects) {
+    const project = projects.get(row.project_id);
     return {
       ...row.toJSON(),
       row_key: `asset-${row.id}`,
       source: 'asset',
-      project_name: projects.get(row.project_id)?.name || '',
-      is_public: Boolean(row.library_asset_id),
-      shared_label: row.library_asset_id ? `共享 #${row.library_asset_id}` : '',
+      project_name: project?.name || '',
+      projects: row.project_id ? [{ id: row.project_id, name: project?.name || '', asset_id: row.id }] : [],
+      is_public: false,
+      shared_label: '',
     };
   }
 
-  presentLibrary(row) {
+  presentMaster(shared, links, projects) {
+    const bound = links.map(row => ({
+      id: row.project_id,
+      name: projects.get(row.project_id)?.name || '',
+      asset_id: row.id,
+    }));
     return {
-      id: row.id,
-      row_key: `library-${row.id}`,
+      ...shared.toJSON(),
+      row_key: `library-${shared.id}`,
       source: 'library',
-      library_asset_id: row.id,
-      kind: row.kind,
-      name: row.name,
-      description: row.description || '',
-      project_id: null,
-      project_name: '',
-      reference_path: '',
-      voice_key: '',
-      prop_category: '',
-      voice_lang: '',
-      speaker_name: '',
-      angle_paths: '',
-      is_public: true,
-      shared_label: `共享 #${row.id}`,
+      library_asset_id: shared.id,
+      project_id: bound.length === 1 ? bound[0].id : null,
+      project_name: bound.map(item => item.name).filter(Boolean).join('、'),
+      projects: bound,
+      parent_asset_id: shared.parent_library_asset_id || null,
+      is_public: Boolean(shared.is_public),
+      shared_label: `共享 #${shared.id}`,
     };
   }
 
@@ -58,109 +70,209 @@ class LibraryService extends Service {
     const { Op } = this.app.Sequelize;
     const projectId = Number(query.project_id) || null;
     const where = {};
-    if (projectId) where.project_id = projectId;
     if (kind === 'materials') where.kind = { [Op.in]: [ 'bgm', 'sfx', 'subtitle_style', 'transition' ] };
     else if (kind) where.kind = ASSET_KINDS[kind];
-    const rows = await this.ctx.model.Asset.findAll({ where, order: [[ 'id', 'DESC' ]], limit: 100 });
-    const projects = await this.names([ ...new Set(rows.map(row => row.project_id)) ]);
-    const listed = rows.map(row => this.presentAsset(row, projects));
-    if (projectId || kind === 'materials') return listed;
-    const libraryWhere = { disabled: false };
-    if (kind) libraryWhere.kind = ASSET_KINDS[kind];
-    const sharedRows = await this.ctx.model.LibraryAsset.findAll({
-      where: libraryWhere,
-      order: [[ 'id', 'DESC' ]],
-      limit: 100,
+    const rows = await this.ctx.model.Asset.findAll({ where, order: [[ 'id', 'DESC' ]], limit: 300 });
+    const projects = await this.names([ ...new Set(rows.map(row => row.project_id).filter(Boolean)) ]);
+    const linked = new Map();
+    const plain = [];
+    rows.forEach(row => {
+      if (row.library_asset_id) {
+        const bucket = linked.get(row.library_asset_id) || [];
+        bucket.push(row);
+        linked.set(row.library_asset_id, bucket);
+        return;
+      }
+      plain.push(row);
     });
-    const linked = await this.ctx.model.Asset.findAll({
-      attributes: [ 'library_asset_id' ],
-      where: { library_asset_id: { [Op.ne]: null } },
+    let masters = [];
+    if (kind !== 'materials') {
+      const libraryWhere = { disabled: false };
+      if (kind) libraryWhere.kind = ASSET_KINDS[kind];
+      masters = await this.ctx.model.LibraryAsset.findAll({
+        where: libraryWhere,
+        order: [[ 'id', 'DESC' ]],
+        limit: 200,
+      });
+    }
+    const used = new Set();
+    const listed = masters.map(shared => {
+      used.add(shared.id);
+      return this.presentMaster(shared, linked.get(shared.id) || [], projects);
     });
-    const linkedIds = new Set(linked.map(row => row.library_asset_id));
-    const extras = sharedRows
-      .filter(row => !linkedIds.has(row.id))
-      .map(row => this.presentLibrary(row));
-    return [ ...extras, ...listed ];
+    const orphans = [];
+    linked.forEach((links, id) => {
+      if (!used.has(id)) links.forEach(row => orphans.push(row));
+    });
+    let result = [
+      ...listed,
+      ...plain.concat(orphans).map(row => this.presentProject(row, projects)),
+    ];
+    if (projectId) {
+      result = result.filter(row => (row.projects || []).some(item => Number(item.id) === projectId));
+    }
+    return result;
   }
 
-  async createBoundAsset(projectId, source) {
-    await this.ctx.service.project.show(projectId);
-    const name = String(source.name || '').trim();
-    if (!name) this.ctx.throw(400, '需要资产名称');
+  splitPaths(value) {
+    return String(value || '').split('\n').map(item => item.trim()).filter(Boolean);
+  }
+
+  storedFile(stored) {
+    const text = String(stored || '');
+    let relative = '';
+    if (text.includes('/library/asset-files/')) {
+      relative = path.join('asset-files', 'library', path.basename(text.split('?')[0]));
+    } else {
+      const matched = text.match(/\/projects\/(\d+)\/asset-files\/([^/?#]+)/);
+      if (!matched) return null;
+      relative = path.join('asset-files', matched[1], matched[2]);
+    }
+    const absolute = resolveInside(outputRoot(this.app), relative);
+    if (!absolute || !fs.existsSync(absolute)) return null;
+    return absolute;
+  }
+
+  async rewritePaths(projectId, value) {
+    const out = [];
+    for (const part of this.splitPaths(value)) {
+      if (part.startsWith(`/projects/${projectId}/asset-files/`)) {
+        out.push(part);
+        continue;
+      }
+      const from = this.storedFile(part);
+      if (!from) continue;
+      const filename = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}${path.extname(from) || '.png'}`;
+      const dir = path.join(outputRoot(this.app), 'asset-files', String(projectId));
+      fs.mkdirSync(dir, { recursive: true });
+      fs.copyFileSync(from, path.join(dir, filename));
+      out.push(`/projects/${projectId}/asset-files/${filename}`);
+    }
+    return out.join('\n');
+  }
+
+  async archivePaths(value) {
+    const out = [];
+    for (const part of this.splitPaths(value)) {
+      if (part.includes('/library/asset-files/') && this.storedFile(part)) {
+        out.push(part.split('?')[0]);
+        continue;
+      }
+      const from = this.storedFile(part);
+      if (!from) {
+        if (part && !part.startsWith('/projects/') && !part.startsWith('/library/')) out.push(part);
+        continue;
+      }
+      const filename = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}${path.extname(from) || '.png'}`;
+      const dir = path.join(outputRoot(this.app), 'asset-files', 'library');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.copyFileSync(from, path.join(dir, filename));
+      out.push(`/library/asset-files/${filename}`);
+    }
+    return out.join('\n');
+  }
+
+  async masterFromPayload(payload, isPublic) {
     const kinds = [ 'character', 'scene', 'prop', 'voice', 'brand' ];
-    const kind = kinds.includes(source.kind) ? source.kind : 'character';
-    const characterId = kind === 'character'
-      ? await this.ctx.service.project.nextCharacterId(projectId)
-      : '';
-    return this.ctx.model.Asset.create({
-      project_id: Number(projectId),
-      kind,
-      name,
-      description: String(source.description || ''),
-      character_id: characterId,
+    const kind = kinds.includes(payload.kind) ? payload.kind : 'character';
+    const fields = this.ctx.service.project.assetFields(payload, kind, '');
+    const parentId = kind === 'scene' ? fields.parent_asset_id : null;
+    await assertSceneParent(this.ctx, this.ctx.model.LibraryAsset, 'parent_library_asset_id', null, parentId);
+    delete fields.parent_asset_id;
+    delete fields.character_id;
+    for (const key of IMAGE_FIELDS) fields[key] = await this.archivePaths(fields[key]);
+    return this.ctx.model.LibraryAsset.create({
+      ...fields,
+      description: String(fields.description || ''),
+      parent_library_asset_id: parentId,
+      is_public: isPublic !== false,
     });
+  }
+
+  async createMasterFromAsset(asset, isPublic) {
+    const data = {
+      kind: asset.kind,
+      name: asset.name,
+      description: String(asset.description || ''),
+      is_public: Boolean(isPublic),
+    };
+    COPY_FIELDS.forEach(key => {
+      if ([ 'kind', 'name', 'description' ].includes(key)) return;
+      data[key] = asset[key] || '';
+    });
+    for (const key of IMAGE_FIELDS) data[key] = await this.archivePaths(data[key]);
+    if (asset.kind === 'scene' && asset.parent_asset_id) {
+      const parent = await this.ctx.model.Asset.findByPk(asset.parent_asset_id);
+      if (parent?.library_asset_id) data.parent_library_asset_id = parent.library_asset_id;
+    }
+    return this.ctx.model.LibraryAsset.create(data);
+  }
+
+  async ensureMaster(asset, isPublic) {
+    let shared = asset.library_asset_id
+      ? await this.ctx.model.LibraryAsset.findByPk(asset.library_asset_id)
+      : null;
+    if (!shared || shared.disabled) {
+      shared = await this.createMasterFromAsset(asset, isPublic);
+      await asset.update({ library_asset_id: shared.id, library_revision: shared.revision });
+      return shared;
+    }
+    if (isPublic != null) await shared.update({ is_public: Boolean(isPublic) });
+    return shared;
   }
 
   async createShared(payload) {
-    const kinds = [ 'character', 'scene', 'prop', 'voice', 'brand' ];
     const name = String(payload.name || '').trim();
     if (!name) this.ctx.throw(400, '需要资产名称');
-    const kind = kinds.includes(payload.kind) ? payload.kind : 'character';
-    const description = String(payload.description || '').trim();
-    if (payload.public === false) {
-      const projectId = Number(payload.project_id);
-      if (!projectId) this.ctx.throw(400, '关闭公共资产需要绑定项目');
-      return this.createBoundAsset(projectId, { kind, name, description });
-    }
-    return this.ctx.model.LibraryAsset.create({ kind, name, description });
+    return this.masterFromPayload({ ...payload, name }, payload.public !== false);
+  }
+
+  async setSharedVisibility(id, payload) {
+    const shared = await this.ctx.model.LibraryAsset.findByPk(id);
+    if (!shared || shared.disabled) this.ctx.throw(404, '共享资产不存在');
+    const isPublic = payload.public === true;
+    await shared.update({ is_public: isPublic });
+    return { id: shared.id, is_public: isPublic };
   }
 
   async setVisibility(assetId, payload) {
     const asset = await this.ctx.model.Asset.findByPk(assetId);
     if (!asset || asset.disabled) this.ctx.throw(404, '资产不存在');
-    if (payload.public === true) {
-      let shared = asset.library_asset_id
-        ? await this.ctx.model.LibraryAsset.findByPk(asset.library_asset_id)
-        : null;
-      if (!shared || shared.disabled) {
-        shared = await this.ctx.model.LibraryAsset.create({
-          kind: asset.kind,
-          name: asset.name,
-          description: String(asset.description || ''),
-        });
-      }
-      await asset.update({ library_asset_id: shared.id, library_revision: shared.revision });
-      return asset;
+    const isPublic = payload.public === true;
+    const shared = await this.ensureMaster(asset, isPublic);
+    if (!isPublic) await shared.update({ is_public: false });
+    return { id: shared.id, is_public: isPublic };
+  }
+
+  async syncProjects(libraryId, projectIds) {
+    const shared = await this.ctx.model.LibraryAsset.findByPk(libraryId);
+    if (!shared || shared.disabled) this.ctx.throw(404, '共享资产不存在');
+    const wanted = [ ...new Set((projectIds || []).map(id => Number(id)).filter(id => id > 0)) ];
+    for (const projectId of wanted) await this.ctx.service.project.show(projectId);
+    const linked = await this.ctx.model.Asset.findAll({ where: { library_asset_id: shared.id } });
+    const have = new Set(linked.map(row => Number(row.project_id)));
+    for (const projectId of wanted) {
+      if (!have.has(projectId)) await this.linkShared(projectId, { library_asset_id: shared.id });
     }
-    const projectId = Number(payload.project_id);
-    if (!projectId) this.ctx.throw(400, '关闭公共资产需要绑定项目');
-    await this.ctx.service.project.show(projectId);
-    const previousLibraryId = asset.library_asset_id;
-    await asset.update({
-      project_id: projectId,
-      library_asset_id: null,
-      library_revision: 0,
-    });
-    if (previousLibraryId) {
-      const still = await this.ctx.model.Asset.count({ where: { library_asset_id: previousLibraryId } });
-      if (!still) {
-        const shared = await this.ctx.model.LibraryAsset.findByPk(previousLibraryId);
-        if (shared && !shared.disabled) await shared.update({ disabled: true });
+    for (const row of linked) {
+      if (!wanted.includes(Number(row.project_id))) {
+        await this.ctx.service.project.removeAsset(row.project_id, row.id);
       }
     }
-    return asset;
+    return { id: shared.id, project_ids: wanted };
+  }
+
+  async syncAssetProjects(assetId, projectIds) {
+    const asset = await this.ctx.model.Asset.findByPk(assetId);
+    if (!asset || asset.disabled) this.ctx.throw(404, '资产不存在');
+    const shared = await this.ensureMaster(asset, null);
+    return this.syncProjects(shared.id, projectIds);
   }
 
   async bindShared(id, payload) {
-    const shared = await this.ctx.model.LibraryAsset.findByPk(id);
-    if (!shared || shared.disabled) this.ctx.throw(404, '共享资产不存在');
-    const linked = await this.ctx.model.Asset.count({ where: { library_asset_id: shared.id } });
-    if (linked) this.ctx.throw(400, '这条公共资产已经绑在项目里');
     const projectId = Number(payload.project_id);
-    if (!projectId) this.ctx.throw(400, '关闭公共资产需要绑定项目');
-    const asset = await this.createBoundAsset(projectId, shared);
-    await shared.update({ disabled: true });
-    return asset;
+    if (!projectId) this.ctx.throw(400, '需要选择项目');
+    return this.linkShared(projectId, { library_asset_id: id });
   }
 
   async updateShared(id, payload) {
@@ -188,22 +300,65 @@ class LibraryService extends Service {
     return shared;
   }
 
-  async linkShared(projectId, payload) {
+  async linkShared(projectId, payload, seen = new Set()) {
     await this.ctx.service.project.show(projectId);
-    const shared = await this.ctx.model.LibraryAsset.findByPk(payload.library_asset_id);
+    const libraryId = Number(payload.library_asset_id);
+    if (!libraryId) this.ctx.throw(400, '需要共享资产');
+    if (seen.has(libraryId)) this.ctx.throw(400, '上级场景不能绕成环');
+    const shared = await this.ctx.model.LibraryAsset.findByPk(libraryId);
     if (!shared || shared.disabled) this.ctx.throw(404, '共享资产不存在');
     const existing = await this.ctx.model.Asset.findOne({
       where: { project_id: Number(projectId), library_asset_id: shared.id },
     });
     if (existing) return existing;
-    return this.ctx.model.Asset.create({
+    seen.add(libraryId);
+    let parentAssetId = null;
+    if (shared.kind === 'scene' && shared.parent_library_asset_id) {
+      const parent = await this.linkShared(projectId, { library_asset_id: shared.parent_library_asset_id }, seen);
+      parentAssetId = parent?.id || null;
+    }
+    const data = {
       project_id: Number(projectId),
-      kind: shared.kind,
-      name: shared.name,
-      description: shared.description,
       library_asset_id: shared.id,
       library_revision: shared.revision,
+      disabled: false,
+      parent_asset_id: parentAssetId,
+      character_id: shared.kind === 'character'
+        ? await this.ctx.service.project.nextCharacterId(projectId)
+        : '',
+    };
+    COPY_FIELDS.forEach(key => {
+      data[key] = shared[key] || '';
     });
+    data.description = String(shared.description || '');
+    for (const key of IMAGE_FIELDS) data[key] = await this.rewritePaths(projectId, data[key]);
+    return this.ctx.model.Asset.create(data);
+  }
+
+  decodeImage(file) {
+    const payload = String(file?.data_base64 || '');
+    const raw = payload.includes(',') ? payload.slice(payload.indexOf(',') + 1) : payload;
+    const bytes = Buffer.from(raw, 'base64');
+    if (!bytes.length) this.ctx.throw(400, '图片内容为空');
+    const ext = String(file.filename || '').toLowerCase().match(/\.(png|jpe?g|webp)$/);
+    return { bytes, ext: ext ? ext[0].replace('jpeg', 'jpg') : '.png' };
+  }
+
+  async saveImage(payload) {
+    const image = this.decodeImage(payload);
+    const dir = path.join(outputRoot(this.app), 'asset-files', 'library');
+    fs.mkdirSync(dir, { recursive: true });
+    const filename = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}${image.ext}`;
+    fs.writeFileSync(path.join(dir, filename), image.bytes);
+    return { path: `/library/asset-files/${filename}` };
+  }
+
+  imagePath(filename) {
+    const base = path.basename(String(filename || ''));
+    if (!/^[a-z0-9]+\.(png|jpg|webp)$/i.test(base)) this.ctx.throw(404, '图片不存在');
+    const absolute = resolveInside(outputRoot(this.app), path.join('asset-files', 'library', base));
+    if (!absolute || !fs.existsSync(absolute)) this.ctx.throw(404, '图片不存在');
+    return absolute;
   }
 
   async batches() {

@@ -46,10 +46,48 @@ function imageRef(file) {
   return { imageFile: name, fileName: name.split('/').pop(), type: 'input', subfolder: '' };
 }
 
+const LORA_TRIGGERS = [
+  { file: /detailed_penis/i, word: 'Pen15' },
+];
+
+function nodeById(graph, id) {
+  return graph?.[String(id)] || graph?.[id] || null;
+}
+
+function loraChain(graph, modelLink) {
+  const rows = [];
+  let link = modelLink;
+  const seen = new Set();
+  while (Array.isArray(link) && link.length >= 2 && !seen.has(String(link[0]))) {
+    seen.add(String(link[0]));
+    const node = nodeById(graph, link[0]);
+    const type = node?.class_type;
+    if (type !== 'LoraLoaderModelOnly' && type !== 'LoraLoader') break;
+    const name = String(node.inputs?.lora_name || '').trim();
+    const strength = Number(node.inputs?.strength_model);
+    if (name && Number.isFinite(strength) && Math.abs(strength) > 1e-6) {
+      rows.unshift({ name, strength, active: true });
+    }
+    link = node.inputs?.model;
+  }
+  return { rows, base: link };
+}
+
+function withLoraTriggers(prompt, rows) {
+  let text = String(prompt || '');
+  (rows || []).forEach(row => {
+    const hit = LORA_TRIGGERS.find(item => item.file.test(row.name));
+    if (!hit || text.includes(hit.word)) return;
+    text = text ? `${text}\n${hit.word}` : hit.word;
+  });
+  return text;
+}
+
 function groupShot(row) {
   const shot = {
     durationSec: row.durationSec,
     prompt: row.prompt,
+    loras: Array.isArray(row.loras) ? row.loras : [],
   };
   if (row.startImage) shot.startImage = row.startImage;
   if (row.endImage) shot.endImage = row.endImage;
@@ -133,6 +171,9 @@ function applyDirector(graph, spec) {
       refImageSize: 'match',
       continuityEnabled: spec.continuity !== false,
       continuityOverlapFrames: CONTINUITY_TAIL_FRAMES,
+      // Export each segment at its own length. The align remainder stays out of
+      // the file and out of the next segment's pin.
+      continuityKeepTail: false,
     },
     video: {
       fileName: videoFile ? videoFile.split('/').pop() : '',
@@ -153,10 +194,21 @@ function applyDirector(graph, spec) {
     },
     segments,
   };
-  if (taskKey === 'fl2v') timeline.shots = segments.map(groupShot);
   const inputs = node.inputs;
+  const stack = loraChain(graph, inputs.model);
+  if (stack.rows.length && Array.isArray(stack.base)) inputs.model = stack.base;
+  segments.forEach(row => {
+    row.loras = stack.rows;
+    row.prompt = withLoraTriggers(row.prompt, stack.rows);
+  });
+  timeline.global.loras = stack.rows;
+  timeline.global.prompt = withLoraTriggers(timeline.global.prompt, stack.rows);
+  if (taskKey === 'fl2v') timeline.shots = segments.map(groupShot);
   inputs.task_type = TASKS[taskKey];
-  inputs.global_prompt = String(spec.globalPrompt || spec.global_prompt || built.map(item => item.prompt).filter(Boolean).join('\n'));
+  inputs.global_prompt = withLoraTriggers(
+    String(spec.globalPrompt || spec.global_prompt || built.map(item => item.prompt).filter(Boolean).join('\n')),
+    stack.rows,
+  );
   inputs.cfg = Number.isFinite(Number(spec.cfg)) ? Number(spec.cfg) : 1;
   inputs.seed = Number.isSafeInteger(Number(spec.seed)) ? Number(spec.seed) : 0;
   inputs.frame_rate = fps;

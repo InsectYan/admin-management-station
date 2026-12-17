@@ -1,13 +1,28 @@
 <script setup>
-import { inject } from 'vue';
+import { computed, inject } from 'vue';
 import { canMake } from '../../lib/appAccess.js';
 import RefModPacks from '../RefModPacks.vue';
-import AssetImageField from '../AssetImageField.vue';
 import AssetThumb from '../AssetThumb.vue';
-import CharacterVoiceField from '../CharacterVoiceField.vue';
-import FormTip from '../common/FormTip.vue';
+import AssetEntryFields from './AssetEntryFields.vue';
 import RegionLoad from '../RegionLoad.vue';
 const api = inject('cartoonWorkbench');
+const assetKinds = [
+  { label: '角色', value: 'character' },
+  { label: '场景', value: 'scene' },
+  { label: '道具', value: 'prop' },
+  { label: '配音', value: 'voice' },
+  { label: '背景音乐', value: 'bgm' },
+  { label: '音效', value: 'sfx' },
+  { label: '字幕样式', value: 'subtitle_style' },
+  { label: '转场', value: 'transition' },
+];
+const sceneParents = computed(() => (api.assets || [])
+  .filter(item => item.kind === 'scene' && item.id !== api.editingAssetId)
+  .map(item => ({ id: item.id, name: item.name })));
+function sceneParentName(row) {
+  if (row.kind !== 'scene' || !row.parent_asset_id) return '';
+  return (api.assets || []).find(item => item.id === row.parent_asset_id)?.name || '';
+}
 </script>
 
 <template>
@@ -28,7 +43,7 @@ const api = inject('cartoonWorkbench');
             <el-button type="danger" plain :disabled="!api.assets.length" @click="api.clearAssets">一键清除</el-button>
           </div>
         </div>
-        <p class="form-callout">自动生成只补还没有参考图的人物和场景。人物出面部特写和全身全景两张，场景出一张全景，都写入 RefMod，说明分别是【人脸、面部细节参考图】【全景人像参考图】【场景参考图】。重置会重画这一章的全部参考图并覆盖 RefMod。全流程不会重画已有图。点一行打开编辑。</p>
+        <p class="form-callout">自动生成只补还没有参考图的人物和场景。人物出面部特写和全身全景两张，场景母镜头出一张全景，都写入 RefMod，说明分别是【人脸、面部细节参考图】【全景人像参考图】【场景参考图】。俯视图和九宫格机位写在场景说明里，生成时用来定位置，不另出拼图。重置会重画这一章的全部参考图并覆盖 RefMod。全流程不会重画已有图。点一行打开编辑。公共资产在这里点删除，只解除本项目的引用。</p>
         <el-tabs v-model="api.assetTab" class="cartoon-asset-tabs">
           <el-tab-pane label="资产清单" name="list">
         <el-empty v-if="!api.assets.length" description="还没有资产" />
@@ -41,6 +56,9 @@ const api = inject('cartoonWorkbench');
           <el-table-column prop="consistency_note" label="设定说明" min-width="220" show-overflow-tooltip />
           <el-table-column prop="character_id" label="人物编号" width="120" />
           <el-table-column prop="scene_type" label="场景类型" width="100" />
+          <el-table-column label="上级场景" width="120">
+            <template #default="{ row }">{{ sceneParentName(row) }}</template>
+          </el-table-column>
           <el-table-column prop="angle_paths" label="多角度" min-width="140" />
           <el-table-column prop="prop_category" label="道具分类" width="100" />
           <el-table-column prop="voice_lang" label="语种" width="80" />
@@ -90,77 +108,15 @@ const api = inject('cartoonWorkbench');
         <el-drawer v-model="api.assetDrawerOpen" :title="api.editingAssetId ? '编辑资产' : '新增资产'" size="640px" append-to-body>
         <RegionLoad pane>
         <el-form label-position="top" class="cartoon-entry-form" @submit.prevent="api.editingAssetId ? api.saveAsset() : api.createAsset()">
-          <div class="cartoon-entry-grid">
-            <el-form-item label="名称"><el-input v-model="api.assetForm.name" /></el-form-item>
-            <el-form-item label="类型">
-              <el-select v-model="api.assetForm.kind" style="width: 100%">
-                <el-option label="角色" value="character" />
-                <el-option label="场景" value="scene" />
-                <el-option label="道具" value="prop" />
-                <el-option label="配音" value="voice" />
-                <el-option label="背景音乐" value="bgm" />
-                <el-option label="音效" value="sfx" />
-                <el-option label="字幕样式" value="subtitle_style" />
-                <el-option label="转场" value="transition" />
-              </el-select>
-            </el-form-item>
-            <el-form-item class="is-wide">
-              <template #label>
-                <span class="form-field-label">描述<FormTip v-if="[ 'character', 'scene', 'prop' ].includes(api.assetForm.kind)" text="描述按项目画风生成，不写多视角。人物会另出两张：面部特写【人脸、面部细节参考图】、全身全景【全景人像参考图】。场景只出一张全景【场景参考图】，画面里不出现人物。" /></span>
-              </template>
-              <el-input v-model="api.assetForm.description" type="textarea" :rows="6" placeholder="这段文字就是生图提示词" />
-            </el-form-item>
-            <template v-if="api.assetForm.kind === 'character'">
-              <p class="cartoon-entry-label">角色</p>
-              <el-form-item v-if="api.editingAssetId" label="人物编号"><el-input v-model="api.assetForm.character_id" /></el-form-item>
-              <el-form-item label="一致性备注"><el-input v-model="api.assetForm.consistency_note" /></el-form-item>
-              <el-form-item label="正面图"><AssetImageField v-model="api.assetForm.front_path" :project-id="api.projectId" /></el-form-item>
-              <el-form-item label="侧面图"><AssetImageField v-model="api.assetForm.side_path" :project-id="api.projectId" /></el-form-item>
-              <el-form-item label="背面图"><AssetImageField v-model="api.assetForm.back_path" :project-id="api.projectId" /></el-form-item>
-              <el-form-item class="is-wide" label="参考图">
-                <AssetImageField v-model="api.assetForm.reference_path" :project-id="api.projectId" />
-              </el-form-item>
-              <el-form-item class="is-wide" label="音色">
-                <CharacterVoiceField v-model="api.assetForm.voice_key" />
-              </el-form-item>
-              <el-form-item label="表情"><el-input v-model="api.assetForm.expression_note" /></el-form-item>
-              <el-form-item label="服装"><el-input v-model="api.assetForm.costume_note" /></el-form-item>
-              <el-form-item class="is-wide" label="LoRA 引用"><el-input v-model="api.assetForm.lora_ref" /></el-form-item>
-            </template>
-            <template v-else-if="api.assetForm.kind === 'scene'">
-              <p class="cartoon-entry-label">场景</p>
-              <el-form-item class="is-wide" label="设定说明">
-                <el-input v-model="api.assetForm.consistency_note" type="textarea" :rows="3" />
-              </el-form-item>
-              <el-form-item label="场景类型">
-                <el-select v-model="api.assetForm.scene_type" placeholder="选择类型" style="width: 100%">
-                  <el-option v-for="item in api.sceneTypes" :key="item" :label="item" :value="item" />
-                </el-select>
-              </el-form-item>
-              <el-form-item class="is-wide" label="参考图">
-                <AssetImageField v-model="api.assetForm.reference_path" :project-id="api.projectId" />
-              </el-form-item>
-            </template>
-            <template v-else-if="api.assetForm.kind === 'prop'">
-              <p class="cartoon-entry-label">道具</p>
-              <el-form-item label="道具分类">
-                <el-select v-model="api.assetForm.prop_category" placeholder="选择分类" style="width: 100%">
-                  <el-option v-for="item in api.propCategories" :key="item" :label="item" :value="item" />
-                </el-select>
-              </el-form-item>
-            </template>
-            <template v-else-if="api.assetForm.kind === 'voice'">
-              <p class="cartoon-entry-label">配音</p>
-              <el-form-item label="音色标识"><el-input v-model="api.assetForm.voice_key" /></el-form-item>
-              <el-form-item label="语速"><el-input v-model="api.assetForm.speech_rate" /></el-form-item>
-              <el-form-item label="情绪"><el-input v-model="api.assetForm.emotion" /></el-form-item>
-              <el-form-item label="语种"><el-input v-model="api.assetForm.voice_lang" /></el-form-item>
-              <el-form-item label="发音人"><el-input v-model="api.assetForm.speaker_name" /></el-form-item>
-            </template>
-            <template v-else-if="api.assetForm.kind === 'bgm' || api.assetForm.kind === 'sfx'">
-              <el-form-item class="is-wide" label="文件路径"><el-input v-model="api.assetForm.reference_path" /></el-form-item>
-            </template>
-          </div>
+          <AssetEntryFields
+            :form="api.assetForm"
+            :kinds="assetKinds"
+            :scene-types="api.sceneTypes"
+            :prop-categories="api.propCategories"
+            :project-id="api.projectId"
+            :parent-options="sceneParents"
+            :show-character-id="Boolean(api.editingAssetId)"
+          />
           <el-form-item v-if="[ 'character', 'scene', 'prop' ].includes(api.assetForm.kind)" class="is-wide" label="RefMod 图集">
             <RefModPacks
               :ref="el => { api.refmodEditor = el }"

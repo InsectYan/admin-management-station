@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const Service = require('egg').Service;
 const { outputRoot, resolveInside } = require('../lib/mediaPaths');
+const { assertSceneParent } = require('../lib/sceneSpace');
 const {
   assertEnum, assertShotSizes, serializeShotSizes, normalizeShotSizes, splitIncomingStyle,
   assertCameraMoves, serializeCameraMoves, normalizeCameraMoves, composeProjectStyle,
@@ -434,10 +435,18 @@ class ProjectService extends Service {
         asset_marks: this.assetMarksFor(shot, assets, importById, promptByShot, bindings),
       };
     }));
+    const libraryIds = [ ...new Set(assets.map(row => row.library_asset_id).filter(Boolean)) ];
+    const sharedRows = libraryIds.length
+      ? await this.ctx.model.LibraryAsset.findAll({ where: { id: libraryIds } })
+      : [];
+    const publicIds = new Set(sharedRows.filter(row => row.is_public && !row.disabled).map(row => row.id));
     return {
       project,
       imports,
-      assets: assets.map(row => presentAsset(row, style)),
+      assets: assets.map(row => ({
+        ...presentAsset(row, style),
+        library_public: publicIds.has(row.library_asset_id),
+      })),
       copy_blocks: copyBlocks,
       gaps: templateGaps(project.template_id, project, assets),
       shots: shotViews,
@@ -1495,6 +1504,9 @@ class ProjectService extends Service {
       prop_category: kind === 'prop' ? propCategory : '',
       voice_lang: kind === 'voice' ? String(payload.voice_lang || '').trim() : '',
       speaker_name: kind === 'voice' ? String(payload.speaker_name || '').trim() : '',
+      parent_asset_id: kind === 'scene' ? (Number(payload.parent_asset_id) || null) : null,
+      overhead_note: kind === 'scene' ? String(payload.overhead_note || '').trim() : '',
+      grid_camera_note: kind === 'scene' ? String(payload.grid_camera_note || '').trim() : '',
     };
   }
 
@@ -1515,9 +1527,13 @@ class ProjectService extends Service {
     const kind = kinds.includes(payload.kind) ? payload.kind : 'character';
     let characterId = kind === 'character' ? String(payload.character_id || '').trim() : '';
     if (kind === 'character' && !characterId) characterId = await this.nextCharacterId(projectId);
+    const fields = this.assetFields(payload, kind, characterId);
+    if (kind === 'scene') {
+      await assertSceneParent(this.ctx, this.ctx.model.Asset, 'parent_asset_id', null, fields.parent_asset_id, projectId);
+    }
     return this.ctx.model.Asset.create({
       project_id: Number(projectId),
-      ...this.assetFields(payload, kind, characterId),
+      ...fields,
       disabled: false,
     });
   }
@@ -1531,7 +1547,11 @@ class ProjectService extends Service {
     if (!name) this.ctx.throw(400, '需要资产名称');
     let characterId = kind === 'character' ? String(payload.character_id || '').trim() : '';
     if (kind === 'character' && !characterId) characterId = row.character_id || await this.nextCharacterId(projectId);
-    await row.update(this.assetFields({ ...payload, name }, kind, characterId));
+    const fields = this.assetFields({ ...payload, name }, kind, characterId);
+    if (kind === 'scene') {
+      await assertSceneParent(this.ctx, this.ctx.model.Asset, 'parent_asset_id', row.id, fields.parent_asset_id, projectId);
+    }
+    await row.update(fields);
     return row;
   }
 
@@ -1606,9 +1626,13 @@ class ProjectService extends Service {
         if (absolute) fs.rmSync(absolute, { force: true });
       });
     }
+    const shared = row.library_asset_id
+      ? await this.ctx.model.LibraryAsset.findByPk(row.library_asset_id)
+      : null;
+    const unlinked = Boolean(shared && shared.is_public && !shared.disabled);
     await this.ctx.model.ShotBinding.destroy({ where: { asset_id: row.id } });
     await row.destroy();
-    return { id: Number(assetId), refmods: packs.length, images: names.length };
+    return { id: Number(assetId), refmods: packs.length, images: names.length, unlinked };
   }
 
   async saveScriptRoster(projectId, importId, payload) {

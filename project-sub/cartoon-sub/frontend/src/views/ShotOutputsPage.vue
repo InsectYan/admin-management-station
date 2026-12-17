@@ -81,19 +81,45 @@
         </el-tab-pane>
         <el-tab-pane label="基础信息" name="info">
           <div class="cartoon-preview-info__table">
-          <el-table v-if="submitRows.length" :data="submitRows" row-key="key" size="small" max-height="300">
-            <el-table-column label="记录" width="90" prop="record" />
-            <el-table-column label="提交" width="90" prop="part" />
-            <el-table-column label="工作流" min-width="180" prop="workflow" />
-            <el-table-column label="提示词模型" min-width="180" prop="promptModel" show-overflow-tooltip />
-            <el-table-column label="脸部修复" width="100" prop="face" />
-            <el-table-column label="尺寸" width="130" prop="size" />
-            <el-table-column label="种子" width="120" prop="seed" />
-            <el-table-column label="生成时间" width="188" prop="finished" />
-            <el-table-column label="耗时" width="120" prop="elapsed" />
-            <el-table-column label="参考图" width="90" prop="refs" />
-            <el-table-column label="提示词字数" width="110" prop="chars" />
-            <el-table-column label="状态" width="100" prop="status" />
+          <el-table
+            v-if="submitRows.length"
+            :data="submitRows"
+            row-key="key"
+            size="small"
+            max-height="300"
+            :row-class-name="submitRowClass"
+            :expand-row-keys="expandedSubmitKeys"
+            @expand-change="onSubmitExpand"
+          >
+            <el-table-column type="expand" width="42">
+              <template #default="{ row }">
+                <div v-if="row.part === '视频'" class="cartoon-submit-expand">
+                  <el-table v-if="row.segments.length" :data="segmentRows(row)" size="small" border>
+                    <el-table-column label="片段" width="90" prop="title" />
+                    <el-table-column label="镜头" width="140" prop="shot" />
+                    <el-table-column
+                      v-for="column in submitColumns"
+                      :key="column.prop"
+                      :label="column.label"
+                      :width="column.width"
+                      :min-width="column.minWidth"
+                      :prop="column.prop"
+                      :show-overflow-tooltip="column.tooltip"
+                    />
+                  </el-table>
+                  <p v-else class="cartoon-module__hint">这次视频没有记下片段。</p>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-for="column in submitColumns"
+              :key="column.prop"
+              :label="column.label"
+              :width="column.width"
+              :min-width="column.minWidth"
+              :prop="column.prop"
+              :show-overflow-tooltip="column.tooltip"
+            />
           </el-table>
           <p v-else class="cartoon-module__hint">还没有生图或生视频的提交记录。</p>
           </div>
@@ -201,10 +227,37 @@
                       · CFG {{ panelOf(task).generation.director?.cfg ?? '未记' }}
                       · 画面偏移 {{ panelOf(task).generation.director?.shift_video ?? '未记' }}
                       · 声音偏移 {{ panelOf(task).generation.director?.shift_audio ?? '未记' }}</p>
-                    <p v-for="(segment, index) in panelOf(task).generation.director?.segments || []" :key="`${task.id}-seg-${index}`">
-                      第 {{ index + 1 }} 段 {{ segment.shot_code || segment.shot_id || '' }} · {{ Math.round(Number(segment.duration_ms || 0) / 1000) || '—' }} 秒
-                      <pre class="cartoon-brief__prompt">{{ segment.prompt || '这一段没有单独提示词' }}</pre>
-                    </p>
+                    <div v-if="directorSegments(panelOf(task)).length" class="cartoon-brief-segments">
+                      <div class="cartoon-brief-segments__bar">
+                        <el-tabs
+                          :model-value="segmentTab(panelOf(task))"
+                          class="cartoon-brief-segments__tabs"
+                          @tab-change="name => setSegmentTab(panelOf(task), name)"
+                        >
+                          <el-tab-pane
+                            v-for="segment in directorSegments(panelOf(task))"
+                            :key="segment.key"
+                            :label="segment.title"
+                            :name="segment.name"
+                          />
+                        </el-tabs>
+                        <p v-if="activeDirectorSegment(panelOf(task))" class="cartoon-brief-segments__shot">
+                          镜头 {{ activeDirectorSegment(panelOf(task)).shot }}
+                          · {{ activeDirectorSegment(panelOf(task)).seconds }}
+                          <template v-if="activeDirectorSegment(panelOf(task)).knownEnds">
+                            · 首帧 {{ activeDirectorSegment(panelOf(task)).start }}
+                            · 尾帧 {{ activeDirectorSegment(panelOf(task)).end }}
+                          </template>
+                          <template v-if="activeDirectorSegment(panelOf(task)).pictures !== '—'">
+                            · 参考 {{ activeDirectorSegment(panelOf(task)).pictures }}
+                          </template>
+                          <template v-if="activeDirectorSegment(panelOf(task)).audios !== '—'">
+                            · 音频 {{ activeDirectorSegment(panelOf(task)).audios }}
+                          </template>
+                        </p>
+                      </div>
+                      <pre class="cartoon-brief__prompt">{{ activeDirectorSegment(panelOf(task))?.prompt }}</pre>
+                    </div>
                     <p v-if="(panelOf(task).generation.director?.slots || []).length">
                       素材 {{ (panelOf(task).generation.director.slots || []).map(slot => `${slot.kind} ${slot.slot_index}${slot.label ? ' ' + slot.label : ''}`).join('、') }}
                     </p>
@@ -327,7 +380,23 @@ const rightId = ref(null);
 const frames = ref([]);
 const previewTab = ref('assets');
 const briefTabs = reactive({});
+const segmentTabs = reactive({});
 const VIDEO_KINDS = new Set([ 'video', 'i2v', 't2v', 'refmod' ]);
+const submitColumns = [
+  { label: '记录', prop: 'record', width: 90 },
+  { label: '提交', prop: 'part', width: 90 },
+  { label: '工作流', prop: 'workflow', minWidth: 180 },
+  { label: '提示词模型', prop: 'promptModel', minWidth: 180, tooltip: true },
+  { label: '脸部修复', prop: 'face', width: 100 },
+  { label: '尺寸', prop: 'size', width: 130 },
+  { label: '种子', prop: 'seed', width: 120 },
+  { label: '生成时间', prop: 'finished', width: 188 },
+  { label: '耗时', prop: 'elapsed', width: 120 },
+  { label: '参考图', prop: 'refs', width: 90 },
+  { label: '提示词字数', prop: 'chars', width: 110 },
+  { label: '状态', prop: 'status', width: 100 },
+];
+const expandedSubmitKeys = ref([]);
 const infoRecords = computed(() => {
   const hidden = new Set();
   tasks.value.forEach(task => {
@@ -354,7 +423,80 @@ function submitLine(part, generation, task) {
     promptModel: String(generation.prompt_model || '').trim() || '未记',
     face: generation.face_refine === true ? '开启' : (generation.face_refine === false ? '关闭' : '—'),
     status: statusLabel(task.status),
+    segments: part === '视频' ? directorSegments(task) : [],
   };
+}
+function submitRowClass({ row }) {
+  return row.part === '视频' ? '' : 'cartoon-submit-row--plain';
+}
+function segmentRows(row) {
+  return (row.segments || []).map(segment => ({
+    ...row,
+    key: segment.key,
+    title: segment.title,
+    shot: segment.shot,
+  }));
+}
+function onSubmitExpand(row, expandedRows) {
+  if (row?.part !== '视频') {
+    expandedSubmitKeys.value = expandedSubmitKeys.value.filter(key => key !== row?.key);
+    return;
+  }
+  expandedSubmitKeys.value = expandedRows.filter(item => item.part === '视频').map(item => item.key);
+}
+function segmentTab(task) {
+  return segmentTabs[task.id] || '0';
+}
+function setSegmentTab(task, name) {
+  segmentTabs[task.id] = String(name);
+}
+function activeDirectorSegment(task) {
+  const list = directorSegments(task);
+  const name = segmentTab(task);
+  return list.find(item => item.name === name) || list[0] || null;
+}
+function segmentSeconds(ms) {
+  const n = Number(ms);
+  if (!(n > 0)) return '—';
+  return `${Math.round(n / 100) / 10} 秒`;
+}
+function markOf(value) {
+  if (value === true) return '有';
+  if (value === false) return '无';
+  return '—';
+}
+function joinNames(list) {
+  const names = Array.isArray(list) ? list.map(item => String(item || '').trim()).filter(Boolean) : [];
+  return names.length ? names.join('、') : '—';
+}
+function directorSegments(task) {
+  const director = task?.generation?.director;
+  const list = Array.isArray(director?.segments) ? director.segments : [];
+  const slots = Array.isArray(director?.slots) ? director.slots : [];
+  return list.map((item, index) => {
+    const own = item.segment_id ? slots.filter(slot => slot.segment_id === item.segment_id) : [];
+    const pictures = Array.isArray(item.pictures)
+      ? item.pictures
+      : own.filter(slot => slot.kind === 'picture').map(slot => slot.label);
+    const audios = Array.isArray(item.audios)
+      ? item.audios
+      : own.filter(slot => slot.kind === 'audio').map(slot => slot.label);
+    const start = markOf(item.has_start);
+    const end = markOf(item.has_end);
+    return {
+      key: `${task.id}-seg-${item.segment_id || index}`,
+      name: String(index),
+      title: `第 ${item.index || index + 1} 段`,
+      shot: item.shot_code || (item.shot_id ? `#${item.shot_id}` : '未记'),
+      seconds: segmentSeconds(item.duration_ms),
+      start,
+      end,
+      knownEnds: start !== '—' || end !== '—',
+      pictures: joinNames(pictures),
+      audios: joinNames(audios),
+      prompt: item.prompt || '这一段没有单独提示词。',
+    };
+  });
 }
 const submitRows = computed(() => infoRecords.value.flatMap(task => {
   const generation = task.generation || {};
@@ -960,10 +1102,42 @@ onUnmounted(() => {
 .cartoon-brief__product figcaption,
 .cartoon-brief__refs figcaption { margin-top: 4px; color: #5c6b62; font-size: 12px; line-height: 1.4; }
 .cartoon-brief__list { display: grid; gap: 10px; margin: 10px 0 0; }
-.cartoon-brief__list div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; }
+.cartoon-brief__list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; }
 .cartoon-brief__list dt { margin: 0; color: #5c6b62; }
 .cartoon-brief__list dd { margin: 0; }
 .cartoon-brief__asset { margin-right: 8px; }
+.cartoon-submit-expand { padding: 8px 12px 12px 42px; }
+:deep(.cartoon-submit-row--plain .el-table__expand-icon) {
+  display: none;
+}
+.cartoon-brief-segments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  min-width: 0;
+}
+.cartoon-brief-segments__bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.cartoon-brief-segments__tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cartoon-brief-segments__tabs :deep(.el-tabs__header) { margin: 0; }
+.cartoon-brief-segments__tabs :deep(.el-tabs__content) { display: none; }
+.cartoon-brief-segments__shot {
+  flex: 0 1 52%;
+  margin: 0;
+  color: #5c6b62;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: right;
+}
+.cartoon-brief-segments .cartoon-brief__prompt { margin-top: 0; }
 .cartoon-brief__prompt {
   max-height: 520px;
   margin: 0;

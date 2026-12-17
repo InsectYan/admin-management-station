@@ -28,5 +28,8 @@ module.exports = app => {
     speaker_name: { type: STRING(80), allowNull: false, defaultValue: '' },
     library_asset_id: { type: INTEGER, allowNull: true },
     library_revision: { type: INTEGER, allowNull: false, defaultValue: 0 },
+    parent_asset_id: { type: INTEGER, allowNull: true },
+    overhead_note: { type: TEXT, allowNull: false, defaultValue: '' },
+    grid_camera_note: { type: TEXT, allowNull: false, defaultValue: '' },
   }, { tableName: 'cartoon_assets' });
 };

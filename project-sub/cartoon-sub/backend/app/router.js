@@ -36,10 +36,15 @@ module.exports = app => {
   router.get('/api/library/outputs', controller.library.outputs);
   router.get('/api/library/outputs/:id', controller.library.output);
   router.get('/api/library/captions', controller.caption.library);
+  router.post('/api/library/asset-files', controller.library.saveImage);
+  router.get('/api/library/asset-files/:name', controller.library.image);
   router.post('/api/library/shared', controller.library.createShared);
   router.put('/api/library/shared/:id', controller.library.updateShared);
   router.post('/api/library/shared/:id/bind', controller.library.bindShared);
+  router.post('/api/library/shared/:id/visibility', controller.library.setSharedVisibility);
+  router.post('/api/library/shared/:id/projects', controller.library.syncProjects);
   router.post('/api/library/assets/:id/visibility', controller.library.setVisibility);
+  router.post('/api/library/assets/:id/projects', controller.library.syncAssetProjects);
   router.get('/api/rules', controller.rule.index);
   router.post('/api/rules', controller.rule.create);
   router.put('/api/rules/:id', controller.rule.update);

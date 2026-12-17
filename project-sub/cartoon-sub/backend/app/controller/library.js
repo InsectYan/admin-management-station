@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const Controller = require('egg').Controller;
 
 function ok(ctx, data) {
@@ -83,6 +85,51 @@ class LibraryController extends Controller {
   async bindShared() {
     try {
       ok(this.ctx, await this.ctx.service.library.bindShared(this.ctx.params.id, this.ctx.request.body || {}));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async setSharedVisibility() {
+    try {
+      ok(this.ctx, await this.ctx.service.library.setSharedVisibility(this.ctx.params.id, this.ctx.request.body || {}));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async syncProjects() {
+    try {
+      const body = this.ctx.request.body || {};
+      ok(this.ctx, await this.ctx.service.library.syncProjects(this.ctx.params.id, body.project_ids));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async syncAssetProjects() {
+    try {
+      const body = this.ctx.request.body || {};
+      ok(this.ctx, await this.ctx.service.library.syncAssetProjects(this.ctx.params.id, body.project_ids));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async saveImage() {
+    try {
+      ok(this.ctx, await this.ctx.service.library.saveImage(this.ctx.request.body || {}));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async image() {
+    try {
+      const absolute = this.ctx.service.library.imagePath(this.ctx.params.name);
+      const ext = path.extname(absolute).toLowerCase();
+      this.ctx.type = ext === '.jpg' || ext === '.jpeg' ? 'jpeg' : (ext === '.webp' ? 'webp' : 'png');
+      this.ctx.body = fs.createReadStream(absolute);
     } catch (err) {
       fail(this.ctx, err);
     }

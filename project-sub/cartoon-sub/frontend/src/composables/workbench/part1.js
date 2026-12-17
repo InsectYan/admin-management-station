@@ -63,6 +63,7 @@ export function installWorkbenchPart1(box) {
     name: '', kind: 'character', description: '', reference_path: '', character_id: '', voice_key: '', speech_rate: '', emotion: '',
     consistency_note: '', scene_type: '', front_path: '', side_path: '', back_path: '', expression_note: '', costume_note: '', lora_ref: '',
     angle_paths: '', prop_category: '', voice_lang: '', speaker_name: '',
+    parent_asset_id: null, overhead_note: '', grid_camera_note: '',
   });
   const assets = computed(() => bundle.value?.assets || []);
   function importHasScript(item) {
@@ -603,6 +604,9 @@ export function installWorkbenchPart1(box) {
       prop_category: assetForm.prop_category,
       voice_lang: assetForm.voice_lang,
       speaker_name: assetForm.speaker_name,
+      parent_asset_id: assetForm.parent_asset_id || null,
+      overhead_note: assetForm.overhead_note,
+      grid_camera_note: assetForm.grid_camera_note,
     };
   }
   function openAssetCreate() {
@@ -636,6 +640,9 @@ export function installWorkbenchPart1(box) {
     assetForm.prop_category = '';
     assetForm.voice_lang = '';
     assetForm.speaker_name = '';
+    assetForm.parent_asset_id = null;
+    assetForm.overhead_note = '';
+    assetForm.grid_camera_note = '';
   }
   function fillAsset(row) {
     editingAssetId.value = row.id;
@@ -659,6 +666,9 @@ export function installWorkbenchPart1(box) {
     assetForm.prop_category = row.prop_category || '';
     assetForm.voice_lang = row.voice_lang || '';
     assetForm.speaker_name = row.speaker_name || '';
+    assetForm.parent_asset_id = row.parent_asset_id || null;
+    assetForm.overhead_note = row.overhead_note || '';
+    assetForm.grid_camera_note = row.grid_camera_note || '';
   }
   async function createAsset() {
     if (!assetForm.name.trim()) return;

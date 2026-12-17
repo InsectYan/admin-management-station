@@ -104,7 +104,7 @@
           <article class="director-segment">
             <header>
               <strong>第 {{ index + 1 }} 段 · {{ segment.shot_code || `镜头 ${segment.shot_id}` }}</strong>
-              <el-input-number v-model="segment.seconds" :min="1" :max="10" :step="1" />
+              <el-input-number v-model="segment.seconds" class="director-seconds" :min="0.5" :max="60" :step="0.5" :precision="1" />
               <span>秒</span>
             </header>
             <div class="director-frames">
@@ -248,6 +248,7 @@ import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { DArrowLeft, DArrowRight, QuestionFilled } from '@element-plus/icons-vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
+import { fitDurationSec, promptCoveredMs } from '../lib/promptDuration.js';
 import DirectorPicturePick from '../components/director/DirectorPicturePick.vue';
 import DirectorOutputList from '../components/director/DirectorOutputList.vue';
 import FormTip from '../components/common/FormTip.vue';
@@ -380,6 +381,20 @@ function projectId() {
 function candidateById(id) {
   return candidates.value.find(item => String(item.id) === String(id));
 }
+function secondsFromMs(ms) {
+  const n = Number(ms);
+  if (!(n > 0)) return 0;
+  return Math.round(n / 100) / 10;
+}
+function shotSeconds(shot) {
+  if (!shot) return 0;
+  const coveredMs = promptCoveredMs(shot.prompt);
+  const covered = coveredMs ? coveredMs / 1000 : 0;
+  const stored = Number(shot.duration_ms) > 0 ? Number(shot.duration_ms) / 1000 : 0;
+  const proposed = covered || stored;
+  if (!proposed) return 0;
+  return fitDurationSec(proposed, shot.dialogue, proposed);
+}
 function frameUrl(segment, which) {
   const stored = which === 'end' ? segment.end_path : segment.start_path;
   if (!stored || !segment.shot_id) return '';
@@ -449,7 +464,7 @@ function syncSegments() {
       shot_id: id,
       shot_code: shot.shot_code || '',
       prompt: shot.prompt || '',
-      seconds: Math.max(1, Math.round(Number(shot.duration_ms || 5000) / 1000)),
+      seconds: shotSeconds(shot) || 5,
       start_path: shot.start_path || '',
       end_path: shot.end_path || '',
       assets: shot.assets || [],
@@ -565,7 +580,7 @@ function bodyOf(draftSource) {
       shot_id: item.shot_id,
       shot_code: item.shot_code,
       prompt: item.prompt,
-      duration_ms: Math.round(Number(item.seconds || 5) * 1000),
+      duration_ms: Math.round((Number(item.seconds) > 0 ? Number(item.seconds) : 5) * 1000),
       start_path: item.start_path || '',
       end_path: item.end_path || '',
       slots: pictureSlots(item.assets, item.imagePicks, 'all'),
@@ -573,7 +588,7 @@ function bodyOf(draftSource) {
     slots,
   };
 }
-function applyTake(take) {
+function applyTake(take, keepSeconds = false) {
   const shared = (take.slots || []).filter(item => !item.segment_id);
   form.id = take.id;
   form.title = take.title || '';
@@ -599,15 +614,22 @@ function applyTake(take) {
   form.audio_mode = take.audio_mode || 'generate';
   form.sourcePath = shared.find(item => item.kind === 'video')?.file_path || '';
   form.audioAssetIds = shared.filter(item => item.kind === 'audio' && item.asset_id).map(item => item.asset_id);
+  const keptSeconds = keepSeconds
+    ? new Map(form.segments.map(item => [ String(item.shot_id), Number(item.seconds) ]))
+    : null;
   pickedIds.value = (take.segments || []).map(item => item.shot_id).filter(Boolean);
   form.segments = (take.segments || []).map(item => {
     const shot = candidateById(item.shot_id) || {};
     const mine = (take.slots || []).filter(slot => slot.segment_id === item.id && slot.kind === 'picture');
+    const edited = keptSeconds?.get(String(item.shot_id));
+    const seconds = Number.isFinite(edited) && edited > 0
+      ? edited
+      : (shotSeconds(shot) || secondsFromMs(item.duration_ms) || 5);
     return {
       shot_id: item.shot_id,
       shot_code: item.shot_code || shot.shot_code || '',
       prompt: item.prompt || '',
-      seconds: Math.max(1, Math.round(Number(item.duration_ms || 5000) / 1000)),
+      seconds,
       start_path: item.start_path || '',
       end_path: item.end_path || '',
       assets: shot.assets || [],
@@ -711,7 +733,7 @@ async function saveCurrent(draftSource) {
       ? await request(`/director-takes/${form.id}`, { method: 'put', data: payload })
       : await request(`/projects/${projectId()}/director-takes`, { method: 'post', data: payload });
     await loadAll();
-    applyTake(saved);
+    applyTake(saved, true);
     if (draftSource === 'model') {
       ElMessage.info('已存成草稿。这一步没有提交采样，自动编排尚未接入。');
     } else {
@@ -736,7 +758,7 @@ async function generateCurrent() {
   try {
     const take = await request(`/director-takes/${saved.id}/generate`, { method: 'post', timeout: 130000 });
     await loadAll();
-    applyTake(take);
+    applyTake(take, true);
     ElMessage.success(take?.status === 'queued' ? '已进入本地排队' : '已提交采样');
     watchTake();
   } catch (err) {
@@ -751,7 +773,7 @@ async function stopCurrent() {
   try {
     const take = await request(`/director-takes/${form.id}/stop`, { method: 'post' });
     await loadAll();
-    if (take?.id) applyTake(take);
+    if (take?.id) applyTake(take, true);
     ElMessage.info('已停止这一次采样');
   } catch (err) {
     ElMessage.error(err.message || '没有停止');
@@ -913,6 +935,10 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.director-seconds {
+  width: 120px;
+  flex: 0 0 120px;
 }
 .director-frames {
   display: flex;

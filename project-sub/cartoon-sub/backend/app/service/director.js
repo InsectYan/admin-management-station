@@ -24,6 +24,26 @@ function unwrap(body) {
   return body;
 }
 
+function segmentRecords(view) {
+  const slots = Array.isArray(view?.slots) ? view.slots : [];
+  return (view?.segments || []).map((item, index) => {
+    const own = slots.filter(slot => slot.segment_id && slot.segment_id === item.id);
+    const names = kind => own.filter(slot => slot.kind === kind).map(slot => String(slot.label || '').trim()).filter(Boolean);
+    return {
+      index: index + 1,
+      segment_id: item.id,
+      shot_id: item.shot_id,
+      shot_code: item.shot_code,
+      prompt: item.prompt || '',
+      duration_ms: item.duration_ms,
+      has_start: Boolean(item.start_path),
+      has_end: Boolean(item.end_path),
+      pictures: names('picture'),
+      audios: names('audio'),
+    };
+  });
+}
+
 function filePayload(absolute, filename) {
   const bytes = fs.readFileSync(absolute);
   const ext = path.extname(filename || absolute).toLowerCase();
@@ -243,7 +263,8 @@ class DirectorService extends Service {
         scene_index: Number.isInteger(Number(shot.scene_index)) && Number(shot.scene_index) > 0 ? Number(shot.scene_index) : 0,
         scene_label: String(shot.scene_label || '').trim(),
         description: shot.description || '',
-        duration_ms: shot.duration_ms || 5000,
+        dialogue: shot.dialogue || '',
+        duration_ms: shot.duration_ms || 0,
         prompt: stripEmbeddedStyle(prompt?.positive_zh || '', style.visual_style_label, style.visual_style_prompt),
         start_path: shot.manual_frame_path || shot.first_frame_path || '',
         end_path: existingFrame(this.app, `frames/${shot.project_id}/${shot.id}/end.png`),
@@ -369,7 +390,11 @@ class DirectorService extends Service {
       generation_brief: {
         line: 'director',
         workflow_id: take.precheck_workflow_id,
-        director: { title: take.title, task_type: take.task_type },
+        director: {
+          title: take.title,
+          task_type: take.task_type,
+          segments: segmentRecords(view),
+        },
       },
     });
     await take.update({ status: 'queued', task_id: task.id });
@@ -582,12 +607,7 @@ class DirectorService extends Service {
           shift_audio: take.shift_audio,
           cfg: take.cfg,
           steps: take.steps,
-          segments: view.segments.map(item => ({
-            shot_id: item.shot_id,
-            shot_code: item.shot_code,
-            prompt: item.prompt,
-            duration_ms: item.duration_ms,
-          })),
+          segments: segmentRecords(view),
           slots: view.slots.map(item => ({
             kind: item.kind,
             slot_index: item.slot_index,

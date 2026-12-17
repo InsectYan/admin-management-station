@@ -12,6 +12,7 @@ const { complianceCheck } = require('../lib/complianceCheck');
 const { begin, finish, cancelProject, noteChain } = require('../lib/activeRuns');
 const { usageSummary } = require('../lib/usageSummary');
 const { cardLine } = require('../lib/assetProfile');
+const { sceneSpaceText } = require('../lib/sceneSpace');
 const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
 const { prependProjectStyle, referenceUseLine, withReferenceUse } = require('../lib/framePrompt');
 const { composeProjectStyle } = require('../lib/cartoonMeta');
@@ -505,6 +506,7 @@ class GenerateService extends Service {
     }
     const project = await this.ctx.model.Project.findByPk(projectId);
     if (!videoKind) positive = withReferenceUse(positive, referenceUseLine(frameEntries));
+    positive = await this.appendSceneSpace(projectId, videoKind ? assetIds : frameAssetIds, positive);
     const compliance = await complianceCheck(this.ctx, positive);
     const hit = compliance?.hits?.[0];
     if (hit) this.ctx.throw(400, `命中规则 ${hit.id}`);
@@ -1520,6 +1522,33 @@ class GenerateService extends Service {
     return absolute;
   }
 
+  async appendSceneSpace(projectId, assetIds, positive) {
+    const ids = [ ...new Set((assetIds || []).map(id => Number(id)).filter(id => id > 0)) ];
+    if (!ids.length) return positive;
+    const rows = await this.ctx.model.Asset.findAll({
+      where: { project_id: projectId, id: ids, kind: 'scene', disabled: false },
+    });
+    if (!rows.length) return positive;
+    const parentIds = [ ...new Set(rows.map(row => row.parent_asset_id).filter(Boolean)) ];
+    const parents = parentIds.length
+      ? await this.ctx.model.Asset.findAll({ where: { id: parentIds, project_id: projectId } })
+      : [];
+    const parentById = new Map(parents.map(row => [ row.id, row ]));
+    const byId = new Map(rows.map(row => [ row.id, row ]));
+    const blocks = [];
+    ids.forEach(id => {
+      const asset = byId.get(id);
+      if (!asset) return;
+      const text = sceneSpaceText(asset, parentById.get(asset.parent_asset_id));
+      if (!text) return;
+      const mark = text.slice(0, Math.min(48, text.length));
+      if (mark && String(positive || '').includes(mark)) return;
+      blocks.push(text);
+    });
+    if (!blocks.length) return positive;
+    return [ positive, blocks.join('\n') ].filter(Boolean).join('\n');
+  }
+
   async withPictureFacts(projectId, entries) {
     const list = Array.isArray(entries) ? entries : [];
     const names = list.filter(item => item && !item.scene && item.name).map(item => String(item.name).trim());
@@ -1637,11 +1666,17 @@ class GenerateService extends Service {
       where: { project_id: projectId, id: ids, disabled: false },
     });
     const byId = new Map(rows.map(row => [ Number(row.id), row ]));
+    const parentIds = [ ...new Set(rows.map(row => row.parent_asset_id).filter(Boolean)) ];
+    const parents = parentIds.length
+      ? await this.ctx.model.Asset.findAll({ where: { id: parentIds, project_id: projectId } })
+      : [];
+    const parentById = new Map(parents.map(row => [ row.id, row ]));
     const entries = [];
     const files = [];
     for (const id of ids) {
       const asset = byId.get(id);
       if (!asset || ![ 'character', 'scene', 'prop' ].includes(asset.kind)) continue;
+      const spatial = asset.kind === 'scene' ? sceneSpaceText(asset, parentById.get(asset.parent_asset_id)) : '';
       const packed = await this.ctx.service.refmod.filesForAsset(projectId, asset.id);
       const chosen = picks ? (picks[asset.id] ?? picks[String(asset.id)]) : null;
       const listed = Array.isArray(chosen)
@@ -1656,6 +1691,7 @@ class GenerateService extends Service {
           scene: asset.kind === 'scene',
           prop: asset.kind === 'prop',
           note: note || `${kindLabel}「${asset.name}」设定总图`,
+          spatial,
         });
         files.push({
           filename: `ref-${files.length + 1}${file.ext || '.png'}`,

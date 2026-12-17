@@ -19,6 +19,7 @@ const { uniquePrompt } = require('../lib/promptText');
 const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
 const { topicsOf, TOPIC_OPTIONS } = require('../lib/topics');
 const { assetFactText, namedAssets } = require('../lib/assetProfile');
+const { sceneSpaceText, matchSceneAssets } = require('../lib/sceneSpace');
 const { chapterParagraphs, resolveExcerpt, matchExcerpt } = require('../lib/sourceExcerpt');
 const { begin, current, finish, notePace, noteChain } = require('../lib/activeRuns');
 const { neighborWhere, neighborOrder, compareShots } = require('../lib/shotList');
@@ -211,6 +212,7 @@ function tracePacket(shot, extra = {}) {
     wardrobe_state: shot.wardrobe_state || '',
   };
   if (shot.asset_facts) packet.asset_facts = shot.asset_facts;
+  if (shot.scene_space) packet.scene_space = shot.scene_space;
   if (shot.scene_sheet) packet.scene_sheet = shot.scene_sheet;
   if (shot.scene_heading) packet.scene_heading = shot.scene_heading;
   if (shot.prev_shot) {
@@ -518,6 +520,32 @@ class DraftService extends Service {
 
   async shotFactText(projectId, text) {
     return assetFactText(namedAssets(await this.characterCards(projectId), text));
+  }
+
+  async sceneSpaceForShot(projectId, shot) {
+    const assets = await this.ctx.model.Asset.findAll({
+      where: { project_id: projectId, kind: 'scene', disabled: false },
+    });
+    const text = [ shot?.description, shot?.dialogue, shot?.source_excerpt ].filter(Boolean).join('\n');
+    const hits = matchSceneAssets(assets, text, shot?.scene_label);
+    const seen = new Set(hits.map(item => item.id));
+    if (shot?.id) {
+      const bindings = await this.ctx.model.ShotBinding.findAll({
+        where: { project_id: projectId, shot_id: shot.id },
+      });
+      const bound = new Set(bindings.map(item => item.asset_id));
+      assets.forEach(asset => {
+        if (bound.has(asset.id) && !seen.has(asset.id)) {
+          hits.push(asset);
+          seen.add(asset.id);
+        }
+      });
+    }
+    const byId = new Map(assets.map(row => [ row.id, row ]));
+    return hits.map(asset => {
+      const body = sceneSpaceText(asset, asset.parent_asset_id ? byId.get(asset.parent_asset_id) : null);
+      return body ? `场景「${asset.name}」\n${body}` : '';
+    }).filter(Boolean).join('\n\n');
   }
 
   async previousShotContext(projectId, importId, shot) {
@@ -1111,6 +1139,12 @@ class DraftService extends Service {
     if (seedShot.prev_shot) shot.prev_shot = seedShot.prev_shot;
     if (seedShot.scene_sheet) shot.scene_sheet = seedShot.scene_sheet;
     if (seedShot.scene_heading) shot.scene_heading = seedShot.scene_heading;
+    const sceneSpace = await this.sceneSpaceForShot(project.id, {
+      ...shot,
+      id: existing.id,
+      source_excerpt: sourceExcerpt,
+    });
+    if (sceneSpace) shot.scene_space = sceneSpace;
     if (!shot.description) {
       await this.rememberTrace(
         existing, 'video', '单段扩写', 'cartoon-storyboard-skill',
@@ -1622,6 +1656,8 @@ class DraftService extends Service {
       asset_facts: String(map.asset_facts || '').trim(),
       positive_zh: loaded.prompts.positive_zh,
     };
+    const sceneSpace = await this.sceneSpaceForShot(loaded.project.id, { ...shot, id: loaded.shot.id });
+    if (sceneSpace) shot.scene_space = sceneSpace;
     if (requirement) shot.requirement = requirement;
     const prevText = String(map.prev_shot || '').trim();
     if (prevText && loaded.prev && prevText === prevShotText(loaded.prev)) shot.prev_shot = loaded.prev;

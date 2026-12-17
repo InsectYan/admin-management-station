@@ -6,6 +6,7 @@ const Service = require('egg').Service;
 const { outputRoot, resolveInside } = require('../lib/mediaPaths');
 const { mentionedAssetIds, shotText } = require('../lib/shotAssets');
 const { cardLine } = require('../lib/assetProfile');
+const { sceneSpaceText } = require('../lib/sceneSpace');
 
 const MAX_PER_PACK = 8;
 const MAX_TOTAL = 9;
@@ -121,6 +122,8 @@ class RefmodService extends Service {
       if (name) lines.push(`文中的「${name}」外貌使用 ${batch.map((_, offset) => `<Picture ${cursor - batch.length + offset + 1}>`).join(' ')}`);
       const fact = batch.map(item => String(item.fact || '').trim()).find(Boolean);
       if (fact) lines.push(fact);
+      const spatial = batch.map(item => String(item.spatial || '').trim()).find(Boolean);
+      if (spatial) lines.push(spatial);
     }
     if (lines.length) {
       lines.push('脸、发型、体态和常服以这些参考图为准。正文里的外貌描写让位于参考图，不要另画一张脸或另一套常服。');
@@ -213,6 +216,11 @@ class RefmodService extends Service {
     const entries = [];
     const refmodIds = [];
     const picks = options?.picks || null;
+    const parentIds = [ ...new Set(used.map(row => row.parent_asset_id).filter(Boolean)) ];
+    const parentRows = parentIds.length
+      ? await this.ctx.model.Asset.findAll({ where: { id: parentIds, project_id: projectId } })
+      : [];
+    const parentById = new Map(parentRows.map(row => [ row.id, row ]));
     used.forEach(asset => {
       const pack = packByAsset.get(asset.id);
       const names = pack ? chosenNames(fileNames(pack.images), asset.id, picks) : [];
@@ -220,6 +228,7 @@ class RefmodService extends Service {
       const label = KIND_LABEL[asset.kind] || '资产';
       const scene = asset.kind === 'scene';
       const prop = asset.kind === 'prop';
+      const spatial = scene ? sceneSpaceText(asset, parentById.get(asset.parent_asset_id)) : '';
       const who = lock
         ? (prop ? `道具「${asset.name}」` : `${scene ? '场景' : '角色'}「${asset.name}」`)
         : `${label}「${asset.name}」`;
@@ -233,6 +242,7 @@ class RefmodService extends Service {
             prop,
             note: note || `${prop ? '道具' : scene ? '场景' : '人物'}「${asset.name}」设定总图`,
             fact,
+            spatial,
           });
         });
         refmodIds.push(pack.id);
@@ -246,6 +256,7 @@ class RefmodService extends Service {
             : `${who}。锁定这张脸、体态和服装，本段画面保持一致`);
         const fact = scene || prop ? '' : cardLine(asset, true);
         if (fact) lines.push(fact);
+        if (spatial) lines.push(spatial);
         return;
       }
       lines.push(who);
