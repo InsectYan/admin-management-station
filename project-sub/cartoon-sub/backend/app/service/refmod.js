@@ -41,12 +41,25 @@ function noteMap(raw) {
   return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
 }
 
-function chosenNames(names, assetId, picks) {
-  if (!picks || typeof picks !== 'object') return names;
-  const list = picks[assetId] ?? picks[String(assetId)];
-  if (!Array.isArray(list)) return names;
-  const allow = new Set(list.map(name => path.basename(String(name || ''))).filter(Boolean));
-  return names.filter(name => allow.has(name));
+function isSceneMasterNote(note) {
+  return String(note || '').includes('场景参考图');
+}
+
+function chosenNames(names, assetId, picks, options = {}) {
+  const list = picks && typeof picks === 'object' ? (picks[assetId] ?? picks[String(assetId)]) : undefined;
+  if (Array.isArray(list)) {
+    const allow = new Set(list.map(name => path.basename(String(name || ''))).filter(Boolean));
+    return names.filter(name => allow.has(name));
+  }
+  if (options.kind === 'scene') {
+    const notes = options.notes || {};
+    return names.filter(name => isSceneMasterNote(notes[name]));
+  }
+  return names;
+}
+
+function packLimit(kind) {
+  return kind === 'scene' ? Number.POSITIVE_INFINITY : MAX_PER_PACK;
 }
 
 function decodeImage(file) {
@@ -223,8 +236,8 @@ class RefmodService extends Service {
     const parentById = new Map(parentRows.map(row => [ row.id, row ]));
     used.forEach(asset => {
       const pack = packByAsset.get(asset.id);
-      const names = pack ? chosenNames(fileNames(pack.images), asset.id, picks) : [];
       const notes = pack ? noteMap(pack.image_notes) : {};
+      const names = pack ? chosenNames(fileNames(pack.images), asset.id, picks, { kind: asset.kind, notes }) : [];
       const label = KIND_LABEL[asset.kind] || '资产';
       const scene = asset.kind === 'scene';
       const prop = asset.kind === 'prop';
@@ -284,7 +297,7 @@ class RefmodService extends Service {
     const images = Array.isArray(payload?.images) ? payload.images : [];
     const label = KIND_LABEL[asset.kind] || '资产';
     if (!images.length) this.ctx.throw(400, `请至少上传一张该${label}的图片`);
-    if (images.length > MAX_PER_PACK) this.ctx.throw(400, `一个包最多 ${MAX_PER_PACK} 张图`);
+    if (images.length > packLimit(asset.kind)) this.ctx.throw(400, `一个包最多 ${MAX_PER_PACK} 张图`);
     const row = await this.ctx.model.Refmod.create({
       project_id: Number(projectId),
       asset_id: asset.id,
@@ -384,7 +397,10 @@ class RefmodService extends Service {
       });
     }
     const incoming = Array.isArray(payload?.images) ? payload.images : [];
-    if (images.length + incoming.length > MAX_PER_PACK) this.ctx.throw(400, `一个包最多 ${MAX_PER_PACK} 张图`);
+    const owner = row.asset_id ? await this.ctx.model.Asset.findByPk(row.asset_id) : null;
+    if (images.length + incoming.length > packLimit(owner?.kind || row.kind)) {
+      this.ctx.throw(400, `一个包最多 ${MAX_PER_PACK} 张图`);
+    }
     if (incoming.length) {
       const dir = path.join(outputRoot(this.app), 'refmods', String(projectId), String(row.id));
       fs.mkdirSync(dir, { recursive: true });
@@ -467,8 +483,12 @@ class RefmodService extends Service {
     const list = Array.isArray(ids) ? ids : [];
     for (const id of list) {
       const row = await this.owned(projectId, id);
-      const images = chosenNames(fileNames(row.images), row.asset_id, picks);
       const notes = noteMap(row.image_notes);
+      const owner = row.asset_id ? await this.ctx.model.Asset.findByPk(row.asset_id) : null;
+      const images = chosenNames(fileNames(row.images), row.asset_id, picks, {
+        kind: owner?.kind || row.kind,
+        notes,
+      });
       for (const filename of images) {
         const relative = path.join('refmods', String(projectId), String(row.id), filename);
         const absolute = resolveInside(outputRoot(this.app), relative);

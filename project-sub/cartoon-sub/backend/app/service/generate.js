@@ -1681,7 +1681,9 @@ class GenerateService extends Service {
       const chosen = picks ? (picks[asset.id] ?? picks[String(asset.id)]) : null;
       const listed = Array.isArray(chosen)
         ? packed.filter(file => chosen.includes(file.filename))
-        : packed;
+        : (asset.kind === 'scene'
+          ? packed.filter(file => String(file.note || '').includes('场景参考图'))
+          : packed);
       const kindLabel = asset.kind === 'scene' ? '场景' : (asset.kind === 'prop' ? '道具' : '人物');
       for (const file of listed) {
         if (files.length >= cap) break;

@@ -48,6 +48,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { resolveApiBase } from '../../services/apiConfig.js';
+import { isSceneMasterNote } from '../../lib/sceneMaster.js';
 
 const props = defineProps({
   assets: { type: Array, default: () => [] },
@@ -70,11 +71,16 @@ const shownAssets = computed(() => {
 function imageKey(image) {
   return `${image.packId}/${image.name}`;
 }
+function defaultKeys(asset) {
+  const images = asset.images || [];
+  if (asset.kind === 'scene') return images.filter(image => isSceneMasterNote(image.note)).map(imageKey);
+  return images.map(imageKey);
+}
 function chosen(asset) {
   const key = String(asset.id);
   const list = props.picks?.[key];
   if (Array.isArray(list)) return list;
-  if (props.emptyMeans === 'all') return (asset.images || []).map(imageKey);
+  if (props.emptyMeans === 'all') return defaultKeys(asset);
   return [];
 }
 function checked(asset, image) {

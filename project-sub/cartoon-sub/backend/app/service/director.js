@@ -111,8 +111,9 @@ function referenceWho(kind, name) {
   return `角色「${name}」`;
 }
 
-function referenceLock(pictures) {
+function referenceLock(pictures, startIndex = 1, mode = 'refs') {
   const lines = [];
+  const origin = Number(startIndex) > 0 ? Number(startIndex) : 1;
   let index = 0;
   while (index < pictures.length) {
     const name = String(pictures[index].label || '参考').trim() || '参考';
@@ -126,7 +127,8 @@ function referenceLock(pictures) {
     const who = referenceWho(kind, name);
     const numbers = [];
     for (let cursor = index; cursor < next; cursor += 1) {
-      const number = Number(pictures[cursor].index) + 1;
+      const offset = Number.isInteger(Number(pictures[cursor].index)) ? Number(pictures[cursor].index) : cursor;
+      const number = origin + offset;
       numbers.push(number);
       const note = String(pictures[cursor].note || '').trim();
       if (note) lines.push(`<Picture ${number}>：${note}`);
@@ -136,8 +138,59 @@ function referenceLock(pictures) {
     lines.push(`文中的「${name}」外貌使用 ${numbers.map(number => `<Picture ${number}>`).join(' ')}`);
     index = next;
   }
-  lines.push('脸、发型、体态和常服以这些参考图为准。正文里的外貌描写让位于参考图，不要另画一张脸或另一套常服。');
+  if (mode === 'start') {
+    lines.push('人物以首帧为准。这些参考图只补首帧里没露出的脸、体态和衣服，不要改掉首帧已经看见的人。正文里的外貌描写让位于首帧和参考图。');
+  } else if (mode === 'continue') {
+    lines.push('这一段接上一段结尾。人物沿上一段的脸和衣服。这些参考图用来拉回偏离的部分。正文不要另写一套外貌。');
+  } else {
+    lines.push('脸、发型、体态和常服以这些参考图为准。正文里的外貌描写让位于参考图，不要另画一张脸或另一套常服。');
+  }
   return lines.join('\n');
+}
+
+function pictureAnchor(item, index, taskType, continuity) {
+  const later = index > 0;
+  const freshStart = taskType === 'i2v' && Boolean(item.startImage);
+  const motion = Boolean(continuity) && !freshStart && later;
+  const keepStart = Boolean(item.startImage) && !motion;
+  const keepEnd = Boolean(item.endImage);
+  let start = 1;
+  if (keepStart) start += 1;
+  if (keepEnd) start += 1;
+  const mode = keepStart ? 'start' : (motion ? 'continue' : 'refs');
+  return { start, mode };
+}
+
+function lockPictures(segments, taskType, continuity) {
+  const subject = taskType === 't2v' || taskType === 'i2v' || taskType === 'fl2v' || taskType === 'mixed';
+  segments.forEach((item, index) => {
+    if (!item.pictures.length || /<Picture\s+\d+/i.test(item.prompt || '')) return;
+    if (subject) {
+      const anchor = pictureAnchor(item, index, taskType, continuity);
+      item.prompt = `${referenceLock(item.pictures, anchor.start, anchor.mode)}\n${item.prompt || ''}`.trim();
+      return;
+    }
+    item.prompt = `${referenceLock(item.pictures, 1, 'refs')}\n${item.prompt || ''}`.trim();
+  });
+}
+
+function submittedRecords(segments) {
+  return (segments || []).map((item, index) => ({
+    index: index + 1,
+    segment_id: item.segment_id,
+    shot_id: item.shot_id,
+    shot_code: item.shot_code,
+    prompt: item.prompt || '',
+    duration_ms: Math.round((Number(item.durationSec) > 0 ? Number(item.durationSec) : 5) * 1000),
+    has_start: Boolean(item.startImage),
+    has_end: Boolean(item.endImage),
+    pictures: (item.pictures || []).map(pic => {
+      const label = String(pic.label || '参考').trim() || '参考';
+      const note = String(pic.note || '').trim();
+      return note ? `${label}（${note}）` : label;
+    }),
+    audios: (item.audios || []).map(pic => String(pic.label || '').trim()).filter(Boolean),
+  }));
 }
 
 function refmodImages(pack) {
@@ -494,10 +547,12 @@ class DirectorService extends Service {
         audiosForSegment.push({
           index: audiosForSegment.length,
           file,
+          label: nameOf.get(Number(slot.asset_id)) || slot.label || '音频',
           kind: 'audio',
         });
       }
       segments.push({
+        segment_id: segment.id,
         shot_id: segment.shot_id,
         shot_code: segment.shot_code,
         prompt: segment.prompt || '',
@@ -512,12 +567,7 @@ class DirectorService extends Service {
     const anyPics = segments.some(item => item.pictures.length);
     let taskType = take.task_type;
     if ([ 't2v', 'i2v', 'fl2v' ].includes(taskType) && anyPics && !anyStill) taskType = 'r2v';
-    if (taskType === 'r2v' || taskType === 'rv2v') {
-      segments.forEach(item => {
-        if (!item.pictures.length || /<Picture\s+\d+/i.test(item.prompt || '')) return;
-        item.prompt = `${referenceLock(item.pictures)}\n${item.prompt || ''}`.trim();
-      });
-    }
+    lockPictures(segments, taskType, take.continuity_enabled !== false);
     const style = composeProjectStyle(await this.ctx.model.Project.findByPk(take.project_id));
     const globalPrompt = placeDirectorStyle(
       taskType,
@@ -593,7 +643,10 @@ class DirectorService extends Service {
         line: 'director',
         workflow_id: take.precheck_workflow_id,
         workflow_name: workflowName || '导演台',
-        positive: take.shared_prompt,
+        positive: [ globalPrompt, ...segments.map(item => item.prompt) ]
+          .map(text => String(text || '').trim())
+          .filter(Boolean)
+          .join('\n\n') || take.shared_prompt,
         seed: Number(take.seed) || null,
         width: take.width,
         height: take.height,
@@ -607,7 +660,7 @@ class DirectorService extends Service {
           shift_audio: take.shift_audio,
           cfg: take.cfg,
           steps: take.steps,
-          segments: segmentRecords(view),
+          segments: submittedRecords(segments),
           slots: view.slots.map(item => ({
             kind: item.kind,
             slot_index: item.slot_index,

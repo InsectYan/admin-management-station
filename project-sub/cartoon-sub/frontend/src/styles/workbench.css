@@ -331,21 +331,18 @@
 .cartoon-asset-head__actions { display: flex; align-items: center; gap: 8px; }
 .cartoon-full-size { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .cartoon-full-size span { color: #5c6b62; font-size: 13px; }
-.cartoon-asset-page .el-tabs {
-  flex: 1;
+.cartoon-asset-page .cartoon-asset-kind-tabs {
+  flex: none;
+}
+.cartoon-asset-page .cartoon-asset-kind-body {
+  flex: 1 1 0;
   min-height: 0;
+  overflow: auto;
   display: flex;
   flex-direction: column;
 }
-.cartoon-asset-page .el-tabs__content {
-  flex: 1;
-  min-height: 0;
-}
-.cartoon-asset-page .el-tab-pane {
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+.cartoon-asset-page .cartoon-asset-kind-body > .el-table {
+  flex: 1 1 auto;
 }
 .cartoon-voice {
   flex: 1;

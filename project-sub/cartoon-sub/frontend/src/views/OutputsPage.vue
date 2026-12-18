@@ -179,7 +179,7 @@ import PageShell from '../components/PageShell.vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
 import { taskKindLabel } from '../lib/taskKind.js';
-import { PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
 
 const rows = ref([]);
 const promptRows = ref([]);
@@ -188,7 +188,7 @@ const selected = ref([]);
 const loading = ref(true);
 const loadError = ref('');
 const page = ref(1);
-const pageSize = ref(10);
+const pageSize = ref(DEFAULT_PAGE_SIZE);
 const section = ref('media');
 const mediaKind = ref('');
 const taskType = ref('');

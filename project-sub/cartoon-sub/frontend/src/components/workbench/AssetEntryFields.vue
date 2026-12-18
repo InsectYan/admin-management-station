@@ -24,7 +24,7 @@ defineProps({
     </el-form-item>
     <el-form-item class="is-wide">
       <template #label>
-        <span class="form-field-label">描述<FormTip v-if="[ 'character', 'scene', 'prop' ].includes(form.kind)" text="描述按项目画风生成。人物会另出两张：面部特写【人脸、面部细节参考图】、全身全景【全景人像参考图】。场景母镜头只出一张全景【场景参考图】，画面里不出现人物。俯视图和九宫格机位写在场景说明里，生成图和视频时用来定位置和机位。" /></span>
+        <span class="form-field-label">描述<FormTip v-if="[ 'character', 'scene', 'prop' ].includes(form.kind)" text="描述按项目画风生成。人物会另出两张：面部特写【人脸、面部细节参考图】、全身全景【全景人像参考图】。场景母镜头只出一张全景【场景参考图】，画面里不出现人物。俯视图说明和九宫格机位写在场景说明里，生成图和视频时用来定位置和机位。俯视图片只存档。" /></span>
       </template>
       <el-input v-model="form.description" type="textarea" :rows="6" placeholder="这段文字就是生图提示词" />
     </el-form-item>
@@ -71,15 +71,21 @@ defineProps({
       </el-form-item>
       <el-form-item class="is-wide">
         <template #label>
-          <span class="form-field-label">九宫格机位说明<FormTip text="这一空间内部的机位。写清摄影机在哪、朝向哪、画面里必须留下哪些锚点。生成图和视频时，除了母镜头图片，会带上对应机位。" /></span>
+          <span class="form-field-label">九宫格机位说明<FormTip text="这一空间内部的机位。写清摄影机在哪、朝向哪、画面里必须留下哪些锚点。生成图和视频时按这些机位写位置。图集里另勾的图会按各自说明入画。" /></span>
         </template>
         <el-input v-model="form.grid_camera_note" type="textarea" :rows="6" placeholder="1. 入户方向看向落地窗&#10;2. 沙发位置看向落地窗" />
       </el-form-item>
-      <el-form-item class="is-wide">
+      <el-form-item>
         <template #label>
-          <span class="form-field-label">母镜头<FormTip text="生成视频时只喂这一张全景。俯视图和九宫格是写提示词用的，不上传。" /></span>
+          <span class="form-field-label">母镜头<FormTip text="绑定镜头和生成视频时，默认只勾这一张全景。图集里的其他图默认不勾，需要时可以再勾，和角色的参考图一样。" /></span>
         </template>
         <AssetImageField v-model="form.reference_path" :project-id="projectId" />
+      </el-form-item>
+      <el-form-item>
+        <template #label>
+          <span class="form-field-label">俯视图<FormTip text="只保存这张俯视图片，放在母镜头旁边。不写入图集，不参与绑定镜头，也不参与生成图和视频。" /></span>
+        </template>
+        <AssetImageField v-model="form.overhead_path" :project-id="projectId" />
       </el-form-item>
     </template>
     <template v-else-if="form.kind === 'prop'">

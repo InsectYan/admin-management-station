@@ -54,13 +54,13 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import PageShell from '../components/PageShell.vue';
 import { request } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
-import { PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
 
 const loading = ref(false);
 const clearing = ref(false);
 const rows = ref([]);
 const page = ref(1);
-const pageSize = ref(50);
+const pageSize = ref(DEFAULT_PAGE_SIZE);
 const pageRows = computed(() => {
   const start = (page.value - 1) * pageSize.value;
   return rows.value.slice(start, start + pageSize.value);

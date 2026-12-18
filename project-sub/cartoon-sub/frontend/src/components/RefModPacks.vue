@@ -1,7 +1,7 @@
 <template>
   <section class="cartoon-module" :class="{ 'cartoon-workbench__note': variant === 'full' }">
     <div v-if="variant === 'editor'" class="cartoon-refmod-editor">
-      <p class="form-callout">一个资产一份图集，每张图写一句说明，例如「正面脸」「这套服装」。镜头绑上这个资产后，可以再勾掉这镜不用的图。</p>
+      <p class="form-callout">一个资产一份图集，每张图写一句说明，例如「正面脸」「这套服装」。镜头绑上这个资产后，可以再勾掉这镜不用的图。场景图集不限张数；绑镜头和生视频时默认只勾母镜头，其余图可以再勾。</p>
       <p v-if="!assetId && !draft.length" class="form-callout">可以先选图并写说明，创建资产时一起保存。</p>
       <div v-for="(item, index) in draft" :key="item.key" class="cartoon-refmod-row">
         <el-image
@@ -16,7 +16,7 @@
         <el-button link type="danger" @click="dropItem(item)">移除</el-button>
       </div>
       <el-upload
-        v-if="draft.length < 8"
+        v-if="sceneGallery || draft.length < 8"
         action="#"
         accept="image/png,image/jpeg,image/webp"
         :auto-upload="false"
@@ -28,7 +28,7 @@
     </div>
     <template v-if="variant !== 'cards' && variant !== 'editor'">
     <h3 v-if="variant === 'full'" class="cartoon-module__title">RefMod</h3>
-    <p class="form-callout">RefMod 必须绑在已保存的角色、场景或道具上。一个资产一份，放 1 到 8 张清晰图。导出的 JSON 只是这些图的访问清单，生成时不读这个文件。</p>
+    <p class="form-callout">RefMod 必须绑在已保存的角色、场景或道具上。角色和道具一份放 1 到 8 张清晰图，场景图集不限张数。导出的 JSON 只是这些图的访问清单，生成时不读这个文件。</p>
     <el-form label-position="top" class="cartoon-refmod-form" @submit.prevent>
       <p v-if="assetId" class="form-callout">绑定到{{ kindLabel(assetKind) }}「{{ assetName || '未命名' }}」</p>
       <p v-else class="form-callout">先在表格里点选已保存的角色、场景或道具，再新增 RefMod。</p>
@@ -38,7 +38,7 @@
           v-model:file-list="fileList"
           list-type="picture"
           multiple
-          :limit="8"
+          :limit="sceneGallery ? undefined : 8"
           accept="image/png,image/jpeg,image/webp"
           :auto-upload="false"
         >
@@ -95,6 +95,7 @@ const saving = ref(false);
 const draft = ref([]);
 const removed = ref([]);
 const visualAsset = computed(() => [ 'character', 'scene', 'prop' ].includes(props.assetKind));
+const sceneGallery = computed(() => props.assetKind === 'scene');
 const shownPacks = computed(() => {
   if (props.variant === 'form' || !props.assetId || !visualAsset.value) return [];
   return packs.value.filter(pack => String(pack.asset_id) === String(props.assetId));
@@ -147,7 +148,7 @@ function fillDraft() {
 function addDraft(uploadFile) {
   const raw = uploadFile?.raw;
   if (!raw) return;
-  if (draft.value.length >= 8) {
+  if (!sceneGallery.value && draft.value.length >= 8) {
     ElMessage.warning('一个包最多 8 张图');
     return;
   }

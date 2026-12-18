@@ -89,14 +89,14 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import PageShell from '../components/PageShell.vue';
 import { useRegionLoad } from '../lib/useRegionLoad.js';
-import { PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 
 const rows = ref([]);
 const source = ref('');
 const keyword = ref('');
 const page = ref(1);
-const pageSize = ref(10);
+const pageSize = ref(DEFAULT_PAGE_SIZE);
 const audio = ref(null);
 const drawerOpen = ref(false);
 const saving = ref(false);

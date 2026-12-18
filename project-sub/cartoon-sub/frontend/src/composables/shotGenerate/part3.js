@@ -2,6 +2,7 @@ import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { collapseFrameStyle, referenceUseLine, withReferenceUse } from '../../lib/framePrompt.js';
+import { defaultRefNames } from '../../lib/sceneMaster.js';
 
 export function installShotGeneratePart3(box) {
   const { savingAssets, shotId, frameWorkflowId, frameStartText, frameEndText, imageWorkflowId, projectStyle, slots, frameRefPicks, imageFrame, packOf, frameAssetIds, frameWidth, frameHeight, frameAssetTouched, frameUsedAssets, packFileUrl, frameWorkflow, framePrompt, projectAssets, cardFact, pictureLock, stageLineText, imageWorkflows, frameEditWorkflows, frameTextWorkflows, shot, frameH3, frameSizeOptions, frameSeedField, frameSeed, generating, frameJobTarget, jobKind, frameResults, jobLive, publishRunning, jobPercent, jobMax, jobNote, projectKey, promptText, negativeText, stagePayload, adoptFrameOutput, beginPoll, isStop, formTab, workflowId, needsRefmod, picturePlan, files, media, activePrompt, durationSec, shotSizes, cameraMoves, rollSeed, submitKind, mentionedAssets, assetIds, selected, audioSlots, voicePicks, refmodFilesPayload, faceRefine, pickDefault, resetFiles, contracts, videoWorkflowId, readOnly, assetKey, scheduleAssetSave, syncFrameAssets, visualAssets, ensureList, load, stopPoll, emit } = box;
@@ -40,9 +41,13 @@ export function installShotGeneratePart3(box) {
   function framePickedNames(side, assetId, pack) {
     const bag = frameRefPicks[side] || {};
     const key = String(assetId);
-    if (!Object.prototype.hasOwnProperty.call(bag, key)) return (pack?.images || []).slice();
-    const allow = new Set(bag[key]);
-    return (pack?.images || []).filter(name => allow.has(name));
+    const names = pack?.images || [];
+    if (Object.prototype.hasOwnProperty.call(bag, key)) {
+      const allow = new Set(bag[key]);
+      return names.filter(name => allow.has(name));
+    }
+    const asset = projectAssets.value.find(item => item.id === assetId);
+    return defaultRefNames(asset, pack);
   }
   function setFrameRefPick(assetId, name, checked) {
     const side = imageFrame.value === 'end' ? 'end' : 'start';

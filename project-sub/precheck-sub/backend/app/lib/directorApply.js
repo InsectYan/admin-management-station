@@ -54,14 +54,22 @@ function nodeById(graph, id) {
   return graph?.[String(id)] || graph?.[id] || null;
 }
 
+const LORA_PASSTHROUGH = new Set([ 'MiniMaxH3SigmaShift', 'MiniMaxH3PDDAccApply' ]);
+
 function loraChain(graph, modelLink) {
   const rows = [];
   let link = modelLink;
+  let passedThrough = false;
   const seen = new Set();
   while (Array.isArray(link) && link.length >= 2 && !seen.has(String(link[0]))) {
     seen.add(String(link[0]));
     const node = nodeById(graph, link[0]);
     const type = node?.class_type;
+    if (LORA_PASSTHROUGH.has(type)) {
+      passedThrough = true;
+      link = node.inputs?.model;
+      continue;
+    }
     if (type !== 'LoraLoaderModelOnly' && type !== 'LoraLoader') break;
     const name = String(node.inputs?.lora_name || '').trim();
     const strength = Number(node.inputs?.strength_model);
@@ -70,7 +78,7 @@ function loraChain(graph, modelLink) {
     }
     link = node.inputs?.model;
   }
-  return { rows, base: link };
+  return { rows, base: link, passedThrough };
 }
 
 function withLoraTriggers(prompt, rows) {
@@ -196,12 +204,14 @@ function applyDirector(graph, spec) {
   };
   const inputs = node.inputs;
   const stack = loraChain(graph, inputs.model);
-  if (stack.rows.length && Array.isArray(stack.base)) inputs.model = stack.base;
+  // PDD 图上 LoRA 已经接在加速前面。再写进时间线会再加一次。触发词仍然要补。
+  const timelineLoras = stack.passedThrough ? [] : stack.rows;
+  if (timelineLoras.length && Array.isArray(stack.base)) inputs.model = stack.base;
   segments.forEach(row => {
-    row.loras = stack.rows;
+    row.loras = timelineLoras;
     row.prompt = withLoraTriggers(row.prompt, stack.rows);
   });
-  timeline.global.loras = stack.rows;
+  timeline.global.loras = timelineLoras;
   timeline.global.prompt = withLoraTriggers(timeline.global.prompt, stack.rows);
   if (taskKey === 'fl2v') timeline.shots = segments.map(groupShot);
   inputs.task_type = TASKS[taskKey];
@@ -219,6 +229,10 @@ function applyDirector(graph, spec) {
   inputs.timeline_data = JSON.stringify(timeline);
   inputs.steps = Number(spec.steps) > 0 ? Number(spec.steps) : 25;
   inputs.sampler = spec.sampler || 'res_multistep';
+  if (findNode(graph, 'MiniMaxH3PDDAccApply') && Array.isArray(inputs.sigmas)) {
+    // 8 步加速只认 euler。页面上的 res_multistep 会采样到训练网格外，PDD 直接报错。
+    inputs.sampler = 'euler';
+  }
   inputs.scheduler = spec.scheduler || 'simple';
   inputs.shift_video = Number(spec.shiftVideo || spec.shift_video) > 0 ? Number(spec.shiftVideo || spec.shift_video) : 12;
   inputs.shift_audio = Number(spec.shiftAudio || spec.shift_audio) > 0 ? Number(spec.shiftAudio || spec.shift_audio) : 3;

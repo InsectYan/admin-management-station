@@ -34,7 +34,7 @@ function firstPath(value) {
   return String(value || '')
     .split('\n')
     .map(item => item.trim())
-    .find(item => item.startsWith('/projects/')) || '';
+    .find(item => item.startsWith('/projects/') || item.startsWith('/library/')) || '';
 }
 
 async function load(path) {

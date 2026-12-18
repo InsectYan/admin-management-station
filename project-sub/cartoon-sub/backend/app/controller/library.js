@@ -101,7 +101,7 @@ class LibraryController extends Controller {
   async syncProjects() {
     try {
       const body = this.ctx.request.body || {};
-      ok(this.ctx, await this.ctx.service.library.syncProjects(this.ctx.params.id, body.project_ids));
+      ok(this.ctx, await this.ctx.service.library.syncProjects(this.ctx.params.id, body.links || body.project_ids));
     } catch (err) {
       fail(this.ctx, err);
     }
@@ -110,7 +110,7 @@ class LibraryController extends Controller {
   async syncAssetProjects() {
     try {
       const body = this.ctx.request.body || {};
-      ok(this.ctx, await this.ctx.service.library.syncAssetProjects(this.ctx.params.id, body.project_ids));
+      ok(this.ctx, await this.ctx.service.library.syncAssetProjects(this.ctx.params.id, body.links || body.project_ids));
     } catch (err) {
       fail(this.ctx, err);
     }

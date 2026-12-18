@@ -128,7 +128,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import PipelineFlowGraph from '../components/pipeline/PipelineFlowGraph.vue';
-import { PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
 import { request } from '../services/apiConfig.js';
 
 const kindFilters = [
@@ -239,7 +239,7 @@ const run = ref(null);
 const loading = ref(false);
 const kindFilter = ref('all');
 const page = ref(1);
-const pageSize = ref(50);
+const pageSize = ref(DEFAULT_PAGE_SIZE);
 const nowTick = ref(Date.now());
 const runId = computed(() => String(route.query.run || ''));
 const jobId = computed(() => String(route.query.job || ''));

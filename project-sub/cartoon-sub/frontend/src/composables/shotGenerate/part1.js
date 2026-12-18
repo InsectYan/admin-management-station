@@ -5,6 +5,7 @@ import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { useRegionLoad } from '../../lib/useRegionLoad.js';
 import { collapseFrameStyle } from '../../lib/framePrompt.js';
 import { h3ImageSizeOptions } from '../../lib/h3ImageSize.js';
+import { defaultRefNames } from '../../lib/sceneMaster.js';
 
 export function installShotGeneratePart1(box) {
   const { props } = box;
@@ -231,17 +232,17 @@ export function installShotGeneratePart1(box) {
   function pickedNames(assetId, pack) {
     const names = pack?.images || [];
     const picked = refmodPicks.value[String(assetId)];
-    if (!Array.isArray(picked)) return names.slice();
-    const allow = new Set(picked);
-    return names.filter(name => allow.has(name));
+    if (Array.isArray(picked)) {
+      const allow = new Set(picked);
+      return names.filter(name => allow.has(name));
+    }
+    const asset = projectAssets.value.find(item => item.id === assetId);
+    return defaultRefNames(asset, pack);
   }
   function setRefmodPick(assetId, name, checked) {
     const pack = packOf(assetId);
     const names = pack?.images || [];
-    const current = Array.isArray(refmodPicks.value[String(assetId)])
-      ? refmodPicks.value[String(assetId)].slice()
-      : names.slice();
-    const next = new Set(current);
+    const next = new Set(pickedNames(assetId, pack));
     if (checked) next.add(name);
     else next.delete(name);
     refmodPicks.value = {

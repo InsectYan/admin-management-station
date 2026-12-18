@@ -444,6 +444,7 @@ module.exports = {
   LORA,
   LORA_DETAIL,
   LORA_M3,
+  PDD_FL2VA,
   UNET_IMAGE,
   VAE_IMAGE,
   CLIP_IMAGE_PE,

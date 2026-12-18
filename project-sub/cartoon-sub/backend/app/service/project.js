@@ -107,7 +107,7 @@ function presentAsset(row, style) {
 
 function assetFileNames(projectId, row) {
   const marker = `/projects/${projectId}/asset-files/`;
-  const raw = [ row.front_path, row.side_path, row.back_path, row.reference_path, row.angle_paths ]
+  const raw = [ row.front_path, row.side_path, row.back_path, row.reference_path, row.angle_paths, row.overhead_path ]
     .filter(Boolean)
     .join('\n');
   const names = new Set();
@@ -522,7 +522,7 @@ class ProjectService extends Service {
     });
     if (!row || row.deleted_at) this.ctx.throw(404, '章节快照不存在');
     await this.fillSourceExcerpts(projectId, row);
-    const pageSize = Math.min(50, Math.max(1, Math.round(Number(query.pageSize) || 10)));
+    const pageSize = Math.min(100, Math.max(1, Math.round(Number(query.pageSize) || 20)));
     const where = { project_id: projectId, import_id: row.id };
     const total = await this.ctx.model.Shot.count({ where });
     const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -1506,6 +1506,7 @@ class ProjectService extends Service {
       speaker_name: kind === 'voice' ? String(payload.speaker_name || '').trim() : '',
       parent_asset_id: kind === 'scene' ? (Number(payload.parent_asset_id) || null) : null,
       overhead_note: kind === 'scene' ? String(payload.overhead_note || '').trim() : '',
+      overhead_path: kind === 'scene' ? String(payload.overhead_path || '').trim() : '',
       grid_camera_note: kind === 'scene' ? String(payload.grid_camera_note || '').trim() : '',
     };
   }
@@ -1523,7 +1524,7 @@ class ProjectService extends Service {
     await this.show(projectId);
     const name = String(payload.name || '').trim();
     if (!name) this.ctx.throw(400, '需要资产名称');
-    const kinds = [ 'character', 'scene', 'prop', 'voice', 'bgm', 'sfx', 'subtitle_style', 'transition' ];
+    const kinds = [ 'character', 'scene', 'prop', 'voice', 'bgm', 'sfx', 'subtitle_style', 'transition', 'brand' ];
     const kind = kinds.includes(payload.kind) ? payload.kind : 'character';
     let characterId = kind === 'character' ? String(payload.character_id || '').trim() : '';
     if (kind === 'character' && !characterId) characterId = await this.nextCharacterId(projectId);
@@ -1541,7 +1542,7 @@ class ProjectService extends Service {
   async updateAsset(projectId, assetId, payload) {
     const row = await this.ctx.model.Asset.findOne({ where: { id: assetId, project_id: projectId } });
     if (!row) this.ctx.throw(404, '资产不存在');
-    const kinds = [ 'character', 'scene', 'prop', 'voice', 'bgm', 'sfx', 'subtitle_style', 'transition' ];
+    const kinds = [ 'character', 'scene', 'prop', 'voice', 'bgm', 'sfx', 'subtitle_style', 'transition', 'brand' ];
     const kind = kinds.includes(payload.kind) ? payload.kind : row.kind;
     const name = String(payload.name || '').trim();
     if (!name) this.ctx.throw(400, '需要资产名称');

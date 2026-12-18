@@ -5,6 +5,21 @@ import { createPulseGate } from '../../lib/dataPulse.js';
 
 export function installWorkbenchPart2(box) {
   const { editingAssetId, assetForm, projectKey, assetPayload, refmodEditor, assetDrawerOpen, assetSuggestions, voiceLoading, voiceRows, voiceFolders, voiceSkipped, audioLoading, audioRows, voiceMode, audioBusy, selectedVoice, voiceAudio, voicePicks, voiceSuggestions, requestAudio, reviewSuggestions, scriptImport, loadPipeline, assets, resetAssetForm, navTarget, node, route, router, previewImportId, finalDetail, finalMissing, bundle, episode, entryLoading, error, project, shots, loadVoiceLines, customNodes, finalQuery, launchShotId, pipeline, voiceQuery, voiceFolder, voicePage, nowTick } = box;
+  async function saveAssetRow(row) {
+    const name = String(row?.name || '').trim();
+    if (!row?.id || !name) {
+      ElMessage.warning('名称不能空着');
+      return;
+    }
+    try {
+      await request(`/projects/${projectKey()}/assets/${row.id}`, {
+        method: 'put',
+        data: { ...row, name },
+      });
+    } catch (err) {
+      ElMessage.error(err.message || '没有保存');
+    }
+  }
   async function saveAsset() {
     if (!editingAssetId.value) {
       ElMessage.warning('先点一条资产，再保存修改');
@@ -487,6 +502,7 @@ export function installWorkbenchPart2(box) {
     clearInterval(box.pipelineClock);
   });
   box.saveAsset = saveAsset;
+  box.saveAssetRow = saveAssetRow;
   box.runAction = runAction;
   box.matchAssets = matchAssets;
   box.suggestAssets = suggestAssets;

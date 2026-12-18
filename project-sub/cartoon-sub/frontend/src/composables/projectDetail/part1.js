@@ -7,6 +7,7 @@ import { groupVisualStyles } from '../../utils/visualStyles.js';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { isLocalType, supportsAv, TOPIC_OPTIONS, topicsOfProject } from '../../lib/contentTypes.js';
 import { uncoveredScenes } from '../../utils/sceneCoverage.js';
+import { DEFAULT_PAGE_SIZE } from '../../lib/pager.js';
 
 export function installProjectDetailPart1(box) {
   const { props } = box;
@@ -115,9 +116,9 @@ export function installProjectDetailPart1(box) {
     frame_end_zh: '',
     after_shot_id: null,
   });
-  const scriptPageSize = ref(10);
-  const boardPageSize = ref(10);
-  const recordPageSize = ref(10);
+  const scriptPageSize = ref(DEFAULT_PAGE_SIZE);
+  const boardPageSize = ref(DEFAULT_PAGE_SIZE);
+  const recordPageSize = ref(DEFAULT_PAGE_SIZE);
   const scriptPage = ref(1);
   const boardPage = ref(1);
   const novelBrief = ref(null);

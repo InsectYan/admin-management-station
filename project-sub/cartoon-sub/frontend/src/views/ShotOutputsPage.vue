@@ -81,36 +81,7 @@
         </el-tab-pane>
         <el-tab-pane label="基础信息" name="info">
           <div class="cartoon-preview-info__table">
-          <el-table
-            v-if="submitRows.length"
-            :data="submitRows"
-            row-key="key"
-            size="small"
-            max-height="300"
-            :row-class-name="submitRowClass"
-            :expand-row-keys="expandedSubmitKeys"
-            @expand-change="onSubmitExpand"
-          >
-            <el-table-column type="expand" width="42">
-              <template #default="{ row }">
-                <div v-if="row.part === '视频'" class="cartoon-submit-expand">
-                  <el-table v-if="row.segments.length" :data="segmentRows(row)" size="small" border>
-                    <el-table-column label="片段" width="90" prop="title" />
-                    <el-table-column label="镜头" width="140" prop="shot" />
-                    <el-table-column
-                      v-for="column in submitColumns"
-                      :key="column.prop"
-                      :label="column.label"
-                      :width="column.width"
-                      :min-width="column.minWidth"
-                      :prop="column.prop"
-                      :show-overflow-tooltip="column.tooltip"
-                    />
-                  </el-table>
-                  <p v-else class="cartoon-module__hint">这次视频没有记下片段。</p>
-                </div>
-              </template>
-            </el-table-column>
+          <el-table v-if="submitRows.length" :data="submitRows" row-key="key" size="small" max-height="300">
             <el-table-column
               v-for="column in submitColumns"
               :key="column.prop"
@@ -258,9 +229,6 @@
                       </div>
                       <pre class="cartoon-brief__prompt">{{ activeDirectorSegment(panelOf(task))?.prompt }}</pre>
                     </div>
-                    <p v-if="(panelOf(task).generation.director?.slots || []).length">
-                      素材 {{ (panelOf(task).generation.director.slots || []).map(slot => `${slot.kind} ${slot.slot_index}${slot.label ? ' ' + slot.label : ''}`).join('、') }}
-                    </p>
                     <a
                       v-if="framesHref(task)"
                       class="cartoon-precheck-link"
@@ -396,7 +364,6 @@ const submitColumns = [
   { label: '提示词字数', prop: 'chars', width: 110 },
   { label: '状态', prop: 'status', width: 100 },
 ];
-const expandedSubmitKeys = ref([]);
 const infoRecords = computed(() => {
   const hidden = new Set();
   tasks.value.forEach(task => {
@@ -423,26 +390,7 @@ function submitLine(part, generation, task) {
     promptModel: String(generation.prompt_model || '').trim() || '未记',
     face: generation.face_refine === true ? '开启' : (generation.face_refine === false ? '关闭' : '—'),
     status: statusLabel(task.status),
-    segments: part === '视频' ? directorSegments(task) : [],
   };
-}
-function submitRowClass({ row }) {
-  return row.part === '视频' ? '' : 'cartoon-submit-row--plain';
-}
-function segmentRows(row) {
-  return (row.segments || []).map(segment => ({
-    ...row,
-    key: segment.key,
-    title: segment.title,
-    shot: segment.shot,
-  }));
-}
-function onSubmitExpand(row, expandedRows) {
-  if (row?.part !== '视频') {
-    expandedSubmitKeys.value = expandedSubmitKeys.value.filter(key => key !== row?.key);
-    return;
-  }
-  expandedSubmitKeys.value = expandedRows.filter(item => item.part === '视频').map(item => item.key);
 }
 function segmentTab(task) {
   return segmentTabs[task.id] || '0';
@@ -469,18 +417,40 @@ function joinNames(list) {
   const names = Array.isArray(list) ? list.map(item => String(item || '').trim()).filter(Boolean) : [];
   return names.length ? names.join('、') : '—';
 }
+function slotLabels(slots, kind) {
+  return (slots || [])
+    .filter(slot => (kind === 'picture' ? slot.kind !== 'audio' && slot.kind !== 'video' : slot.kind === kind))
+    .map(slot => String(slot.label || '').trim() || (kind === 'audio' ? '音频' : '参考图'));
+}
+function groupedSlotLabels(slots, kind) {
+  const groups = [];
+  const seen = new Map();
+  (slots || []).forEach(slot => {
+    const picture = kind === 'picture' ? slot.kind !== 'audio' && slot.kind !== 'video' : slot.kind === kind;
+    if (!picture || !slot.segment_id) return;
+    if (!seen.has(slot.segment_id)) {
+      const bucket = [];
+      seen.set(slot.segment_id, bucket);
+      groups.push(bucket);
+    }
+    seen.get(slot.segment_id).push(String(slot.label || '').trim() || (kind === 'audio' ? '音频' : '参考图'));
+  });
+  return groups;
+}
 function directorSegments(task) {
   const director = task?.generation?.director;
   const list = Array.isArray(director?.segments) ? director.segments : [];
   const slots = Array.isArray(director?.slots) ? director.slots : [];
+  const pictureGroups = groupedSlotLabels(slots, 'picture');
+  const audioGroups = groupedSlotLabels(slots, 'audio');
   return list.map((item, index) => {
     const own = item.segment_id ? slots.filter(slot => slot.segment_id === item.segment_id) : [];
-    const pictures = Array.isArray(item.pictures)
-      ? item.pictures
-      : own.filter(slot => slot.kind === 'picture').map(slot => slot.label);
-    const audios = Array.isArray(item.audios)
-      ? item.audios
-      : own.filter(slot => slot.kind === 'audio').map(slot => slot.label);
+    const storedPictures = Array.isArray(item.pictures) ? item.pictures : null;
+    const storedAudios = Array.isArray(item.audios) ? item.audios : null;
+    const pictures = storedPictures
+      || (own.length ? slotLabels(own, 'picture') : (pictureGroups.length === list.length ? pictureGroups[index] : []));
+    const audios = storedAudios
+      || (own.length ? slotLabels(own, 'audio') : (audioGroups.length === list.length ? audioGroups[index] : []));
     const start = markOf(item.has_start);
     const end = markOf(item.has_end);
     return {
@@ -1106,10 +1076,6 @@ onUnmounted(() => {
 .cartoon-brief__list dt { margin: 0; color: #5c6b62; }
 .cartoon-brief__list dd { margin: 0; }
 .cartoon-brief__asset { margin-right: 8px; }
-.cartoon-submit-expand { padding: 8px 12px 12px 42px; }
-:deep(.cartoon-submit-row--plain .el-table__expand-icon) {
-  display: none;
-}
 .cartoon-brief-segments {
   display: flex;
   flex-direction: column;

@@ -306,7 +306,7 @@ import { request } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
 import { hasPanel, isLocalType, supportsAv, TOPIC_OPTIONS, topicsOfProject } from '../lib/contentTypes.js';
 import { framePromptText } from '../lib/framePrompt.js';
-import { PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
+import { DEFAULT_PAGE_SIZE, PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -482,7 +482,7 @@ const boardShots = computed(() => {
   return shots.filter(shot => String(shot.import_id) === String(current.importId));
 });
 const boardPage = ref(1);
-const boardPageSize = ref(10);
+const boardPageSize = ref(DEFAULT_PAGE_SIZE);
 const boardPageRows = computed(() => {
   const size = boardPageSize.value;
   return boardShots.value.slice((boardPage.value - 1) * size, boardPage.value * size);

@@ -10,6 +10,6 @@ export function sceneSpaceText(asset, assets) {
   const overhead = String(asset.overhead_note || '').trim();
   if (overhead) lines.push(`本空间俯视：${overhead}`);
   const grid = String(asset.grid_camera_note || '').trim();
-  if (grid) lines.push(`机位：${grid}。选择空间和物品位置时按对应机位写，参考图只锁母镜头外观。`);
+  if (grid) lines.push(`机位：${grid}。选择空间和物品位置时按对应机位写。默认参考图只锁母镜头，另勾的图集按各自说明使用。`);
   return lines.join('\n');
 }

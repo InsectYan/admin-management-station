@@ -241,6 +241,9 @@
   height: auto;
 }
 
+.cartoon-tip-pop {
+  line-height: 1.5;
+}
 .cartoon-entry-form { margin-bottom: 8px; }
 .cartoon-entry-grid {
   display: grid;

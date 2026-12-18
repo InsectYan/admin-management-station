@@ -3,6 +3,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { isLocalType } from '../../lib/contentTypes.js';
+import { DEFAULT_PAGE_SIZE } from '../../lib/pager.js';
 
 export function installWorkbenchPart1(box) {
   const nodes = [
@@ -46,7 +47,7 @@ export function installWorkbenchPart1(box) {
   const voiceQuery = ref('');
   const voiceFolder = ref('');
   const voicePage = ref(1);
-  const voicePageSize = ref(10);
+  const voicePageSize = ref(DEFAULT_PAGE_SIZE);
   const selectedVoice = ref(null);
   const voicePreviewUrl = ref('');
   const voiceAudio = ref(null);
@@ -63,7 +64,7 @@ export function installWorkbenchPart1(box) {
     name: '', kind: 'character', description: '', reference_path: '', character_id: '', voice_key: '', speech_rate: '', emotion: '',
     consistency_note: '', scene_type: '', front_path: '', side_path: '', back_path: '', expression_note: '', costume_note: '', lora_ref: '',
     angle_paths: '', prop_category: '', voice_lang: '', speaker_name: '',
-    parent_asset_id: null, overhead_note: '', grid_camera_note: '',
+    parent_asset_id: null, overhead_note: '', overhead_path: '', grid_camera_note: '',
   });
   const assets = computed(() => bundle.value?.assets || []);
   function importHasScript(item) {
@@ -520,7 +521,7 @@ export function installWorkbenchPart1(box) {
     router.replace({ query });
   }
   const previewPage = ref(1);
-  const previewPageSize = ref(10);
+  const previewPageSize = ref(DEFAULT_PAGE_SIZE);
   const previewPageRows = computed(() => {
     const size = previewPageSize.value;
     return previewShots.value.slice((previewPage.value - 1) * size, previewPage.value * size);
@@ -606,6 +607,7 @@ export function installWorkbenchPart1(box) {
       speaker_name: assetForm.speaker_name,
       parent_asset_id: assetForm.parent_asset_id || null,
       overhead_note: assetForm.overhead_note,
+      overhead_path: assetForm.overhead_path,
       grid_camera_note: assetForm.grid_camera_note,
     };
   }
@@ -642,6 +644,7 @@ export function installWorkbenchPart1(box) {
     assetForm.speaker_name = '';
     assetForm.parent_asset_id = null;
     assetForm.overhead_note = '';
+    assetForm.overhead_path = '';
     assetForm.grid_camera_note = '';
   }
   function fillAsset(row) {
@@ -668,6 +671,7 @@ export function installWorkbenchPart1(box) {
     assetForm.speaker_name = row.speaker_name || '';
     assetForm.parent_asset_id = row.parent_asset_id || null;
     assetForm.overhead_note = row.overhead_note || '';
+    assetForm.overhead_path = row.overhead_path || '';
     assetForm.grid_camera_note = row.grid_camera_note || '';
   }
   async function createAsset() {

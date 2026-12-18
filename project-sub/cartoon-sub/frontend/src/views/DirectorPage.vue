@@ -250,6 +250,7 @@ import { DArrowLeft, DArrowRight, QuestionFilled } from '@element-plus/icons-vue
 import { request, resolveApiBase } from '../services/apiConfig.js';
 import { fitDurationSec, promptCoveredMs } from '../lib/promptDuration.js';
 import DirectorPicturePick from '../components/director/DirectorPicturePick.vue';
+import { isSceneMasterNote } from '../lib/sceneMaster.js';
 import DirectorOutputList from '../components/director/DirectorOutputList.vue';
 import FormTip from '../components/common/FormTip.vue';
 
@@ -475,16 +476,25 @@ function syncSegments() {
 function imageKey(image) {
   return `${image.packId}/${image.name}`;
 }
+function defaultImageKeys(asset) {
+  const images = asset?.images || [];
+  if (asset?.kind === 'scene') return images.filter(image => isSceneMasterNote(image.note)).map(imageKey);
+  return images.map(imageKey);
+}
 function chosenKeys(asset, picks, emptyMeans) {
   const list = picks?.[String(asset.id)];
   if (Array.isArray(list)) return list;
-  if (emptyMeans === 'all') return (asset.images || []).map(imageKey);
+  if (emptyMeans === 'all') return defaultImageKeys(asset);
   return [];
 }
 function onAssetActive(picks, asset, on, emptyMeans) {
   const id = String(asset.id);
   if (!on) {
     picks[id] = [];
+    return;
+  }
+  if (asset.kind === 'scene') {
+    picks[id] = defaultImageKeys(asset);
     return;
   }
   if (emptyMeans === 'all') delete picks[id];
@@ -648,8 +658,10 @@ function applyTake(take, keepSeconds = false) {
   form.sharedPicks = picksFromSlots(sharedAssetsNow, shared.filter(item => item.kind === 'picture'));
 }
 function preferredWorkflowId() {
-  const full = workflows.value.find(item => String(item.name || '').includes('满血'));
-  return (full || workflows.value[0] || {}).id || null;
+  const names = workflows.value.map(item => ({ item, name: String(item.name || '') }));
+  const exact = names.find(row => row.name === '导演台-h3-满血');
+  const full = exact || names.find(row => row.name.includes('满血') && !row.name.includes('8步'));
+  return (full?.item || workflows.value[0] || {}).id || null;
 }
 function workflowLabel(item) {
   const duplicated = workflows.value.filter(row => row.name === item.name).length > 1;

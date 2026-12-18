@@ -30,6 +30,7 @@ module.exports = app => {
     library_revision: { type: INTEGER, allowNull: false, defaultValue: 0 },
     parent_asset_id: { type: INTEGER, allowNull: true },
     overhead_note: { type: TEXT, allowNull: false, defaultValue: '' },
+    overhead_path: { type: STRING(300), allowNull: false, defaultValue: '' },
     grid_camera_note: { type: TEXT, allowNull: false, defaultValue: '' },
   }, { tableName: 'cartoon_assets' });
 };
