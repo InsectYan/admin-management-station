@@ -85,9 +85,18 @@ export function installProjectDetailPart3(box) {
       ElMessage.error(err.message);
     }
   }
-  function openPromote(row) {
+  async function openPromote(row) {
     promoteShotId.value = row.id;
-    const source = pinnedSentence(row);
+    let chapterBody = '';
+    if (row?.import_id) {
+      try {
+        const chapter = await request(`/projects/${projectKey()}/imports/${row.import_id}`);
+        chapterBody = String(chapter?.body || '');
+      } catch {
+        chapterBody = '';
+      }
+    }
+    const source = pinnedSentence(row, chapterBody);
     promoteMatched.value = Boolean(source);
     promoteBefore.value = source;
     promoteDialogue.value = row.dialogue || '';
@@ -483,6 +492,8 @@ export function installProjectDetailPart3(box) {
   const fullAutoShotCount = computed(() => {
     const id = fullAutoTarget.value?.id;
     if (!id) return 0;
+    const summary = (detail.value?.imports || []).find(row => String(row.id) === String(id));
+    if (Number.isFinite(Number(summary?.shot_count))) return Number(summary.shot_count);
     return (detail.value?.shots || []).filter(row => String(row.import_id) === String(id)).length;
   });
   function sizeReady(width, height) {
@@ -558,7 +569,7 @@ export function installProjectDetailPart3(box) {
     }
   }
   async function runSemiAuto(item) {
-    const existingCount = (detail.value?.shots || []).filter(shotRow => String(shotRow.import_id) === String(item.id)).length;
+    const existingCount = Number(item?.shot_count) || (detail.value?.shots || []).filter(shotRow => String(shotRow.import_id) === String(item.id)).length;
     let replace = false;
     if (existingCount) {
       try {
@@ -605,14 +616,10 @@ export function installProjectDetailPart3(box) {
         if (note?.id) await pullSliceLog(note.id).catch(() => {});
       }
       selectedImportKey.value = String(item.id);
-      if (outline?.project && Array.isArray(outline.shots)) {
-        detail.value = outline;
-        fillProject();
-      } else {
-        await load();
-      }
+      await load();
       selectedImportKey.value = String(item.id);
-      const count = (detail.value?.shots || []).filter(shotRow => String(shotRow.import_id ?? '') === String(item.id)).length;
+      const summary = (detail.value?.imports || []).find(shotRow => String(shotRow.id) === String(item.id));
+      const count = Number(summary?.shot_count) || 0;
       if (!count) {
         await finishFlowNote(note?.id, 'failed', '剧本已写入，但分镜没有落库');
         ElMessage.error('剧本已写入，但分镜没有落库');

@@ -65,8 +65,8 @@
             <div v-else><dt>来源小说</dt><dd>{{ novelBrief?.title || '未绑定' }}</dd></div>
             <div class="cartoon-overview__era"><dt>时代背景</dt><dd>{{ detail.project.era_note || '未填写' }}</dd></div>
             <div><dt>章节快照</dt><dd>{{ liveImports.length }}</dd></div>
-            <div><dt>镜头</dt><dd>{{ detail.shots.length }}</dd></div>
-            <div><dt>生成记录</dt><dd>{{ detail.tasks.length }}</dd></div>
+            <div><dt>镜头</dt><dd>{{ detail.shot_total ?? detail.shots.length }}</dd></div>
+            <div><dt>生成记录</dt><dd>{{ detail.task_total ?? detail.tasks.length }}</dd></div>
           </dl>
           <section class="cartoon-module">
             <h3 class="cartoon-module__title">壳上登记的成员</h3>
@@ -103,7 +103,7 @@
             </el-table-column>
             <el-table-column label="章节内容" width="240" class-name="cartoon-chapter-cell">
               <template #default="{ row }">
-                <button type="button" class="cartoon-chapter-clamp" @click="openChapterBody(row)">{{ chapterPreview(row.body) || '还没有正文' }}</button>
+                <button type="button" class="cartoon-chapter-clamp" @click="openChapterBody(row)">{{ chapterPreview(row.body_preview || row.body) || '还没有正文' }}</button>
               </template>
             </el-table-column>
             <el-table-column label="是否已有剧本" width="120">
@@ -170,7 +170,7 @@
             </aside>
             <div class="cartoon-board__main">
               <el-empty v-if="!selectedBoard" description="先选择一条章节快照" />
-              <el-table v-else class="cartoon-shot-table" :data="boardPageRows">
+              <el-table v-else class="cartoon-shot-table" :data="boardPageRows" v-loading="boardShotLoading">
                 <el-table-column type="index" label="#" width="70" fixed="left" />
                 <el-table-column label="场次" width="200">
                   <template #default="{ row }">{{ sceneCell(row) }}</template>
@@ -201,14 +201,15 @@
                 </el-table-column>
               </el-table>
               <el-pagination
-                v-if="selectedBoard && boardShots.length"
+                v-if="selectedBoard && boardShotTotal"
                 v-model:current-page="boardPage"
                 v-model:page-size="boardPageSize"
                 class="cartoon-pager"
                 :page-sizes="PAGE_SIZES"
-                :total="boardShots.length"
+                :total="boardShotTotal"
                 :layout="PAGER_LAYOUT"
-                @size-change="boardPage = 1"
+                @current-change="changeBoardPage"
+                @size-change="changeBoardSize"
               />
             </div>
           </div>
@@ -391,17 +392,26 @@ const chapterBodyTitle = ref('');
 const chapterBodyText = ref('');
 const LIVE_TASK = new Set([ 'queued', 'running', 'saving' ]);
 function hasScript(item) {
+  if (item?.has_script) return true;
   return Boolean(item?.script_data?.scenes?.length);
 }
 function chapterPreview(body) {
   return String(body || '').replace(/\s+/g, ' ').trim();
 }
-function openChapterBody(row) {
+async function openChapterBody(row) {
   chapterBodyTitle.value = row?.chapter_title || '未命名章节';
-  chapterBodyText.value = String(row?.body || '');
+  chapterBodyText.value = String(row?.body || row?.body_preview || '');
   chapterBodyOpen.value = true;
+  if (!row?.id || row.body) return;
+  try {
+    const full = await request(`/projects/${projectId.value}/imports/${row.id}`);
+    if (chapterBodyOpen.value) chapterBodyText.value = String(full?.body || '');
+  } catch (err) {
+    ElMessage.error(err.message || '没有读到章节正文');
+  }
 }
 function sceneCount(row) {
+  if (Number.isFinite(Number(row?.scene_count))) return Number(row.scene_count);
   const scenes = row?.script_data?.scenes;
   return Array.isArray(scenes) ? scenes.length : 0;
 }
@@ -424,9 +434,12 @@ function shotsOf(row) {
   return (detail.value?.shots || []).filter(shot => String(shot.import_id) === String(row?.id));
 }
 function shotCountOf(row) {
+  if (Number.isFinite(Number(row?.shot_count))) return Number(row.shot_count);
   return shotsOf(row).length;
 }
 function productRatio(row, kind) {
+  if (kind === 'video' && row?.video_ratio) return row.video_ratio;
+  if (kind === 'image' && row?.image_ratio) return row.image_ratio;
   const shots = shotsOf(row);
   const covered = new Set();
   const shotIds = new Set(shots.map(shot => String(shot.id)));
@@ -445,6 +458,7 @@ function productRatio(row, kind) {
   return `${covered.size}/${shots.length}`;
 }
 function runningLabel(row) {
+  if (row?.running_label) return row.running_label;
   const shotIds = new Set(shotsOf(row).map(shot => String(shot.id)));
   const tasks = (detail.value?.tasks || []).filter(task => shotIds.has(String(task.shot_id || '')) && LIVE_TASK.has(task.status));
   const parts = [];
@@ -465,34 +479,66 @@ const boardItems = computed(() => {
     importId: item.id,
     title: item.chapter_title || '未命名章节',
     deleted: Boolean(item.deleted_at),
-    count: shots.filter(shot => String(shot.import_id) === String(item.id)).length,
+    count: Number.isFinite(Number(item.shot_count)) ? Number(item.shot_count) : shots.filter(shot => String(shot.import_id) === String(item.id)).length,
   }));
   const orphans = shots.filter(shot => shot.import_id == null);
-  if (orphans.length) {
-    items.push({ key: 'orphan', importId: null, title: '未关联快照', deleted: false, count: orphans.length });
+  const orphanCount = Number(detail.value?.orphan_count) || orphans.length;
+  if (orphanCount) {
+    items.push({ key: 'orphan', importId: null, title: '未关联快照', deleted: false, count: orphanCount });
   }
   return items;
 });
 const selectedBoard = computed(() => boardItems.value.find(item => item.key === selectedImportKey.value) || null);
-const boardShots = computed(() => {
-  const current = selectedBoard.value;
-  if (!current) return [];
-  const shots = detail.value?.shots || [];
-  if (current.importId == null) return shots.filter(shot => shot.import_id == null);
-  return shots.filter(shot => String(shot.import_id) === String(current.importId));
-});
+const boardPageRows = ref([]);
 const boardPage = ref(1);
 const boardPageSize = ref(DEFAULT_PAGE_SIZE);
-const boardPageRows = computed(() => {
-  const size = boardPageSize.value;
-  return boardShots.value.slice((boardPage.value - 1) * size, boardPage.value * size);
-});
+const boardShotTotal = ref(0);
+const boardShotLoading = ref(false);
+let boardFetchSerial = 0;
+function boardImportId() {
+  const current = selectedBoard.value;
+  if (!current) return '';
+  return current.importId == null ? '0' : String(current.importId);
+}
+async function loadBoardPage(page) {
+  const importId = boardImportId();
+  const serial = ++boardFetchSerial;
+  if (!importId || !projectId.value) {
+    boardPageRows.value = [];
+    boardShotTotal.value = 0;
+    boardShotLoading.value = false;
+    return;
+  }
+  boardShotLoading.value = true;
+  try {
+    const data = await request(`/projects/${projectId.value}/imports/${importId}/shots`, {
+      params: { page: page || boardPage.value || 1, pageSize: boardPageSize.value, view: 'table' },
+    });
+    if (serial !== boardFetchSerial) return;
+    boardPageRows.value = Array.isArray(data?.list) ? data.list : [];
+    boardShotTotal.value = Number(data?.total) || 0;
+    if (data?.page && Number(data.page) !== boardPage.value) boardPage.value = Number(data.page) || 1;
+  } catch (err) {
+    if (serial !== boardFetchSerial) return;
+    ElMessage.error(err.message || '镜头表没有刷新');
+  } finally {
+    if (serial === boardFetchSerial) boardShotLoading.value = false;
+  }
+}
+function changeBoardPage(page) {
+  boardPage.value = Number(page) || 1;
+  loadBoardPage(boardPage.value);
+}
+function changeBoardSize() {
+  boardPage.value = 1;
+  loadBoardPage(1);
+}
 watch(selectedImportKey, () => {
   boardPage.value = 1;
+  if (tab.value === 3) loadBoardPage(1);
 });
-watch(boardShots, (rows) => {
-  const max = Math.max(1, Math.ceil(rows.length / boardPageSize.value));
-  if (boardPage.value > max) boardPage.value = max;
+watch(tab, value => {
+  if (value === 3) loadBoardPage(boardPage.value);
 });
 
 function ensureBoard() {
@@ -652,10 +698,11 @@ async function loadShell() {
   }
 }
 async function load() {
-  detail.value = await request(`/projects/${projectId.value}`);
+  detail.value = await request(`/projects/${projectId.value}/board`);
   ensureBoard();
   await loadNovel(detail.value?.project?.source_novel_id);
   await loadShell();
+  if (tab.value === 3) await loadBoardPage(boardPage.value);
 }
 watch(tab, value => {
   router.replace({ query: { ...route.query, tab: String(value) } });

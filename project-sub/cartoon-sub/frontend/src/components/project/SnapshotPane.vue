@@ -61,7 +61,7 @@ const api = inject('cartoonProjectDetail');
           </el-table-column>
           <el-table-column label="章节内容" width="240" class-name="cartoon-chapter-cell">
             <template #default="{ row }">
-              <button type="button" class="cartoon-chapter-clamp" @click="api.openChapterBody(row)">{{ api.chapterPreview(row.body) || '还没有正文' }}</button>
+              <button type="button" class="cartoon-chapter-clamp" @click="api.openChapterBody(row)">{{ api.chapterPreview(row.body_preview || row.body) || '还没有正文' }}</button>
             </template>
           </el-table-column>
           <el-table-column label="是否已有剧本" width="120">

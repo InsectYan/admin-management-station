@@ -401,7 +401,8 @@ export function installWorkbenchPart2(box) {
       error.value = '项目编号丢了';
       return;
     }
-    const detail = await request(`/projects/${id}`);
+    const slimNode = ![ 'voice', 'preview', 'generate' ].includes(node.value);
+    const detail = await request(slimNode ? `/projects/${id}/board` : `/projects/${id}`);
     if (seq !== box.loadSeq) return;
     if (String(route.params.id || '') !== id) return;
     const episodes = detail.episodes || [];

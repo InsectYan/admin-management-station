@@ -170,9 +170,13 @@ export function installProjectDetailPart1(box) {
   const frameSideWatches = new Map();
   const generateShotId = ref('');
   const shotSwitchingId = ref(0);
-  const viewedShot = computed(() => (
-    (detail.value?.shots || []).find(item => String(item.id) === String(generateShotId.value)) || null
-  ));
+  const viewedShot = computed(() => {
+    const id = String(generateShotId.value || '');
+    return (boardPageRows.value || []).find(item => String(item.id) === id)
+      || (framePageRows.value || []).find(item => String(item.id) === id)
+      || (boardShots.value || []).find(item => String(item.id) === id)
+      || null;
+  });
   const shotDrawerTitle = computed(() => {
     const action = shotDrawerSurface.value === 'frames'
       ? '首尾帧'
@@ -341,6 +345,7 @@ export function installProjectDetailPart1(box) {
   }, { deep: true });
   watch(shotTab, () => {
     nextTick(() => window.dispatchEvent(new Event('resize')));
+    if (step.value === 4) box.loadShotTab?.();
   });
   function recordTag(result) {
     if (result === '成功') return 'success';
@@ -367,17 +372,26 @@ export function installProjectDetailPart1(box) {
   }
   const liveImports = computed(() => (detail.value?.imports || []).filter(item => !item.deleted_at));
   function hasScript(item) {
+    if (item?.has_script) return true;
     return Boolean(item?.script_data?.scenes?.length);
   }
   function chapterPreview(body) {
     return String(body || '').replace(/\s+/g, ' ').trim();
   }
-  function openChapterBody(row) {
+  async function openChapterBody(row) {
     chapterBodyTitle.value = row?.chapter_title || '未命名章节';
-    chapterBodyText.value = String(row?.body || '');
+    chapterBodyText.value = String(row?.body || row?.body_preview || '');
     chapterBodyOpen.value = true;
+    if (!row?.id || row.body) return;
+    try {
+      const full = await request(`/projects/${projectKey()}/imports/${row.id}`);
+      if (chapterBodyOpen.value) chapterBodyText.value = String(full?.body || '');
+    } catch (err) {
+      ElMessage.error(err.message || '没有读到章节正文');
+    }
   }
   function sceneCount(row) {
+    if (Number.isFinite(Number(row?.scene_count))) return Number(row.scene_count);
     const scenes = row?.script_data?.scenes;
     return Array.isArray(scenes) ? scenes.length : 0;
   }
@@ -385,9 +399,12 @@ export function installProjectDetailPart1(box) {
     return (detail.value?.shots || []).filter(shot => String(shot.import_id) === String(row?.id));
   }
   function shotCountOf(row) {
+    if (Number.isFinite(Number(row?.shot_count))) return Number(row.shot_count);
     return shotsOf(row).length;
   }
   function productRatio(row, kind) {
+    if (kind === 'video' && row?.video_ratio) return row.video_ratio;
+    if (kind === 'image' && row?.image_ratio) return row.image_ratio;
     const shots = shotsOf(row);
     const covered = new Set();
     const shotIds = new Set(shots.map(shot => String(shot.id)));
@@ -425,6 +442,7 @@ export function installProjectDetailPart1(box) {
     if (promptBusy() && shotsOf(row).some(shot => promptBusy(shot.id))) parts.push('正在生成提示词');
     const run = props.pipelineRun;
     if (run?.status === 'running' && String(run.import_id || '') === String(row.id)) parts.push(run.message || '全流程执行中');
+    if (row?.running_label && row.running_label !== '-') parts.push(row.running_label);
     const shotIds = new Set(shotsOf(row).map(shot => String(shot.id)));
     const tasks = (detail.value?.tasks || []).filter(task => shotIds.has(String(task.shot_id || '')) && LIVE_TASK.has(task.status));
     const video = tasks.filter(task => task.kind === 'video' || task.kind === 'i2v').length;
@@ -443,7 +461,7 @@ export function installProjectDetailPart1(box) {
       hasScript: hasScript(item),
       count: Object.prototype.hasOwnProperty.call(shotTotals, String(item.id))
         ? shotTotals[String(item.id)]
-        : shots.filter(shotRow => String(shotRow.import_id) === String(item.id)).length,
+        : (Number.isFinite(Number(item.shot_count)) ? Number(item.shot_count) : shots.filter(shotRow => String(shotRow.import_id) === String(item.id)).length),
     }));
   });
   const scriptSnapshot = ref(null);
@@ -595,17 +613,18 @@ export function installProjectDetailPart1(box) {
       title: item.chapter_title || '未命名章节',
       deleted: Boolean(item.deleted_at),
       removed: Boolean(item.upstream_removed),
-      count: shots.filter(shotRow => String(shotRow.import_id) === String(item.id)).length,
+      count: Number.isFinite(Number(item.shot_count)) ? Number(item.shot_count) : shots.filter(shotRow => String(shotRow.import_id) === String(item.id)).length,
       raw: item,
     }));
     const orphans = shots.filter(shotRow => shotRow.import_id == null);
-    if (orphans.length) {
+    const orphanCount = Number(detail.value?.orphan_count) || orphans.length;
+    if (orphanCount) {
       items.push({
         key: 'orphan',
         importId: null,
         title: '未关联快照',
         deleted: false,
-        count: orphans.length,
+        count: orphanCount,
         raw: null,
       });
     }
@@ -613,17 +632,17 @@ export function installProjectDetailPart1(box) {
   });
   const selectedBoard = computed(() => boardItems.value.find(item => item.key === selectedImportKey.value) || null);
   const boardScript = computed(() => selectedBoard.value?.raw?.script_data || null);
-  const boardShots = computed(() => {
-    const current = selectedBoard.value;
-    if (!current) return [];
-    const shots = detail.value?.shots || [];
-    if (current.importId == null) return shots.filter(shotRow => shotRow.import_id == null);
-    return shots.filter(shotRow => String(shotRow.import_id) === String(current.importId));
-  });
-  const boardPageRows = computed(() => {
-    const size = boardPageSize.value;
-    return boardShots.value.slice((boardPage.value - 1) * size, boardPage.value * size);
-  });
+  const boardShots = ref([]);
+  const boardPageRows = ref([]);
+  const boardShotTotal = ref(0);
+  const boardShotLoading = ref(false);
+  const framePageRows = ref([]);
+  const framePage = ref(1);
+  const framePageSize = ref(DEFAULT_PAGE_SIZE);
+  const frameTotal = ref(0);
+  const framePaneLoading = ref(false);
+  const recordPaneLoading = ref(false);
+  box.boardFetchSerial = 0;
   const videoAutoHint = computed(() => {
     const picked = videoAutoIds.value.length;
     if (!picked) return '请至少选择一条镜头。';
@@ -879,6 +898,14 @@ export function installProjectDetailPart1(box) {
   box.boardScript = boardScript;
   box.boardShots = boardShots;
   box.boardPageRows = boardPageRows;
+  box.boardShotTotal = boardShotTotal;
+  box.boardShotLoading = boardShotLoading;
+  box.framePageRows = framePageRows;
+  box.framePage = framePage;
+  box.framePageSize = framePageSize;
+  box.frameTotal = frameTotal;
+  box.framePaneLoading = framePaneLoading;
+  box.recordPaneLoading = recordPaneLoading;
   box.videoAutoHint = videoAutoHint;
   box.batchOpen = batchOpen;
   box.snapshotDeleteOpen = snapshotDeleteOpen;

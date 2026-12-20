@@ -458,6 +458,120 @@ class ProjectService extends Service {
     };
   }
 
+  importSummary(row) {
+    const data = row.toJSON ? row.toJSON() : { ...row };
+    const scenes = Array.isArray(data.script_data?.scenes) ? data.script_data.scenes : [];
+    const body = String(data.body || '');
+    return {
+      id: data.id,
+      project_id: data.project_id,
+      chapter_title: data.chapter_title,
+      chapter_id: data.chapter_id,
+      package_version: data.package_version,
+      legacy_unpinned: data.legacy_unpinned,
+      deleted_at: data.deleted_at,
+      upstream_removed: data.upstream_removed,
+      body_preview: body.replace(/\s+/g, ' ').trim().slice(0, 240),
+      has_script: scenes.length > 0,
+      scene_count: scenes.length,
+      script_data: scenes.length ? { scenes: scenes.map(scene => ({ title: scene?.title || scene?.name || '' })) } : null,
+    };
+  }
+
+  runningLabelOf(tasks) {
+    const video = tasks.filter(task => task.kind === 'video' || task.kind === 'i2v').length;
+    const image = tasks.filter(task => task.kind === 'image' || task.kind === 'edit').length;
+    const other = tasks.length - video - image;
+    const parts = [];
+    if (video) parts.push(video > 1 ? `视频执行中 ${video}` : '视频执行中');
+    if (image) parts.push(image > 1 ? `图片执行中 ${image}` : '图片执行中');
+    if (other > 0) parts.push(other > 1 ? `执行中 ${other}` : '执行中');
+    return parts.length ? parts.join('、') : '-';
+  }
+
+  async board(id) {
+    const project = await this.ctx.model.Project.findByPk(id);
+    if (!project || project.deleted_at) this.ctx.throw(404, '项目不存在');
+    const episode = await this.ensureEpisode(project.id);
+    await this.ensureShotCodes(id);
+    const imports = await this.ctx.model.Import.findAll({
+      where: { project_id: id },
+      attributes: [ 'id', 'project_id', 'chapter_title', 'chapter_id', 'package_version', 'legacy_unpinned', 'deleted_at', 'upstream_removed', 'body', 'script_data' ],
+      order: [[ 'id', 'ASC' ]],
+    });
+    const shots = await this.ctx.model.Shot.findAll({
+      where: { project_id: id },
+      attributes: [ 'id', 'import_id', 'first_frame_path', 'manual_frame_path' ],
+    });
+    const tasks = await this.ctx.model.Task.findAll({
+      where: { project_id: id },
+      attributes: [ 'id', 'shot_id', 'kind', 'status' ],
+    });
+    const taskIds = tasks.map(item => item.id);
+    const outputs = taskIds.length
+      ? await this.ctx.model.Output.findAll({
+        where: { task_id: taskIds },
+        attributes: [ 'task_id', 'media_kind', 'file_path' ],
+      })
+      : [];
+    const outputsByTask = new Map();
+    outputs.forEach(item => {
+      const list = outputsByTask.get(item.task_id) || [];
+      list.push(item);
+      outputsByTask.set(item.task_id, list);
+    });
+    const shotsByImport = new Map();
+    shots.forEach(shot => {
+      const key = shot.import_id == null ? 'orphan' : String(shot.import_id);
+      const list = shotsByImport.get(key) || [];
+      list.push(shot);
+      shotsByImport.set(key, list);
+    });
+    const live = new Set([ 'queued', 'running', 'saving' ]);
+    const summaries = imports.map(row => {
+      const summary = this.importSummary(row);
+      const group = shotsByImport.get(String(row.id)) || [];
+      const shotIds = new Set(group.map(shot => String(shot.id)));
+      const video = new Set();
+      const image = new Set();
+      group.forEach(shot => {
+        if (shot.first_frame_path || shot.manual_frame_path) image.add(String(shot.id));
+      });
+      tasks.forEach(task => {
+        const shotId = String(task.shot_id || '');
+        if (!shotIds.has(shotId)) return;
+        (outputsByTask.get(task.id) || []).forEach(output => {
+          if (!output.file_path) return;
+          if (output.media_kind === 'video') video.add(shotId);
+          if (output.media_kind === 'image') image.add(shotId);
+        });
+      });
+      const running = tasks.filter(task => shotIds.has(String(task.shot_id || '')) && live.has(task.status));
+      return {
+        ...summary,
+        shot_count: group.length,
+        video_ratio: `${video.size}/${group.length}`,
+        image_ratio: `${image.size}/${group.length}`,
+        running_label: this.runningLabelOf(running),
+      };
+    });
+    const assets = await this.ctx.model.Asset.findAll({ where: { project_id: id }, order: [[ 'id', 'ASC' ]] });
+    const style = composeProjectStyle(project);
+    return {
+      project,
+      imports: summaries,
+      assets: assets.map(row => presentAsset(row, style)),
+      gaps: templateGaps(project.template_id, project, assets),
+      shot_total: shots.length,
+      task_total: tasks.length,
+      orphan_count: (shotsByImport.get('orphan') || []).length,
+      episodes: [ episode ],
+      shots: [],
+      tasks: [],
+      bindings: [],
+    };
+  }
+
   async ensureEpisode(projectId) {
     let episode = await this.ctx.model.VideoTask.findOne({
       where: { project_id: projectId },
@@ -516,69 +630,122 @@ class ProjectService extends Service {
     }
   }
 
-  async listImportShots(projectId, importId, query = {}) {
+  shotWhere(projectId, importId) {
+    if (String(importId) === '0' || String(importId) === 'orphan') {
+      return { project_id: projectId, import_id: null };
+    }
+    return { project_id: projectId, import_id: importId };
+  }
+
+  async importForShots(projectId, importId) {
+    if (String(importId) === '0' || String(importId) === 'orphan') return null;
     const row = await this.ctx.model.Import.findOne({
       where: { id: importId, project_id: projectId },
     });
-    if (!row || row.deleted_at) this.ctx.throw(404, '章节快照不存在');
-    await this.fillSourceExcerpts(projectId, row);
+    if (!row) this.ctx.throw(404, '章节快照不存在');
+    return row;
+  }
+
+  async shotView(projectId, shot, prompt, style, view) {
+    const json = shot.toJSON ? shot.toJSON() : { ...shot };
+    const sizes = normalizeShotSizes(json.shot_size);
+    const moves = normalizeCameraMoves(json.camera_move);
+    const frames = view === 'frames' || view === 'one';
+    const pictured = frames || view === 'table';
+    const [ autoFrame, manualFrame, endFrame, boardStart, boardEnd ] = await Promise.all([
+      pictured ? frameFileMeta(this.app, json.first_frame_path) : null,
+      pictured ? frameFileMeta(this.app, json.manual_frame_path) : null,
+      pictured ? frameFileMeta(this.app, `frames/${projectId}/${shot.id}/end.png`) : null,
+      frames ? frameFileMeta(this.app, `frames/${projectId}/${shot.id}/board-start.png`) : null,
+      frames ? frameFileMeta(this.app, `frames/${projectId}/${shot.id}/board-end.png`) : null,
+    ]);
+    return {
+      ...json,
+      shot_size: serializeShotSizes(sizes),
+      shot_sizes: sizes,
+      camera_move: serializeCameraMoves(moves),
+      camera_moves: moves,
+      first_frame_mtime: autoFrame?.mtime || 0,
+      first_frame_width: autoFrame?.width || 0,
+      first_frame_height: autoFrame?.height || 0,
+      manual_frame_mtime: manualFrame?.mtime || 0,
+      manual_frame_width: manualFrame?.width || 0,
+      manual_frame_height: manualFrame?.height || 0,
+      end_frame_mtime: endFrame?.mtime || 0,
+      end_frame_width: endFrame?.width || 0,
+      end_frame_height: endFrame?.height || 0,
+      board_start_mtime: boardStart?.mtime || 0,
+      board_end_mtime: boardEnd?.mtime || 0,
+      prompt: view === 'frames' ? null : presentPrompt(prompt, style),
+    };
+  }
+
+  async listImportShots(projectId, importId, query = {}) {
+    const row = await this.importForShots(projectId, importId);
+    if (row && !row.deleted_at) await this.fillSourceExcerpts(projectId, row);
+    const view = query.view === 'frames' ? 'frames' : 'table';
     const pageSize = Math.min(100, Math.max(1, Math.round(Number(query.pageSize) || 20)));
-    const where = { project_id: projectId, import_id: row.id };
+    const where = this.shotWhere(projectId, importId);
     const total = await this.ctx.model.Shot.count({ where });
     const pages = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(pages, Math.max(1, Math.round(Number(query.page) || 1)));
     const shots = total
       ? await this.ctx.model.Shot.findAll({
         where,
-        order: [[ 'sort_order', 'ASC' ], [ 'id', 'ASC' ]],
+        order: listOrder(),
         limit: pageSize,
         offset: (page - 1) * pageSize,
       })
       : [];
     const shotIds = shots.map(item => item.id);
-    const prompts = shotIds.length
+    const prompts = view !== 'frames' && shotIds.length
       ? await this.ctx.model.Prompt.findAll({ where: { shot_id: shotIds } })
       : [];
     const promptByShot = new Map(prompts.map(item => [ item.shot_id, item ]));
-    await this.alignPromptDurations(shots, promptByShot);
+    if (view !== 'frames') await this.alignPromptDurations(shots, promptByShot);
     const style = composeProjectStyle(await this.ctx.model.Project.findByPk(projectId));
-    const leads = total
+    const assets = await this.ctx.model.Asset.findAll({ where: { project_id: projectId }, order: [[ 'id', 'ASC' ]] });
+    const bindings = shotIds.length
+      ? await this.ctx.model.ShotBinding.findAll({ where: { project_id: projectId, shot_id: shotIds } })
+      : [];
+    const importById = new Map();
+    if (row) importById.set(row.id, row);
+    const ordered = total
       ? await this.ctx.model.Shot.findAll({
         where,
-        attributes: [ 'description' ],
+        attributes: [ 'id', 'scene_index', 'scene_label', 'list_order' ],
         order: listOrder(),
       })
       : [];
+    const prevById = new Map();
+    ordered.forEach((shot, index) => {
+      if (index > 0) prevById.set(shot.id, ordered[index - 1]);
+    });
+    const leads = view === 'frames' || !total
+      ? []
+      : await this.ctx.model.Shot.findAll({
+        where,
+        attributes: [ 'description' ],
+        order: listOrder(),
+      });
     const list = await Promise.all(shots.map(async shot => {
-      const json = shot.toJSON();
-      const sizes = normalizeShotSizes(json.shot_size);
-      const moves = normalizeCameraMoves(json.camera_move);
-      const [ autoFrame, manualFrame, endFrame, boardStart, boardEnd ] = await Promise.all([
-        frameFileMeta(this.app, json.first_frame_path),
-        frameFileMeta(this.app, json.manual_frame_path),
-        frameFileMeta(this.app, `frames/${projectId}/${shot.id}/end.png`),
-        frameFileMeta(this.app, `frames/${projectId}/${shot.id}/board-start.png`),
-        frameFileMeta(this.app, `frames/${projectId}/${shot.id}/board-end.png`),
-      ]);
-      return {
-        ...json,
-        shot_size: serializeShotSizes(sizes),
-        shot_sizes: sizes,
-        camera_move: serializeCameraMoves(moves),
-        camera_moves: moves,
-        first_frame_mtime: autoFrame?.mtime || 0,
-        first_frame_width: autoFrame?.width || 0,
-        first_frame_height: autoFrame?.height || 0,
-        manual_frame_mtime: manualFrame?.mtime || 0,
-        manual_frame_width: manualFrame?.width || 0,
-        manual_frame_height: manualFrame?.height || 0,
-        end_frame_mtime: endFrame?.mtime || 0,
-        end_frame_width: endFrame?.width || 0,
-        end_frame_height: endFrame?.height || 0,
-        board_start_mtime: boardStart?.mtime || 0,
-        board_end_mtime: boardEnd?.mtime || 0,
-        prompt: presentPrompt(promptByShot.get(shot.id), style),
-      };
+      const viewRow = await this.shotView(projectId, shot, promptByShot.get(shot.id), style, view);
+      const prev = prevById.get(shot.id);
+      const sameScene = prev && sceneKeyOf(shot) && sceneKeyOf(shot) === sceneKeyOf(prev);
+      viewRow.carry_frames = sameScene ? await carryFrameList(this.app, projectId, prev.id) : [];
+      viewRow.asset_marks = this.assetMarksFor(shot, assets, importById, promptByShot, bindings);
+      if (view === 'frames' && sameScene) {
+        const [ prevBoardEnd, prevEnd ] = await Promise.all([
+          frameFileMeta(this.app, `frames/${projectId}/${prev.id}/board-end.png`),
+          frameFileMeta(this.app, `frames/${projectId}/${prev.id}/end.png`),
+        ]);
+        viewRow.prev_frame = {
+          id: prev.id,
+          board_end_mtime: prevBoardEnd?.mtime || 0,
+          end_frame_mtime: prevEnd?.mtime || 0,
+        };
+      }
+      return viewRow;
     }));
     return {
       list,
@@ -588,6 +755,65 @@ class ProjectService extends Service {
       coverage: leads.map(item => ({
         description: String(item.description || '').slice(0, 180),
       })),
+    };
+  }
+
+  async shotIndex(projectId, importId) {
+    await this.importForShots(projectId, importId);
+    const rows = await this.ctx.model.Shot.findAll({
+      where: this.shotWhere(projectId, importId),
+      attributes: [ 'id', 'shot_code', 'disabled', 'import_id', 'workflow_id', 'description', 'sort_order', 'list_order' ],
+      order: listOrder(),
+    });
+    return rows.map(row => row.toJSON());
+  }
+
+  async showShot(projectId, shotId) {
+    const shot = await this.ctx.model.Shot.findOne({ where: { id: shotId, project_id: projectId } });
+    if (!shot) this.ctx.throw(404, '镜头不存在');
+    const prompt = await this.ctx.model.Prompt.findOne({ where: { shot_id: shot.id } });
+    const style = composeProjectStyle(await this.ctx.model.Project.findByPk(projectId));
+    const view = await this.shotView(projectId, shot, prompt, style, 'one');
+    const bindings = await this.ctx.model.ShotBinding.findAll({ where: { project_id: projectId, shot_id: shot.id } });
+    const assets = await this.ctx.model.Asset.findAll({ where: { project_id: projectId }, order: [[ 'id', 'ASC' ]] });
+    const importById = new Map();
+    let chapter = null;
+    if (shot.import_id) {
+      chapter = await this.ctx.model.Import.findOne({ where: { id: shot.import_id, project_id: projectId } });
+      if (chapter) importById.set(chapter.id, chapter);
+    }
+    const promptByShot = new Map();
+    if (prompt) promptByShot.set(shot.id, prompt);
+    view.asset_marks = this.assetMarksFor(shot, assets, importById, promptByShot, bindings);
+    const tasks = await this.ctx.model.Task.findAll({
+      where: { project_id: projectId, shot_id: shot.id },
+      attributes: [ 'id', 'shot_id', 'kind', 'status', 'prompt_id', 'error_message', 'precheck_workflow_id' ],
+      order: [[ 'id', 'DESC' ]],
+    });
+    return {
+      ...view,
+      bindings: bindings.map(item => item.toJSON()),
+      tasks: tasks.map(item => item.toJSON()),
+      import: chapter ? {
+        id: chapter.id,
+        chapter_title: chapter.chapter_title,
+        script_data: chapter.script_data,
+      } : null,
+    };
+  }
+
+  async showTask(taskId) {
+    const task = await this.ctx.model.Task.findByPk(taskId);
+    if (!task) this.ctx.throw(404, '任务不存在');
+    const outputs = await this.ctx.model.Output.findAll({ where: { task_id: task.id }, order: [[ 'id', 'ASC' ]] });
+    const liveIds = task.prompt_id && [ 'queued', 'running', 'saving' ].includes(task.status) ? [ task.prompt_id ] : [];
+    const live = liveIds.length
+      ? await this.ctx.service.generate.liveProgress(liveIds).catch(() => ({}))
+      : {};
+    return {
+      ...this.ctx.service.generate.presentTask(task),
+      ...(live[task.prompt_id] || {}),
+      outputs,
     };
   }
 

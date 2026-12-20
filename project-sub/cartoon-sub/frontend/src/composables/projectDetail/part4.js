@@ -34,7 +34,7 @@ export function installProjectDetailPart4(box) {
     }
   }
   async function generateShotOutline(item) {
-    const existingCount = (detail.value?.shots || []).filter(shotRow => String(shotRow.import_id) === String(item.id)).length;
+    const existingCount = Number(item?.shot_count) || (detail.value?.shots || []).filter(shotRow => String(shotRow.import_id) === String(item.id)).length;
     let replace = false;
     if (existingCount) {
       try {
@@ -66,17 +66,13 @@ export function installProjectDetailPart4(box) {
         data: { replace },
       });
       selectedImportKey.value = String(item.id);
-      if (data?.project && Array.isArray(data.shots)) {
-        detail.value = data;
-        fillProject();
-      } else {
-        await load();
-      }
+      await load();
       selectedImportKey.value = String(item.id);
       const importId = String(item.id);
-      const count = (detail.value?.shots || []).filter(shotRow => String(shotRow.import_id ?? '') === importId).length;
+      const summary = (detail.value?.imports || []).find(shotRow => String(shotRow.id) === importId);
+      const count = Number(summary?.shot_count) || 0;
       if (!count) {
-        const total = (detail.value?.shots || []).length;
+        const total = Number(detail.value?.shot_total) || 0;
         const created = Number(data?.created) || 0;
         const message = created > 0
           ? `后端称已创建 ${created} 条，但当前快照 ${importId} 下仍看不到（项目共 ${total} 条）。请刷新页面。`
@@ -208,7 +204,7 @@ export function installProjectDetailPart4(box) {
         },
       });
       await load();
-      const saved = (detail.value?.shots || []).find(shotRow => String(shotRow.id) === String(row.id));
+      const saved = await request(`/projects/${projectKey()}/shots/${row.id}`);
       if (!saved?.prompt?.positive_zh || !saved?.prompt?.frame_start_zh || !saved?.prompt?.frame_end_zh) {
         throw new Error(`${row.shot_code || row.id} 没有写回视频提示词或首尾帧提示词`);
       }
@@ -223,13 +219,13 @@ export function installProjectDetailPart4(box) {
   async function runVideoShot(row, item, signal) {
     item.status = '进行中';
     await load();
-    const saved = (detail.value?.shots || []).find(shotRow => String(shotRow.id) === String(row.id));
+    const saved = await request(`/projects/${projectKey()}/shots/${row.id}`);
     if (!String(saved?.prompt?.positive_zh || '').trim()) {
       const err = new Error(`${row.shot_code || row.id} 没有视频提示词`);
       err.skip = true;
       throw err;
     }
-    const live = (detail.value.tasks || [])
+    const live = (saved.tasks || [])
       .filter(task => String(task.shot_id) === String(row.id) && [ 'queued', 'running', 'saving' ].includes(task.status))
       .sort((a, b) => Number(b.id) - Number(a.id))[0];
     if (live) {
@@ -243,7 +239,7 @@ export function installProjectDetailPart4(box) {
     const workflows = inputs.workflows || [];
     const workflow = workflows.find(entry => entry.id === Number(saved?.workflow_id) && entry.media === 'video');
     if (!workflow) throw new Error(`${row.shot_code || row.id} 还没有生视频工作流`);
-    const bound = (detail.value.bindings || []).filter(entry => String(entry.shot_id) === String(row.id)).map(entry => Number(entry.asset_id));
+    const bound = (saved.bindings || []).map(entry => Number(entry.asset_id));
     const kind = /\[refmod\]/i.test(workflow.name) ? 'refmod' : 't2v';
     const seed = rollSeed();
     writeNote(item, `种子 ${seed}`);
@@ -333,7 +329,7 @@ export function installProjectDetailPart4(box) {
   function continuingBatch(liveTasks) {
     if (liveTasks.length !== 1) return null;
     const live = liveTasks[0];
-    const shots = detail.value?.shots || [];
+    const shots = boardShots.value || [];
     const current = shots.find(item => String(item.id) === String(live.shot_id));
     if (!current) return null;
     const board = shots
@@ -572,7 +568,7 @@ export function installProjectDetailPart4(box) {
         const record = openRecord(item);
         item.record = record;
         try {
-          const row = (detail.value?.shots || []).find(shotRow => String(shotRow.id) === String(item.shotId));
+          const row = (boardShots.value || []).find(shotRow => String(shotRow.id) === String(item.shotId));
           if (!row) throw new Error('镜头已不在表格里');
           if (item.kind === 'prompt') await runPromptShot(row, item, signal, fresh);
           else await runVideoShot(row, item, signal);
@@ -653,11 +649,11 @@ export function installProjectDetailPart4(box) {
     const clip = text.length > 24 ? `${text.slice(0, 24)}…` : text;
     return clip ? `${code} ${clip}` : String(code);
   }
-  const shotMoveTargets = computed(() => (detail.value?.shots || []).filter(row => (
+  const shotMoveTargets = computed(() => (boardShots.value || []).filter(row => (
     String(row.import_id || '') === String(shotMoveImport.value || '') && String(row.id) !== String(shotMoveId.value || '')
   )));
   const shotMoveCode = computed(() => {
-    const row = (detail.value?.shots || []).find(item => String(item.id) === String(shotMoveId.value || ''));
+    const row = (boardShots.value || []).find(item => String(item.id) === String(shotMoveId.value || ''));
     return row?.shot_code || shotMoveId.value || '';
   });
   function openShotMove(row) {

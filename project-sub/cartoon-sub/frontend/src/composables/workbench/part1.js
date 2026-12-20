@@ -68,6 +68,7 @@ export function installWorkbenchPart1(box) {
   });
   const assets = computed(() => bundle.value?.assets || []);
   function importHasScript(item) {
+    if (item?.has_script) return true;
     const script = item?.script_data || {};
     return (Array.isArray(script.scenes) && script.scenes.length > 0)
       || (Array.isArray(script.characters) && script.characters.length > 0);
@@ -81,7 +82,7 @@ export function installWorkbenchPart1(box) {
       if (picked) return picked;
     }
     const used = new Set(shots.value.map(item => String(item.import_id || '')));
-    return imports.find(item => used.has(String(item.id))) || imports[imports.length - 1];
+    return imports.find(item => used.has(String(item.id)) || Number(item.shot_count) > 0) || imports[imports.length - 1];
   });
   const bindings = computed(() => bundle.value?.bindings || []);
   const bindingRows = computed(() => bindings.value.map(item => {
@@ -571,7 +572,7 @@ export function installWorkbenchPart1(box) {
       if (isLocalType(project.value?.content_type)) return (bundle.value?.copy_blocks || []).length ? 'ok' : 'idle';
       return imports.length ? 'ok' : 'idle';
     }
-    if (id === 'storyboard') return shots.value.length ? 'ok' : 'idle';
+    if (id === 'storyboard') return (shots.value.length || Number(bundle.value?.shot_total) || 0) ? 'ok' : 'idle';
     if (id === 'pipeline') return pipeline.value?.status === 'running' ? 'warn' : 'idle';
     if (id === 'assets') return assets.value.length ? 'ok' : 'idle';
     if (id === 'generate' || id === 'preview') {

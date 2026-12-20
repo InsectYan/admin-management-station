@@ -24,6 +24,38 @@ class ProjectController extends Controller {
     }
   }
 
+  async board() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.board(this.ctx.params.id));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async shotIndex() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.shotIndex(this.ctx.params.id, this.ctx.params.importId));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async showShot() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.showShot(this.ctx.params.id, this.ctx.params.shotId));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async showTask() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.showTask(this.ctx.params.id));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
   async reel() {
     try {
       ok(this.ctx, await this.ctx.service.project.reel(this.ctx.params.id));

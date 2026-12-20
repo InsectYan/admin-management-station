@@ -19,7 +19,7 @@ const api = inject('cartoonProjectDetail');
       <p class="form-callout">先在左侧选一条快照，再点右上角新增。表单在抽屉里，打开时会清空。汇总各快照已写入的剧情段（每段 5—15 秒，按剧情需要取），不从剧本页自动跳转过来。</p>
       <el-tabs v-model="api.shotTab" class="cartoon-shot-tabs">
       <el-tab-pane label="镜头表" name="table">
-      <div class="cartoon-board">
+      <div class="cartoon-board" v-loading="api.boardShotLoading">
         <aside class="cartoon-board__snaps">
           <p class="cartoon-board__label">章节快照</p>
           <el-empty v-if="!api.boardItems.length" description="还没有快照" />
@@ -214,29 +214,30 @@ const api = inject('cartoonProjectDetail');
             </el-table-column>
             </el-table>
             <el-pagination
-              v-if="api.selectedBoard && api.boardShots.length"
+              v-if="api.selectedBoard && api.boardShotTotal"
               v-model:current-page="api.boardPage"
               v-model:page-size="api.boardPageSize"
               class="cartoon-pager"
               :page-sizes="PAGE_SIZES"
-              :total="api.boardShots.length"
+              :total="api.boardShotTotal"
               :layout="PAGER_LAYOUT"
-              @size-change="api.boardPage = 1"
+              @current-change="api.changeBoardPage"
+              @size-change="api.changeBoardSize"
             />
         </div>
       </div>
       </el-tab-pane>
       <el-tab-pane label="首尾帧" name="frames">
-        <div class="cartoon-frame-board-pane">
+        <div class="cartoon-frame-board-pane" v-loading="api.framePaneLoading">
           <div class="cartoon-frame-board-bar">
             <el-button type="primary" :disabled="!canMake() || !api.selectedBoard || !api.boardShots.length" @click="api.openFrameBoard">一键生成</el-button>
             <el-button :disabled="!canMake() || !api.selectedBoard || !api.boardShots.length" :loading="api.frameBoardConfirming" @click="api.confirmFrameBoard">确认</el-button>
             <p class="form-callout">每张卡片是一条镜头的首帧和尾帧。编辑打开首尾帧抽屉，保存提示词、工作流、分辨率和这一侧勾选的 RefMod 图。首帧、尾帧按保存的内容只生成这一侧，写到本次首帧或本次尾帧。取上镜尾帧只改这一张卡片的首帧，用上一镜在这一页上的本次尾帧，没有本次尾帧时再用上一镜的指定尾帧。确认后才写成对应镜头的指定首帧和指定尾帧。这一镜自己的本次首帧、本次尾帧可以预览和删除；这一格没有图时才能上传。</p>
           </div>
           <p v-if="!api.selectedBoard" class="form-callout">先在镜头表左侧选择一条章节快照。</p>
-          <el-empty v-else-if="!api.boardShots.length" description="这条快照还没有镜头" />
+          <el-empty v-else-if="!api.frameTotal && !api.framePaneLoading" description="这条快照还没有镜头" />
           <div v-else class="cartoon-frame-board">
-            <article v-for="row in api.boardShots" :key="row.id" class="cartoon-frame-card">
+            <article v-for="row in api.framePageRows" :key="row.id" class="cartoon-frame-card">
               <header class="cartoon-frame-card__head">
                 <span class="cartoon-frame-card__code">{{ row.shot_code || row.id }}</span>
                 <el-button-group>
@@ -332,6 +333,17 @@ const api = inject('cartoonProjectDetail');
               </div>
             </article>
           </div>
+          <el-pagination
+            v-if="api.selectedBoard && api.frameTotal"
+            v-model:current-page="api.framePage"
+            v-model:page-size="api.framePageSize"
+            class="cartoon-pager"
+            :page-sizes="PAGE_SIZES"
+            :total="api.frameTotal"
+            :layout="PAGER_LAYOUT"
+            @current-change="api.changeFramePage"
+            @size-change="api.changeFrameSize"
+          />
           <el-image-viewer
             v-if="api.boardPreviewUrl"
             :url-list="[api.boardPreviewUrl]"
@@ -342,8 +354,9 @@ const api = inject('cartoonProjectDetail');
         </div>
       </el-tab-pane>
       <el-tab-pane label="执行记录" name="log">
-        <el-empty v-if="!api.recordRows.length" description="还没有执行记录" />
-        <template v-else>
+        <div v-loading="api.recordPaneLoading">
+        <el-empty v-if="!api.recordRows.length && !api.recordPaneLoading" description="还没有执行记录" />
+        <template v-else-if="api.recordRows.length">
           <el-table :data="api.recordPageRows">
             <el-table-column label="时间" width="188" prop="at" fixed="left" />
             <el-table-column label="镜头" width="120" prop="shotCode" />
@@ -367,6 +380,7 @@ const api = inject('cartoonProjectDetail');
             @size-change="api.recordPage = 1"
           />
         </template>
+        </div>
       </el-tab-pane>
       </el-tabs>
     </section>

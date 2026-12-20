@@ -5,7 +5,7 @@ import { isLocalType, supportsAv, TOPIC_OPTIONS, topicsOfProject } from '../../l
 import { createPulseGate } from '../../lib/dataPulse.js';
 
 export function installProjectDetailPart2(box) {
-  const { batchAssetWorkflowId, batchVideoWorkflowId, workflowChoices, batchAssetWidth, batchAssetHeight, batchVideoWidth, batchVideoHeight, snapshotDeleteIds, snapshotDeleteOpen, snapshotDeleting, projectKey, selectedImportKey, batchMode, batchStepOptions, batchSteps, step, batchOpen, batchReady, batchStarting, batchImportIds, steps, batchFace, selectedBoard, lastPromptSummary, promptFailRows, promptFailLoading, promptFailOpen, scriptPage, boardPage, boardShots, boardPageSize, scriptSnapshot, scriptShotRows, scriptShotTotal, scriptShotCoverage, scriptShotLoading, scriptPageSize, shotTotals, boardItems, shotDrawerMode, shotDrawerSurface, shotDrawerTab, generateShotId, generateOpen, frameSideBusy, frameSideWatches, frameBoardConfirming, frameBoardWidth, frameBoardHeight, frameBoardSides, frameBoardOpen, frameBoardWorkflows, frameBoardWorkflowId, frameBoardLoading, frameBoardRunning, shotSwitchingId, detail, body, embedded, router, shot, projectForm, chapters, novelBrief, novelLoading, packageDesk, packageVersion, chapterId, liveSliceLog, scriptBoardItems, scriptSnapshotLoading, props } = box;
+  const { batchAssetWorkflowId, batchVideoWorkflowId, workflowChoices, batchAssetWidth, batchAssetHeight, batchVideoWidth, batchVideoHeight, snapshotDeleteIds, snapshotDeleteOpen, snapshotDeleting, projectKey, selectedImportKey, batchMode, batchStepOptions, batchSteps, step, batchOpen, batchReady, batchStarting, batchImportIds, steps, batchFace, selectedBoard, lastPromptSummary, promptFailRows, promptFailLoading, promptFailOpen, scriptPage, boardPage, boardShots, boardPageSize, boardPageRows, boardShotTotal, boardShotLoading, framePageRows, framePage, framePageSize, frameTotal, framePaneLoading, recordPaneLoading, shotTab, scriptSnapshot, scriptShotRows, scriptShotTotal, scriptShotCoverage, scriptShotLoading, scriptPageSize, shotTotals, boardItems, shotDrawerMode, shotDrawerSurface, shotDrawerTab, generateShotId, generateOpen, frameSideBusy, frameSideWatches, frameBoardConfirming, frameBoardWidth, frameBoardHeight, frameBoardSides, frameBoardOpen, frameBoardWorkflows, frameBoardWorkflowId, frameBoardLoading, frameBoardRunning, shotSwitchingId, detail, body, embedded, router, shot, projectForm, chapters, novelBrief, novelLoading, packageDesk, packageVersion, chapterId, liveSliceLog, scriptBoardItems, scriptSnapshotLoading, props } = box;
   function snapSize(value, fallback) {
     const n = Number(value);
     if (!Number.isFinite(n) || n < 64) return fallback;
@@ -155,15 +155,116 @@ export function installProjectDetailPart2(box) {
   watch(selectedImportKey, () => {
     scriptPage.value = 1;
     boardPage.value = 1;
+    framePage.value = 1;
     restorePromptSummary();
   });
-  watch(boardShots, (rows) => {
-    const max = Math.max(1, Math.ceil(rows.length / boardPageSize.value));
-    if (boardPage.value > max) boardPage.value = max;
-  });
+  function boardImportId() {
+    const current = selectedBoard.value;
+    if (!current) return '';
+    return current.importId == null ? '0' : String(current.importId);
+  }
+  async function loadBoardIndex() {
+    const importId = boardImportId();
+    if (!importId || !projectKey()) {
+      boardShots.value = [];
+      boardShotTotal.value = 0;
+      return;
+    }
+    const rows = await request(`/projects/${projectKey()}/imports/${importId}/shot-index`);
+    boardShots.value = Array.isArray(rows) ? rows : [];
+    boardShotTotal.value = boardShots.value.length;
+  }
+  async function loadBoardPage(page) {
+    const importId = boardImportId();
+    const serial = ++box.boardFetchSerial;
+    if (!importId || !projectKey()) {
+      boardPageRows.value = [];
+      boardShotTotal.value = 0;
+      boardShotLoading.value = false;
+      return;
+    }
+    boardShotLoading.value = true;
+    try {
+      const data = await request(`/projects/${projectKey()}/imports/${importId}/shots`, {
+        params: { page: page || boardPage.value || 1, pageSize: boardPageSize.value, view: 'table' },
+      });
+      if (serial !== box.boardFetchSerial) return;
+      boardPageRows.value = Array.isArray(data?.list) ? data.list : [];
+      boardShotTotal.value = Number(data?.total) || 0;
+      if (data?.page && Number(data.page) !== boardPage.value) boardPage.value = Number(data.page) || 1;
+    } catch (err) {
+      if (serial !== box.boardFetchSerial) return;
+      ElMessage.error(err.message || '镜头表没有刷新');
+    } finally {
+      if (serial === box.boardFetchSerial) boardShotLoading.value = false;
+    }
+  }
+  async function loadFramePage(page) {
+    const importId = boardImportId();
+    const serial = ++box.boardFetchSerial;
+    if (!importId || !projectKey()) {
+      framePageRows.value = [];
+      frameTotal.value = 0;
+      framePaneLoading.value = false;
+      return;
+    }
+    framePaneLoading.value = true;
+    try {
+      const data = await request(`/projects/${projectKey()}/imports/${importId}/shots`, {
+        params: { page: page || framePage.value || 1, pageSize: framePageSize.value, view: 'frames' },
+      });
+      if (serial !== box.boardFetchSerial) return;
+      framePageRows.value = Array.isArray(data?.list) ? data.list : [];
+      frameTotal.value = Number(data?.total) || 0;
+      if (data?.page && Number(data.page) !== framePage.value) framePage.value = Number(data.page) || 1;
+    } catch (err) {
+      if (serial !== box.boardFetchSerial) return;
+      ElMessage.error(err.message || '首尾帧没有刷新');
+    } finally {
+      if (serial === box.boardFetchSerial) framePaneLoading.value = false;
+    }
+  }
+  async function loadRecordPane() {
+    recordPaneLoading.value = true;
+    try {
+      await box.syncServerRuns?.();
+      const noteId = props.pipelineRun?.id;
+      if (noteId) await pullSliceLog(noteId);
+    } catch (err) {
+      ElMessage.error(err.message || '执行记录没有刷新');
+    } finally {
+      recordPaneLoading.value = false;
+    }
+  }
+  async function loadShotTab() {
+    if (step.value !== 4) return;
+    ensureBoard();
+    await loadBoardIndex();
+    if (shotTab.value === 'frames') await loadFramePage(framePage.value);
+    else if (shotTab.value === 'log') await loadRecordPane();
+    else await loadBoardPage(boardPage.value);
+  }
+  function changeBoardPage(page) {
+    boardPage.value = Number(page) || 1;
+    loadBoardPage(boardPage.value);
+  }
+  function changeBoardSize() {
+    boardPage.value = 1;
+    loadBoardPage(1);
+  }
+  function changeFramePage(page) {
+    framePage.value = Number(page) || 1;
+    loadFramePage(framePage.value);
+  }
+  function changeFrameSize() {
+    framePage.value = 1;
+    loadFramePage(1);
+  }
   function openBoardCard(key) {
     selectedImportKey.value = String(key || '');
-    load().catch(err => ElMessage.error(err.message || '没有刷新这一章'));
+    boardPage.value = 1;
+    framePage.value = 1;
+    loadShotTab().catch(err => ElMessage.error(err.message || '没有刷新这一章'));
   }
   async function loadScriptShots(page) {
     const importId = scriptSnapshot.value?.id;
@@ -248,7 +349,8 @@ export function installProjectDetailPart2(box) {
     return label ? `l:${label}` : '';
   }
   function previousBoardShot(row) {
-    const shots = boardShots.value;
+    if (row?.prev_frame) return row.prev_frame;
+    const shots = framePageRows.value.length ? framePageRows.value : boardShots.value;
     const index = shots.findIndex(item => String(item.id) === String(row?.id));
     if (index <= 0) return null;
     const prev = shots[index - 1];
@@ -523,7 +625,13 @@ export function installProjectDetailPart2(box) {
         data: { disabled },
       });
       row.disabled = disabled;
-      (detail.value?.shots || []).forEach(item => {
+      boardShots.value.forEach(item => {
+        if (String(item.id) === String(row.id)) item.disabled = disabled;
+      });
+      boardPageRows.value.forEach(item => {
+        if (String(item.id) === String(row.id)) item.disabled = disabled;
+      });
+      framePageRows.value.forEach(item => {
         if (String(item.id) === String(row.id)) item.disabled = disabled;
       });
       scriptShotRows.value.forEach(item => {
@@ -535,9 +643,9 @@ export function installProjectDetailPart2(box) {
       shotSwitchingId.value = 0;
     }
   }
-  function pinnedSentence(row) {
+  function pinnedSentence(row, chapterBody) {
     const chapter = (detail.value?.imports || []).find(item => String(item.id) === String(row.import_id));
-    const body = String(chapter?.body || '');
+    const body = String(chapterBody || chapter?.body || '');
     const line = String(row.dialogue || '').trim();
     if (!body || !line || !body.includes(line)) return '';
     const parts = body.split(/(?<=[。！？!?；;\n])/);
@@ -633,19 +741,18 @@ export function installProjectDetailPart2(box) {
   async function load() {
     const id = projectKey();
     if (!id) return;
-    detail.value = await request(`/projects/${id}`);
+    detail.value = await request(`/projects/${id}/board`);
     Object.keys(shotTotals).forEach(key => delete shotTotals[key]);
     fillProject();
     ensureBoard();
     await loadPackages(projectForm.source_novel_id);
     if (step.value === 3) await ensureScriptSnapshot();
+    if (step.value === 4) await loadShotTab();
   }
   async function refreshLiveShots() {
     const id = projectKey();
     if (!id) return;
-    const data = await request(`/projects/${id}`);
-    if (!data || !Array.isArray(data.shots)) return;
-    detail.value = detail.value ? { ...detail.value, shots: data.shots } : data;
+    if (step.value === 4) await loadShotTab();
     const importId = scriptSnapshot.value?.id;
     if (!importId) return;
     const page = await request(`/projects/${id}/imports/${importId}/shots`, {
@@ -794,6 +901,15 @@ export function installProjectDetailPart2(box) {
   box.onPackageVersion = onPackageVersion;
   box.onNovelChange = onNovelChange;
   box.load = load;
+  box.loadShotTab = loadShotTab;
+  box.loadBoardIndex = loadBoardIndex;
+  box.loadBoardPage = loadBoardPage;
+  box.loadFramePage = loadFramePage;
+  box.loadRecordPane = loadRecordPane;
+  box.changeBoardPage = changeBoardPage;
+  box.changeBoardSize = changeBoardSize;
+  box.changeFramePage = changeFramePage;
+  box.changeFrameSize = changeFrameSize;
   box.refreshLiveShots = refreshLiveShots;
   box.pullSliceLog = pullSliceLog;
   box.watchLiveShots = watchLiveShots;

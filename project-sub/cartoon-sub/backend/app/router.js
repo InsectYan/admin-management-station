@@ -67,6 +67,7 @@ module.exports = app => {
   router.get('/api/projects/:id/captions/:cardId/file', controller.caption.file);
   router.post('/api/projects/:id/captions/:cardId/run', controller.caption.run);
   router.get('/api/projects/:id/reel', controller.project.reel);
+  router.get('/api/projects/:id/board', controller.project.board);
   router.get('/api/projects/:id', controller.project.show);
   router.put('/api/projects/:id/tasks/:taskId', controller.project.touchNode);
   router.put('/api/projects/:id', controller.project.update);
@@ -80,6 +81,8 @@ module.exports = app => {
   router.get('/api/projects/:id/imports/:importId', controller.project.showImport);
   router.get('/api/projects/:id/voice-lines', controller.project.voiceLines);
   router.get('/api/projects/:id/imports/:importId/shots', controller.project.listImportShots);
+  router.get('/api/projects/:id/imports/:importId/shot-index', controller.project.shotIndex);
+  router.get('/api/projects/:id/shots/:shotId', controller.project.showShot);
   router.post('/api/projects/:id/imports/batch-delete', controller.project.removeImports);
   router.delete('/api/projects/:id/imports/:importId', controller.project.removeImport);
   router.post('/api/projects/:id/imports/from-novel', controller.project.pullNovel);
@@ -203,6 +206,7 @@ module.exports = app => {
   router.get('/api/edit-jobs/:id', controller.edit.job);
   router.post('/api/outputs/batch-delete', controller.project.removeOutputs);
   router.delete('/api/outputs/:id', controller.project.removeOutput);
+  router.get('/api/tasks/:id', controller.project.showTask);
   router.get('/api/tasks/:id/workflow', controller.project.taskWorkflow);
   router.get('/api/tasks/:id/refs/:index', controller.project.taskReference);
   router.delete('/api/tasks/:id', controller.project.removeTask);

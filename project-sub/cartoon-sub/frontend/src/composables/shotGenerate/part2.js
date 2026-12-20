@@ -224,10 +224,18 @@ export function installShotGeneratePart2(box) {
   }
   async function load() {
     await runRegionLoad(async () => {
-    const [detail, meta] = await Promise.all([
-      request(`/projects/${projectId.value}`),
+    const [board, found, meta] = await Promise.all([
+      request(`/projects/${projectId.value}/board`),
+      request(`/projects/${projectId.value}/shots/${shotId.value}`),
       request('/meta').catch(() => null),
     ]);
+    const detail = {
+      project: board?.project,
+      assets: board?.assets || [],
+      imports: board?.imports || [],
+      bindings: found?.bindings || [],
+      tasks: found?.tasks || [],
+    };
     if (meta?.shot_sizes?.length) sizeOptions.value = meta.shot_sizes;
     if (meta?.camera_moves?.length) moveOptions.value = meta.camera_moves;
     projectStyle.value = composedProjectStyle(
@@ -236,8 +244,7 @@ export function installShotGeneratePart2(box) {
       detail.project?.visual_style,
       detail.project?.style_layers,
     );
-    const found = (detail.shots || []).find(item => String(item.id) === String(shotId.value));
-    if (!found) {
+    if (!found?.id) {
       ElMessage.error('分镜不存在');
       if (!props.plain) back();
       return;
@@ -280,7 +287,7 @@ export function installShotGeneratePart2(box) {
       ? covered / 1000
       : (Number(found.duration_ms) > 0 ? Number(found.duration_ms) / 1000 : 10);
     durationSec.value = fitDurationSec(proposed, found.dialogue, proposed);
-    const chapter = (detail.imports || []).find(item => String(item.id) === String(found.import_id));
+    const chapter = found.import || (detail.imports || []).find(item => String(item.id) === String(found.import_id));
     chapterTitle.value = chapter?.chapter_title || '未关联快照';
     fillStage(chapter?.script_data || {}, found.stage_notes);
     try {
@@ -376,9 +383,8 @@ export function installShotGeneratePart2(box) {
     box.pollTimer = setInterval(async () => {
       const ticket = ++box.pollToken;
       try {
-        const detail = await request(`/projects/${id}`);
+        const latest = await request(`/tasks/${taskId}`);
         if (ticket !== box.pollToken) return;
-        const latest = (detail.tasks || []).find(item => String(item.id) === String(taskId));
         if (!latest || [ 'queued', 'running', 'saving' ].includes(latest.status)) {
           if (!latest) return;
           jobPercent.value = jobPercentOf(latest);
@@ -423,15 +429,13 @@ export function installShotGeneratePart2(box) {
     if (target !== 'start' && target !== 'end') return;
     let found = frameOutputOf(task);
     if (!found) {
-      const detail = await request(`/projects/${projectKey()}`);
-      const latest = (detail.tasks || []).find(item => String(item.id) === String(task?.id));
+      const latest = await request(`/tasks/${task.id}`);
       found = frameOutputOf(latest);
     }
     if (found) frameResults[target] = found;
   }
   async function refreshShotFrames() {
-    const detail = await request(`/projects/${projectId.value}`);
-    const found = (detail.shots || []).find(item => String(item.id) === String(shotId.value));
+    const found = await request(`/projects/${projectId.value}/shots/${shotId.value}`);
     if (!found || !shot.value) return;
     shot.value.manual_frame_path = found.manual_frame_path;
     shot.value.manual_frame_mtime = found.manual_frame_mtime;
