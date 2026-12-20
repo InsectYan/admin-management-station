@@ -350,7 +350,7 @@ export function installShotGeneratePart1(box) {
     const base = box.composeCondition(
       conditionAssets.value,
       activePrompt.value,
-      media.value === 'video' && needsRefmod.value,
+      (media.value === 'video' && needsRefmod.value) || (media.value === 'image' && /图生图/.test(String((choices.value || []).find(item => item.id === workflowId.value)?.name || ''))),
       packs.value,
       media.value === 'video',
     );
@@ -509,8 +509,6 @@ export function installShotGeneratePart1(box) {
       lines.push(`这些图都是${who}，按每张图自己的说明使用，不要互相替代`);
       const fact = batch.map(item => String(item.fact || '').trim()).find(Boolean);
       if (fact) lines.push(fact);
-      const spatial = batch.map(item => String(item.spatial || '').trim()).find(Boolean);
-      if (spatial) lines.push(spatial);
     }
     return lines.join('\n');
   }

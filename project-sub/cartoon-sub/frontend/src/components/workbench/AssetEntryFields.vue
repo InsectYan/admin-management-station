@@ -24,7 +24,7 @@ defineProps({
     </el-form-item>
     <el-form-item class="is-wide">
       <template #label>
-        <span class="form-field-label">描述<FormTip v-if="[ 'character', 'scene', 'prop' ].includes(form.kind)" text="描述按项目画风生成。人物描述里可以有一行身份，名字仍是名称，章节里的称呼写在身份里，例如名称秦川，身份写秦父、父亲。同一人再次出现时会补到这条资产上。人物会另出两张：面部特写【人脸、面部细节参考图】、全身全景【全景人像参考图】。场景母镜头只出一张全景【场景参考图】，画面里不出现人物。俯视图说明和九宫格机位写在场景说明里，生成图和视频时用来定位置和机位。俯视图片只存档。" /></span>
+        <span class="form-field-label">描述<FormTip v-if="[ 'character', 'scene', 'prop' ].includes(form.kind)" text="描述按项目画风生成。人物描述里可以有一行身份，名字仍是名称，章节里的称呼写在身份里，例如名称秦川，身份写秦父、父亲。同一人再次出现时会补到这条资产上。人物会另出两张：面部特写【人脸、面部细节参考图】、全身全景【全景人像参考图】。场景母镜头只出一张全景【场景参考图】，画面里不出现人物。生图和生视频默认用关联资产的参考图；没有参考图时用描述，没有描述时用场景设定。九宫格说明只在生成提示词时交给模型。俯视图片只存档。" /></span>
       </template>
       <el-input v-model="form.description" type="textarea" :rows="6" placeholder="这段文字就是生图提示词" />
     </el-form-item>
@@ -71,7 +71,7 @@ defineProps({
       </el-form-item>
       <el-form-item class="is-wide">
         <template #label>
-          <span class="form-field-label">九宫格机位说明<FormTip text="这一空间内部的机位。写清摄影机在哪、朝向哪、画面里必须留下哪些锚点。生成图和视频时按这些机位写位置。图集里另勾的图会按各自说明入画。" /></span>
+          <span class="form-field-label">九宫格机位说明<FormTip text="这一空间内部的机位。写清摄影机在哪、朝向哪、画面里必须留下哪些锚点。生成提示词时和资产描述一起交给模型，用来定位置和机位。生图和生视频不把这段写进提交提示词。" /></span>
         </template>
         <el-input v-model="form.grid_camera_note" type="textarea" :rows="6" placeholder="1. 入户方向看向落地窗&#10;2. 沙发位置看向落地窗" />
       </el-form-item>

@@ -6,6 +6,8 @@
 
 **设计文档**：[`docs-project/README.md`](docs-project/README.md)
 
+**知识库索引**：[`docs-index/README.md`](docs-index/README.md)（按目录/文件说明职责与引用关系，排查问题先查这里）
+
 **端口登记**：[`docs-project/应用端口与命名注册表.md`](docs-project/应用端口与命名注册表.md)
 
 ## 应用列表
@@ -75,6 +77,7 @@ cd project-sub/cartoon-sub/deploy && npm link && ams-cartoon local
 | `menu-master/` | 主应用完整项目 |
 | `project-sub/` | 子应用聚合目录。说明见 [`project-sub/README.md`](project-sub/README.md) |
 | `docs-project/` | 本仓库的设计文档与端口登记 |
+| `docs-index/` | 项目知识库：按目录/文件说明职责、引用与被引用。入口 [`docs-index/README.md`](docs-index/README.md) |
 | `skills/` | 开发流程 Skills：`main-app-developer`、`sub-app-developer`、`project-developer/`（目前有 novel、testgen、ops） |
 | `.cursor/rules/` | 开发规范 |
 | `deploy/` | **已废弃**的共享 infra。见 [`deploy/README.md`](deploy/README.md) |
@@ -91,6 +94,7 @@ cd project-sub/cartoon-sub/deploy && npm link && ams-cartoon local
 |------|------|
 | **`app-self-contained.mdc`** | **自包含应用（必读）** |
 | `development-standards.mdc` | 通用约束 |
+| **`docs-index-sync.mdc`** | **每次修改同步更新 `docs-index/`** |
 | `app-registry.mdc` | 端口与库名 |
 | `subapp-onboarding.mdc` | 子应用接入主应用 |
 | `subapp-development.mdc` | 已有子应用上的迭代 |

@@ -6,7 +6,7 @@ const Service = require('egg').Service;
 const { outputRoot, resolveInside } = require('../lib/mediaPaths');
 const { mentionedAssetIds, shotText } = require('../lib/shotAssets');
 const { cardLine } = require('../lib/assetProfile');
-const { sceneSpaceText } = require('../lib/sceneSpace');
+const { sceneSubmitText, assetSubmitText } = require('../lib/sceneSpace');
 
 const MAX_PER_PACK = 8;
 const MAX_TOTAL = 9;
@@ -135,8 +135,6 @@ class RefmodService extends Service {
       if (name) lines.push(`文中的「${name}」外貌使用 ${batch.map((_, offset) => `<Picture ${cursor - batch.length + offset + 1}>`).join(' ')}`);
       const fact = batch.map(item => String(item.fact || '').trim()).find(Boolean);
       if (fact) lines.push(fact);
-      const spatial = batch.map(item => String(item.spatial || '').trim()).find(Boolean);
-      if (spatial) lines.push(spatial);
     }
     if (lines.length) {
       lines.push('脸、发型、体态和常服以这些参考图为准。正文里的外貌描写让位于参考图，不要另画一张脸或另一套常服。');
@@ -210,6 +208,7 @@ class RefmodService extends Service {
   async composePrompt(projectId, assetIds, shotPrompt, options) {
     const pictures = options === true || options?.pictures === true;
     const lock = Boolean(options && typeof options === 'object' && options.lock);
+    const useRefs = pictures || Boolean(options && typeof options === 'object' && options.useRefs);
     const ids = [ ...new Set((assetIds || []).map(id => Number(id)).filter(id => id > 0)) ];
     const assets = ids.length
       ? await this.ctx.model.Asset.findAll({ where: { project_id: projectId, id: ids } })
@@ -229,22 +228,21 @@ class RefmodService extends Service {
     const entries = [];
     const refmodIds = [];
     const picks = options?.picks || null;
-    const parentIds = [ ...new Set(used.map(row => row.parent_asset_id).filter(Boolean)) ];
-    const parentRows = parentIds.length
-      ? await this.ctx.model.Asset.findAll({ where: { id: parentIds, project_id: projectId } })
-      : [];
-    const parentById = new Map(parentRows.map(row => [ row.id, row ]));
     used.forEach(asset => {
       const pack = packByAsset.get(asset.id);
       const notes = pack ? noteMap(pack.image_notes) : {};
-      const names = pack ? chosenNames(fileNames(pack.images), asset.id, picks, { kind: asset.kind, notes }) : [];
+      const names = useRefs && pack ? chosenNames(fileNames(pack.images), asset.id, picks, { kind: asset.kind, notes }) : [];
       const label = KIND_LABEL[asset.kind] || '资产';
       const scene = asset.kind === 'scene';
       const prop = asset.kind === 'prop';
-      const spatial = scene ? sceneSpaceText(asset, parentById.get(asset.parent_asset_id)) : '';
+      const fallback = scene ? sceneSubmitText(asset) : assetSubmitText(asset);
       const who = lock
         ? (prop ? `道具「${asset.name}」` : `${scene ? '场景' : '角色'}「${asset.name}」`)
         : `${label}「${asset.name}」`;
+      if (useRefs && names.length && !pictures) {
+        lines.push(who);
+        return;
+      }
       if (pictures && names.length) {
         const fact = scene || prop ? '' : cardLine(asset, true);
         names.forEach(name => {
@@ -255,7 +253,6 @@ class RefmodService extends Service {
             prop,
             note: note || `${prop ? '道具' : scene ? '场景' : '人物'}「${asset.name}」设定总图`,
             fact,
-            spatial,
           });
         });
         refmodIds.push(pack.id);
@@ -269,10 +266,11 @@ class RefmodService extends Service {
             : `${who}。锁定这张脸、体态和服装，本段画面保持一致`);
         const fact = scene || prop ? '' : cardLine(asset, true);
         if (fact) lines.push(fact);
-        if (spatial) lines.push(spatial);
+        if (scene && fallback) lines.push(fallback);
         return;
       }
       lines.push(who);
+      if (fallback) lines.push(fallback);
     });
     const locked = this.lockLines(entries);
     if (locked) lines.unshift(locked);

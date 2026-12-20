@@ -2,6 +2,8 @@
 
 私人管理平台（admin-management-station）设计方案与部署说明。
 
+按目录排查代码时，先看知识库 [`docs-index/README.md`](../docs-index/README.md)。
+
 **架构规则**：每个应用自包含（见 [`.cursor/rules/app-self-contained.mdc`](../.cursor/rules/app-self-contained.mdc)）。
 
 ## 一条命令

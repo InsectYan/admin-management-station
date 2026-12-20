@@ -142,6 +142,7 @@ alwaysApply: false
 [ ] 数据库 DDL + Model + seed + CLI 联动完成（§2）
 [ ] docs 架构图、流程图、评分计划已更新或新建（§3）
 [ ] README「开发规范」与 DB 命令说明仍准确（§6）
+[ ] `docs-index/` 对应目录索引已同步（docs-index-sync.mdc）
 [ ] 仍符合 subapp-onboarding / database-schema-sync / app-registry
 ```
 

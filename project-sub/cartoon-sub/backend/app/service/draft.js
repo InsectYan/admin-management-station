@@ -19,7 +19,8 @@ const { uniquePrompt } = require('../lib/promptText');
 const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
 const { topicsOf, TOPIC_OPTIONS } = require('../lib/topics');
 const { assetFactText, namedAssets, identitiesOf, withIdentityLine } = require('../lib/assetProfile');
-const { sceneSpaceText, matchSceneAssets } = require('../lib/sceneSpace');
+const { assetPromptText, matchSceneAssets } = require('../lib/sceneSpace');
+const { mentionedAssetIds } = require('../lib/shotAssets');
 const { chapterParagraphs, resolveExcerpt, matchExcerpt } = require('../lib/sourceExcerpt');
 const { begin, current, finish, notePace, noteChain } = require('../lib/activeRuns');
 const { neighborWhere, neighborOrder, compareShots } = require('../lib/shotList');
@@ -212,6 +213,7 @@ function tracePacket(shot, extra = {}) {
     wardrobe_state: shot.wardrobe_state || '',
   };
   if (shot.asset_facts) packet.asset_facts = shot.asset_facts;
+  if (shot.asset_refs) packet.asset_refs = shot.asset_refs;
   if (shot.scene_space) packet.scene_space = shot.scene_space;
   if (shot.scene_sheet) packet.scene_sheet = shot.scene_sheet;
   if (shot.scene_heading) packet.scene_heading = shot.scene_heading;
@@ -302,6 +304,8 @@ const PROMPT_FORM_FIELDS = [
   { key: 'genre', label: '题材', hint: '来源小说的题材。', rows: 1 },
   { key: 'genre_subcategory', label: '题材细分', hint: '来源小说的细分题材。', rows: 1 },
   { key: 'asset_facts', label: '人物卡', hint: '这一镜出场人物的年龄、性别和定性。', rows: 4 },
+  { key: 'asset_refs', label: '关联资产', hint: '这一镜关联资产的描述和场景九宫格说明。有描述用描述，没有描述用场景设定。', rows: 6 },
+  { key: 'asset_refs', label: '关联资产', hint: '这一镜关联资产的描述和场景九宫格说明。有描述用描述，没有描述用场景设定。', rows: 6 },
   { key: 'prev_shot', label: '上一镜', hint: '上一镜的剧情和对白，用来接上，不要重演。', rows: 4 },
   { key: 'content_type', label: '内容类型', hint: '项目类型。只用于这次生成。', rows: 1 },
   { key: 'av_mode', label: '成人模式', hint: '填「是」或「否」。为是时才按成人内容写部位。', rows: 1 },
@@ -524,28 +528,32 @@ class DraftService extends Service {
 
   async sceneSpaceForShot(projectId, shot) {
     const assets = await this.ctx.model.Asset.findAll({
-      where: { project_id: projectId, kind: 'scene', disabled: false },
+      where: { project_id: projectId, kind: [ 'character', 'scene', 'prop' ], disabled: false },
     });
+    const scenes = assets.filter(item => item.kind === 'scene');
     const text = [ shot?.description, shot?.dialogue, shot?.source_excerpt ].filter(Boolean).join('\n');
-    const hits = matchSceneAssets(assets, text, shot?.scene_label);
-    const seen = new Set(hits.map(item => item.id));
+    const hits = [];
+    const seen = new Set();
+    const push = asset => {
+      if (!asset || seen.has(asset.id)) return;
+      seen.add(asset.id);
+      hits.push(asset);
+    };
+    matchSceneAssets(scenes, text, shot?.scene_label).forEach(push);
+    mentionedAssetIds(text, assets).forEach(id => push(assets.find(item => item.id === id)));
     if (shot?.id) {
       const bindings = await this.ctx.model.ShotBinding.findAll({
         where: { project_id: projectId, shot_id: shot.id },
       });
       const bound = new Set(bindings.map(item => item.asset_id));
       assets.forEach(asset => {
-        if (bound.has(asset.id) && !seen.has(asset.id)) {
-          hits.push(asset);
-          seen.add(asset.id);
-        }
+        if (bound.has(asset.id)) push(asset);
       });
     }
     const byId = new Map(assets.map(row => [ row.id, row ]));
-    return hits.map(asset => {
-      const body = sceneSpaceText(asset, asset.parent_asset_id ? byId.get(asset.parent_asset_id) : null);
-      return body ? `场景「${asset.name}」\n${body}` : '';
-    }).filter(Boolean).join('\n\n');
+    return hits.map(asset => assetPromptText(asset, asset.parent_asset_id ? byId.get(asset.parent_asset_id) : null))
+      .filter(Boolean)
+      .join('\n\n');
   }
 
   async previousShotContext(projectId, importId, shot) {
@@ -1144,7 +1152,10 @@ class DraftService extends Service {
       id: existing.id,
       source_excerpt: sourceExcerpt,
     });
-    if (sceneSpace) shot.scene_space = sceneSpace;
+    if (sceneSpace) {
+      shot.scene_space = sceneSpace;
+      shot.asset_refs = sceneSpace;
+    }
     if (!shot.description) {
       await this.rememberTrace(
         existing, 'video', '单段扩写', 'cartoon-storyboard-skill',
@@ -1571,6 +1582,10 @@ class DraftService extends Service {
       genre: String(style.genre || '').trim(),
       genre_subcategory: String(style.genre_subcategory || '').trim(),
       asset_facts: facts,
+      asset_refs: await this.sceneSpaceForShot(project.id, {
+        ...shot.toJSON(),
+        source_excerpt: excerpt,
+      }),
       prev_shot: prevShotText(prev),
       content_type: String(project.content_type || '').trim(),
       av_mode: project.av_mode ? '是' : '否',
@@ -1656,8 +1671,12 @@ class DraftService extends Service {
       asset_facts: String(map.asset_facts || '').trim(),
       positive_zh: loaded.prompts.positive_zh,
     };
-    const sceneSpace = await this.sceneSpaceForShot(loaded.project.id, { ...shot, id: loaded.shot.id });
-    if (sceneSpace) shot.scene_space = sceneSpace;
+    const sceneSpace = String(map.asset_refs || '').trim()
+      || await this.sceneSpaceForShot(loaded.project.id, { ...shot, id: loaded.shot.id });
+    if (sceneSpace) {
+      shot.scene_space = sceneSpace;
+      shot.asset_refs = sceneSpace;
+    }
     if (requirement) shot.requirement = requirement;
     const prevText = String(map.prev_shot || '').trim();
     if (prevText && loaded.prev && prevText === prevShotText(loaded.prev)) shot.prev_shot = loaded.prev;

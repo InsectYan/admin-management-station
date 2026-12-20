@@ -1,8 +1,36 @@
 'use strict';
 
-function sceneSpaceText(asset, parent) {
+function assetLook(asset) {
+  const description = String(asset?.description || '').trim();
+  if (description) return { label: '描述', text: description };
+  const setting = String(asset?.consistency_note || '').trim();
+  if (!setting) return { label: '', text: '' };
+  return {
+    label: asset?.kind === 'scene' ? '场景设定' : '设定说明',
+    text: setting,
+  };
+}
+
+function sceneSubmitText(asset) {
+  if (!asset || asset.kind !== 'scene') return '';
+  const look = assetLook(asset);
+  if (!look.text) return '';
+  return `${look.label}：${look.text}`;
+}
+
+function assetSubmitText(asset) {
+  if (!asset) return '';
+  if (asset.kind === 'scene') return sceneSubmitText(asset);
+  const look = assetLook(asset);
+  if (!look.text) return '';
+  return `${look.label}：${look.text}`;
+}
+
+function scenePromptText(asset, parent) {
   if (!asset || asset.kind !== 'scene') return '';
   const lines = [];
+  const look = assetLook(asset);
+  if (look.text) lines.push(`${look.label}：${look.text}`);
   const map = String(parent?.overhead_note || '').trim();
   const parentName = String(parent?.name || '').trim();
   if (parent && map) {
@@ -11,8 +39,22 @@ function sceneSpaceText(asset, parent) {
   const overhead = String(asset.overhead_note || '').trim();
   if (overhead) lines.push(`本空间俯视：${overhead}`);
   const grid = String(asset.grid_camera_note || '').trim();
-  if (grid) lines.push(`机位：${grid}。选择空间和物品位置时按对应机位写。默认参考图只锁母镜头，另勾的图集按各自说明使用。`);
+  if (grid) lines.push(`九宫格说明：${grid}`);
   return lines.join('\n');
+}
+
+function assetPromptText(asset, parent) {
+  if (!asset || asset.disabled) return '';
+  const kind = asset.kind === 'scene' ? '场景' : (asset.kind === 'prop' ? '道具' : '人物');
+  const name = String(asset.name || '').trim();
+  if (!name) return '';
+  const body = asset.kind === 'scene' ? scenePromptText(asset, parent) : assetSubmitText(asset);
+  if (!body) return '';
+  return `${kind}「${name}」\n${body}`;
+}
+
+function sceneSpaceText(asset, parent) {
+  return scenePromptText(asset, parent);
 }
 
 function matchSceneAssets(assets, text, label) {
@@ -50,6 +92,11 @@ async function assertSceneParent(ctx, Model, field, selfId, parentId, projectId)
 }
 
 module.exports = {
+  assetLook,
+  sceneSubmitText,
+  assetSubmitText,
+  scenePromptText,
+  assetPromptText,
   sceneSpaceText,
   matchSceneAssets,
   assertSceneParent,

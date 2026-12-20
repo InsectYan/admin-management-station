@@ -3,7 +3,7 @@ import { ElMessage } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { fitDurationSec, promptCoveredMs } from '../../lib/promptDuration.js';
 import { composedProjectStyle } from '../../utils/visualStyles.js';
-import { sceneSpaceText } from '../../lib/sceneSpace.js';
+import { sceneSubmitText, assetSubmitText } from '../../lib/sceneSpace.js';
 
 export function installShotGeneratePart2(box) {
   const { pickedNames, kindLabel, cardFact, pictureLock, shot, choices, imageFrame, inWorkbench, router, route, projectId, shotId, files, imageLists, slots, frameSrc, IMAGE_TYPES, runRegionLoad, sizeOptions, moveOptions, projectStyle, projectAssets, assetKey, assetIds, assetMarks, refmodPicks, promptText, frameStartText, frameEndText, frameAssetTouched, syncFrameAssets, negativeText, shotSizes, cameraMoves, durationSec, chapterTitle, fillStage, contracts, packs, videoWorkflowId, imageWorkflowId, media, workflowId, frameWorkflowId, frameWidth, frameHeight, projectKey, generating, readOnly, refmodFilesPayload, savingAssets, stagePayload, props, emit } = box;
@@ -18,7 +18,7 @@ export function installShotGeneratePart2(box) {
       const who = lock
         ? `${scene ? '场景' : '角色'}「${asset.name}」`
         : `${kindLabel(asset.kind)}「${asset.name}」`;
-      const spatial = scene ? sceneSpaceText(asset, projectAssets.value) : '';
+      const fallback = scene ? sceneSubmitText(asset) : assetSubmitText(asset);
       if (names.length) {
         names.forEach(name => {
           const note = String(pack?.notes?.[name] || '').trim();
@@ -28,7 +28,6 @@ export function installShotGeneratePart2(box) {
             scene,
             note: note || `${scene ? '场景' : '人物'}「${asset.name}」设定总图`,
             fact,
-            spatial,
           });
         });
         return;
@@ -39,11 +38,11 @@ export function installShotGeneratePart2(box) {
           : `${who}。锁定这张脸、体态和服装，本段画面保持一致`);
         const fact = scene ? '' : cardFact(asset);
         if (fact) lines.push(fact);
-        if (spatial) lines.push(spatial);
+        if (scene && fallback) lines.push(fallback);
         return;
       }
       lines.push(who);
-      if (spatial) lines.push(spatial);
+      if (fallback) lines.push(fallback);
     });
     const locked = pictureLock(entries);
     if (locked) lines.unshift(locked);
