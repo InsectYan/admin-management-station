@@ -21,10 +21,53 @@ function slotLine(label, slot) {
   return `${label}：${text}｜${source}｜${clean(slot?.basis, 40)}`;
 }
 
+function splitIdentities(value) {
+  const raw = Array.isArray(value) ? value.join('、') : String(value || '');
+  const seen = new Set();
+  const list = [];
+  raw.split(/[、，,;/｜|]/).forEach(part => {
+    const text = clean(part, 16);
+    if (!text || seen.has(text) || /^(众人|路人|群众|他|她|它)$/.test(text)) return;
+    seen.add(text);
+    list.push(text);
+  });
+  return list.slice(0, 12);
+}
+
+function identitiesOf(description) {
+  const text = String(description || '');
+  const line = text.split('\n').map(item => item.trim()).find(item => /^身份[：:]/.test(item));
+  if (line) return splitIdentities(line.replace(/^身份[：:]/, ''));
+  const inline = text.match(/身份[：:]\s*([^\n。]+)/);
+  return inline ? splitIdentities(inline[1]) : [];
+}
+
+function mergeIdentities(...groups) {
+  return splitIdentities(groups.flatMap(item => splitIdentities(item)));
+}
+
+function identityLine(identities) {
+  const list = splitIdentities(identities);
+  return list.length ? `身份：${list.join('、')}` : '';
+}
+
+function withIdentityLine(description, identities) {
+  const line = identityLine(mergeIdentities(identitiesOf(description), identities));
+  const lines = String(description || '').split('\n');
+  const kept = lines.filter(item => !/^身份[：:]/.test(item.trim()));
+  if (!line) return kept.join('\n').trim();
+  const at = kept.findIndex(item => item.trim().startsWith('定性'));
+  if (at >= 0) kept.splice(at + 1, 0, line);
+  else kept.unshift(line);
+  return kept.join('\n').trim();
+}
+
 function formatCharacter(item) {
   const tone = [ '正向', '负向', '中性' ].includes(item?.tone) ? item.tone : '中性';
   const words = clean(item?.tone_words, 16);
   const lines = [ `定性：${tone}${words ? `（${words}）` : ''}` ];
+  const identity = identityLine(item?.identities);
+  if (identity) lines.push(identity);
   PERSON_SLOTS.forEach(label => {
     const line = slotLine(label, item?.slots?.[label]);
     if (line) lines.push(line);
@@ -69,7 +112,12 @@ function parseDescription(text, kind) {
   const slots = {};
   let tone = '中性';
   let toneWords = '';
+  let identities = [];
   lines.forEach(line => {
+    if (kind === 'character' && /^身份[：:]/.test(line)) {
+      identities = splitIdentities(line.replace(/^身份[：:]/, ''));
+      return;
+    }
     const row = parseLine(line);
     if (!row) return;
     if (row.label === '定性') {
@@ -79,7 +127,7 @@ function parseDescription(text, kind) {
     }
     slots[row.label] = { text: row.text, source: row.source, basis: row.basis };
   });
-  return { tone, tone_words: toneWords, slots };
+  return { tone, tone_words: toneWords, slots, identities };
 }
 
 function mergeSlots(current, incoming, labels) {
@@ -99,13 +147,33 @@ function mergeSlots(current, incoming, labels) {
 
 function mergeCharacter(description, incoming) {
   const current = parseDescription(description, 'character');
-  if (String(description || '').trim() && !current) return { description, changed: false };
-  const base = current || { tone: '中性', tone_words: '', slots: {} };
+  const identities = mergeIdentities(identitiesOf(description), current?.identities, incoming?.identities);
+  if (String(description || '').trim() && !current) {
+    const next = withIdentityLine(description, identities);
+    return { description: next, changed: next !== String(description || '').trim() };
+  }
+  const base = current || { tone: '中性', tone_words: '', slots: {}, identities: [] };
   const tone = base.tone === '中性' && incoming?.tone && incoming.tone !== '中性' ? incoming.tone : base.tone;
   const toneWords = base.tone_words || clean(incoming?.tone_words, 16);
   const slots = mergeSlots(base.slots, incoming?.slots, PERSON_SLOTS);
-  const next = formatCharacter({ tone, tone_words: toneWords, slots });
+  const next = formatCharacter({ tone, tone_words: toneWords, slots, identities });
   return { description: next, changed: next !== String(description || '').trim() };
+}
+
+function characterTokens(asset) {
+  const name = String(asset?.name || '').trim();
+  return [ name, ...identitiesOf(asset?.description) ].filter(Boolean);
+}
+
+function findCharacterAsset(assets, name, identities) {
+  const people = (Array.isArray(assets) ? assets : []).filter(row => row?.kind === 'character');
+  const wanted = String(name || '').trim();
+  const exact = people.filter(row => String(row.name || '').trim() === wanted);
+  if (exact.length) return exact[0];
+  const keys = new Set(mergeIdentities(wanted, identities));
+  if (!keys.size) return null;
+  const hits = people.filter(row => characterTokens(row).some(token => keys.has(token)));
+  return hits.length === 1 ? hits[0] : null;
 }
 
 function mergeScene(description, incoming) {
@@ -162,13 +230,14 @@ function identityBits(description) {
       const text = String(parsed.slots?.[label]?.text || '').trim();
       if (text) bits.push(`${label}：${text}`);
     });
+    if (parsed.identities?.length) bits.push(`身份：${parsed.identities.join('、')}`);
     if (parsed.tone && parsed.tone !== '中性') {
       bits.push(`定性：${parsed.tone}${parsed.tone_words ? `（${parsed.tone_words}）` : ''}`);
     }
     return bits.join('，');
   }
   String(description || '').split('\n').forEach(line => {
-    const matched = line.trim().match(/^(性别|年龄)[：:]\s*([^｜]+)/);
+    const matched = line.trim().match(/^(性别|年龄|身份)[：:]\s*([^｜]+)/);
     if (matched && matched[2].trim()) bits.push(`${matched[1]}：${matched[2].trim()}`);
   });
   return bits.join('，');
@@ -207,13 +276,20 @@ function assetFactText(assets) {
 function namedAssets(assets, text) {
   const source = String(text || '');
   const cards = (Array.isArray(assets) ? assets : []).filter(item => String(item?.name || '').trim());
-  const names = cards.map(item => String(item.name).trim()).sort((a, b) => b.length - a.length);
+  const tokens = [];
+  cards.forEach(item => {
+    characterTokens(item).forEach(token => {
+      if (token.length < 2 && token !== String(item.name).trim()) return;
+      tokens.push({ token, name: String(item.name).trim() });
+    });
+  });
+  tokens.sort((a, b) => b.token.length - a.token.length);
   const hits = new Set();
   let rest = source;
-  names.forEach(name => {
-    if (!rest.includes(name)) return;
-    hits.add(name);
-    rest = rest.split(name).join('\u0000'.repeat(name.length));
+  tokens.forEach(item => {
+    if (!rest.includes(item.token)) return;
+    hits.add(item.name);
+    rest = rest.split(item.token).join('\u0000'.repeat(item.token.length));
   });
   return cards.filter(item => hits.has(String(item.name).trim()));
 }
@@ -239,8 +315,10 @@ function rosterText(assets) {
     .filter(item => !item.disabled && (item.kind === 'character' || item.kind === 'scene'))
     .map(item => {
       const kind = item.kind === 'scene' ? '场景' : '人物';
+      const identities = item.kind === 'character' ? identitiesOf(item.description) : [];
+      const identity = identities.length ? `身份：${identities.join('、')}｜` : '';
       const description = String(item.description || '').replace(/\n/g, '；').slice(0, 240);
-      return `${kind}｜${String(item.name || '').trim()}｜${description}`;
+      return `${kind}｜${String(item.name || '').trim()}｜${identity}${description}`;
     })
     .join('\n')
     .slice(0, 6000);
@@ -254,6 +332,10 @@ module.exports = {
   parseDescription,
   mergeCharacter,
   mergeScene,
+  identitiesOf,
+  mergeIdentities,
+  withIdentityLine,
+  findCharacterAsset,
   appendCostume,
   sceneTypeOf,
   splitBody,

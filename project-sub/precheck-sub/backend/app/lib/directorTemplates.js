@@ -139,6 +139,17 @@ const DIRECTOR_TEMPLATES = [
     api_json: directorGraph({ full: true }),
   },
   {
+    name: '导演台-h3-满血-文生视频',
+    category: 'text_to_video',
+    line: 'director',
+    suggested_vram_gb: 64,
+    api_json: directorGraph({
+      full: true,
+      task: TASK_T2V,
+      prefix: 'video/h3-director-full-t2v',
+    }),
+  },
+  {
     name: '导演台-h3-满血-8步-文生视频',
     category: 'text_to_video',
     line: 'director',

@@ -49,6 +49,8 @@ const imageRefmod = computed(() => Object.values(row.value?.api_json || {}).some
 const defaultSteps = computed(() => {
   const graph = row.value?.api_json;
   if (!graph || typeof graph !== 'object') return null;
+  const director = Object.values(graph).find(item => item?.class_type === 'MiniMaxH3Director' && typeof item.inputs?.steps === 'number');
+  if (director) return director.inputs.steps;
   const node = Object.values(graph).find(item => item?.inputs && typeof item.inputs.steps === 'number');
   return node ? node.inputs.steps : null;
 });

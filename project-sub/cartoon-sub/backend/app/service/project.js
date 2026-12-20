@@ -14,7 +14,7 @@ const { reportAudit } = require('../lib/reportAudit');
 const { videoTemplateDraft, templateGaps } = require('../lib/videoTemplates');
 const { auditShot, mentionedAssetIds, shotText } = require('../lib/shotAssets');
 const { characterTag, placeTag, normalizeScript } = require('../lib/rosterNames');
-const { briefLook } = require('../lib/assetProfile');
+const { briefLook, findCharacterAsset, mergeCharacter, mergeIdentities, identitiesOf } = require('../lib/assetProfile');
 const { uniquePrompt } = require('../lib/promptText');
 const { stripEmbeddedStyle } = require('../lib/framePrompt');
 const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
@@ -1785,25 +1785,36 @@ class ProjectService extends Service {
 
   async ensureCharacterDrafts(projectId, characters) {
     const list = Array.isArray(characters) ? characters : [];
+    const assets = await this.ctx.model.Asset.findAll({ where: { project_id: projectId, kind: 'character' } });
     for (const item of list) {
-      const name = characterTag(typeof item === 'string' ? item : item?.name).name;
+      const tag = characterTag(typeof item === 'string' ? item : item?.name);
+      const name = tag.name;
       if (!name) continue;
+      const look = typeof item === 'string' ? '' : String(item?.look || item?.description || item?.appearance || '');
+      const aliases = mergeIdentities(tag.note, identitiesOf(look));
       const characterId = String(typeof item === 'string' ? '' : (item.character_id || item.id || '')).trim();
-      const existing = await this.ctx.model.Asset.findOne({
-        where: { project_id: projectId, kind: 'character', name },
-      });
+      const existing = findCharacterAsset(assets, name, aliases);
       if (existing) {
-        if (characterId && !existing.character_id) await existing.update({ character_id: characterId });
+        const identities = mergeIdentities(aliases, name !== String(existing.name || '').trim() ? [ name ] : []).filter(token => token !== String(existing.name || '').trim());
+        const merged = mergeCharacter(existing.description, { identities });
+        const patch = {};
+        if (characterId && !existing.character_id) patch.character_id = characterId;
+        if (merged.changed) patch.description = merged.description;
+        if (Object.keys(patch).length) {
+          await existing.update(patch);
+          if (patch.description) existing.description = patch.description;
+        }
         continue;
       }
-      await this.ctx.model.Asset.create({
+      const created = await this.ctx.model.Asset.create({
         project_id: Number(projectId),
         kind: 'character',
         name,
-        description: briefLook(item?.appearance || item?.description || ''),
+        description: mergeCharacter(briefLook(item?.appearance || item?.description || look), { identities: aliases }).description,
         character_id: characterId,
         disabled: false,
       });
+      assets.push(created);
     }
   }
 

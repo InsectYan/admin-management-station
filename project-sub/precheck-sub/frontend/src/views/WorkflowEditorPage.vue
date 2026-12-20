@@ -297,9 +297,15 @@ function parseRawQuiet() {
     return null;
   }
 }
+function directorStepId(apiJson) {
+  const hit = Object.entries(apiJson || {}).find(([, node]) => (
+    node?.class_type === 'MiniMaxH3Director' && typeof node.inputs?.steps === 'number'
+  ));
+  return hit ? hit[0] : '';
+}
 function syncSteps() {
   const apiJson = parseRawQuiet();
-  const id = stepNodeIdsOf(apiJson)[0];
+  const id = directorStepId(apiJson) || stepNodeIdsOf(apiJson)[0];
   if (!apiJson || !id) return;
   steps.value = apiJson[id].inputs.steps;
 }
@@ -345,7 +351,8 @@ function writeSteps(value) {
   const count = Number(value);
   const apiJson = parseRawQuiet();
   if (!apiJson || !Number.isFinite(count)) return;
-  const ids = stepNodeIdsOf(apiJson);
+  const directorId = directorStepId(apiJson);
+  const ids = directorId ? [ directorId ] : stepNodeIdsOf(apiJson);
   if (!ids.length) return;
   ids.forEach(id => {
     apiJson[id].inputs.steps = count;

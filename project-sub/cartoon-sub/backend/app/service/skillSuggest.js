@@ -9,6 +9,7 @@ const { profileEnabled } = require('../lib/modelGate');
 const { productionInput } = require('../lib/productionInput');
 const { reportAudit } = require('../lib/reportAudit');
 const { listOrder } = require('../lib/shotList');
+const { identitiesOf } = require('../lib/assetProfile');
 
 const REVIEW_NODES = [ 'script', 'storyboard', 'generate', 'voice', 'compose' ];
 
@@ -109,9 +110,11 @@ class SkillSuggestService extends Service {
     const bindings = [];
     for (const shot of shots) {
       const text = `${shot.description || ''}\n${shot.dialogue || ''}`;
-      const hit = assets
+      const named = assets
         .filter(asset => asset.name && text.includes(asset.name))
-        .sort((a, b) => b.name.length - a.name.length)[0];
+        .sort((a, b) => b.name.length - a.name.length);
+      const aliased = assets.filter(asset => asset.kind === 'character' && identitiesOf(asset.description).some(alias => alias.length >= 2 && text.includes(alias)));
+      const hit = named[0] || (aliased.length === 1 ? aliased[0] : null);
       if (!hit) continue;
       bindings.push({ shot_id: shot.id, asset_id: hit.id, reason: '名称出现在镜头里' });
     }

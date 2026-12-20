@@ -18,7 +18,7 @@ const { normalizeScript, placeTag, sceneHeading } = require('../lib/rosterNames'
 const { uniquePrompt } = require('../lib/promptText');
 const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
 const { topicsOf, TOPIC_OPTIONS } = require('../lib/topics');
-const { assetFactText, namedAssets } = require('../lib/assetProfile');
+const { assetFactText, namedAssets, identitiesOf, withIdentityLine } = require('../lib/assetProfile');
 const { sceneSpaceText, matchSceneAssets } = require('../lib/sceneSpace');
 const { chapterParagraphs, resolveExcerpt, matchExcerpt } = require('../lib/sourceExcerpt');
 const { begin, current, finish, notePace, noteChain } = require('../lib/activeRuns');
@@ -1871,8 +1871,9 @@ class DraftService extends Service {
       stop.release();
     }
     const output = outputOf(result);
-    const description = stripSheetLayout(output.description || output.prompt || output.reply || '');
+    let description = stripSheetLayout(output.description || output.prompt || output.reply || '');
     if (!description) this.ctx.throw(502, '没有生成资产描述');
+    if (kind === 'character') description = withIdentityLine(description, identitiesOf(payload.notes));
     return { description, kind };
   }
 }

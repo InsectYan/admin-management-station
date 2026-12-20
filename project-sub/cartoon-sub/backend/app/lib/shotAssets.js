@@ -1,6 +1,7 @@
 'use strict';
 
 const { characterTag, placeTag } = require('./rosterNames');
+const { identitiesOf } = require('./assetProfile');
 
 const VISUAL_KINDS = [ 'character', 'scene', 'prop' ];
 
@@ -23,9 +24,23 @@ function pushName(list, seen, item) {
 function catalogOf(assets, script) {
   const list = [];
   const seen = new Set();
+  const aliasCount = new Map();
+  (assets || []).forEach(asset => {
+    if (asset.disabled || asset.kind !== 'character') return;
+    identitiesOf(asset.description).forEach(alias => {
+      if (alias.length < 2) return;
+      aliasCount.set(alias, (aliasCount.get(alias) || 0) + 1);
+    });
+  });
   (assets || []).forEach(asset => {
     if (asset.disabled || !VISUAL_KINDS.includes(asset.kind)) return;
     pushName(list, seen, { name: asset.name, kind: asset.kind, asset_id: asset.id });
+    if (asset.kind === 'character') {
+      identitiesOf(asset.description).forEach(alias => {
+        if (alias.length < 2 || aliasCount.get(alias) !== 1) return;
+        pushName(list, seen, { name: alias, kind: 'character', asset_id: asset.id });
+      });
+    }
   });
   const data = script || {};
   (data.characters || []).forEach(item => {

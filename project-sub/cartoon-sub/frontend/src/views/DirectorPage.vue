@@ -60,7 +60,7 @@
           </div>
           <div class="director-form-row">
             <el-form-item label="工作流" class="director-form-row__item director-workflow-item">
-              <el-select v-model="form.precheck_workflow_id" filterable fit-input-width placeholder="导演台工作流" style="width: 100%">
+              <el-select v-model="form.precheck_workflow_id" filterable fit-input-width placeholder="导演台工作流" style="width: 100%" @change="applyWorkflowChoice">
                 <el-option v-for="item in workflows" :key="item.id" :label="workflowLabel(item)" :value="item.id" />
               </el-select>
             </el-form-item>
@@ -663,6 +663,21 @@ function preferredWorkflowId() {
   const full = exact || names.find(row => row.name.includes('满血') && !row.name.includes('8步'));
   return (full?.item || workflows.value[0] || {}).id || null;
 }
+function applyWorkflowChoice(id) {
+  const item = workflows.value.find(row => row.id === id);
+  const name = String(item?.name || '');
+  if (!name) return;
+  if (name.includes('文生视频')) form.task_type = 't2v';
+  else if (name.includes('首尾帧')) form.task_type = 'fl2v';
+  if (name.includes('8步')) {
+    form.steps = 8;
+    form.sampler = 'euler';
+  } else {
+    form.steps = 25;
+    form.sampler = 'res_multistep';
+  }
+  form.continuity_enabled = true;
+}
 function workflowLabel(item) {
   const duplicated = workflows.value.filter(row => row.name === item.name).length > 1;
   return duplicated ? `${item.name} #${item.id}` : item.name;
@@ -679,6 +694,7 @@ function startNew() {
     return;
   }
   resetEditor();
+  applyWorkflowChoice(form.precheck_workflow_id);
 }
 function applyChapters(detail) {
   chapters.value = (detail?.imports || [])

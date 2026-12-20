@@ -18,6 +18,10 @@ const {
   splitBody,
   rosterText,
   briefLook,
+  findCharacterAsset,
+  mergeIdentities,
+  identitiesOf,
+  withIdentityLine,
 } = require('../lib/assetProfile');
 const { settleScript } = require('../lib/scriptGate');
 const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
@@ -889,14 +893,24 @@ class FullAutoService extends Service {
     for (const item of characters) {
       const name = String(item?.name || '').trim();
       if (!name) continue;
-      const found = assets.find(row => row.kind === 'character' && String(row.name || '').trim() === name);
+      const found = findCharacterAsset(assets, name, item.identities);
+      const own = String((found || { name }).name || '').trim();
+      const identities = mergeIdentities(item.identities, found && name !== own ? [ name ] : []).filter(token => token !== own);
       const costume = appendCostume(found?.costume_note, title, item.chapter_costume);
       if (found?.disabled) continue;
       if (found && this.assetFile(run.project_id, found.reference_path)) {
-        if (costume !== String(found.costume_note || '')) await found.update({ costume_note: costume });
+        const merged = mergeCharacter(found.description, { identities });
+        const patch = {};
+        if (costume !== String(found.costume_note || '')) patch.costume_note = costume;
+        if (merged.changed) patch.description = merged.description;
+        if (Object.keys(patch).length) {
+          await found.update(patch);
+          if (patch.description) found.description = patch.description;
+          if (patch.costume_note) found.costume_note = patch.costume_note;
+        }
         continue;
       }
-      const merged = mergeCharacter(found?.description, item);
+      const merged = mergeCharacter(found?.description, { ...item, identities });
       if (!found) {
         const created = await this.ctx.service.project.addAsset(run.project_id, {
           kind: 'character',
@@ -910,7 +924,11 @@ class FullAutoService extends Service {
       const patch = {};
       if (merged.changed) patch.description = merged.description;
       if (costume !== String(found.costume_note || '')) patch.costume_note = costume;
-      if (Object.keys(patch).length) await found.update(patch);
+      if (Object.keys(patch).length) {
+        await found.update(patch);
+        if (patch.description) found.description = patch.description;
+        if (patch.costume_note) found.costume_note = patch.costume_note;
+      }
     }
     for (const item of scenes) {
       const name = String(item?.name || '').trim();
@@ -1419,7 +1437,9 @@ class FullAutoService extends Service {
     const assets = await this.ctx.model.Asset.findAll({
       where: { project_id: run.project_id, kind: item.kind, disabled: false },
     });
-    let asset = assets.find(row => String(row.name || '').trim() === item.name);
+    let asset = item.kind === 'character'
+      ? findCharacterAsset(assets, item.name)
+      : assets.find(row => String(row.name || '').trim() === item.name);
     const description = assetText(item);
     const stored = String(asset?.description || '').trim();
     const look = item.kind === 'character' && stored ? stored : item.look;
@@ -1445,10 +1465,13 @@ class FullAutoService extends Service {
       costume_note: asset?.costume_note || '',
       av_nude: avNude,
     }, { signal: this.signal(this.signalKey(run)) });
-    const descriptionPrompt = stripEmbeddedStyle(
-      polishSheetPrompt(written.description),
-      style?.visual_style_label,
-      style?.visual_style_prompt,
+    const descriptionPrompt = withIdentityLine(
+      stripEmbeddedStyle(
+        polishSheetPrompt(written.description),
+        style?.visual_style_label,
+        style?.visual_style_prompt,
+      ),
+      item.kind === 'character' ? identitiesOf(stored) : [],
     );
     if (!descriptionPrompt) throw new Error(`没有返回「${item.name}」的设定图提示词`);
     const variants = sheetVariants(item.kind);
@@ -2124,8 +2147,10 @@ class FullAutoService extends Service {
     const chapter = await this.ctx.model.Import.findByPk(run.import_id);
     const project = await this.ctx.model.Project.findByPk(run.project_id);
     const style = await this.ctx.service.draft.styleContext(project, chapter);
-    const matched = this.sheetPlan(chapter).filter(item => ordered.some(asset => asset.name === item.name && (
-      item.kind === 'scene' ? asset.kind === 'scene' : asset.kind === 'character'
+    const matched = this.sheetPlan(chapter).filter(item => ordered.some(asset => (
+      item.kind === 'scene'
+        ? asset.kind === 'scene' && asset.name === item.name
+        : asset.kind === 'character' && findCharacterAsset([ asset ], item.name)
     )));
     for (const item of matched) {
       if (!await this.alive(run)) throw Object.assign(new Error('已停止'), { stop: true });
@@ -2149,8 +2174,10 @@ class FullAutoService extends Service {
     });
     const byId = new Map(assets.map(asset => [ Number(asset.id), asset ]));
     const ordered = mentionedAssetIds(focus, assets).map(id => byId.get(Number(id))).filter(Boolean);
-    const matched = this.sheetPlan(chapter).filter(item => ordered.some(asset => asset.name === item.name && (
-      item.kind === 'scene' ? asset.kind === 'scene' : asset.kind === 'character'
+    const matched = this.sheetPlan(chapter).filter(item => ordered.some(asset => (
+      item.kind === 'scene'
+        ? asset.kind === 'scene' && asset.name === item.name
+        : asset.kind === 'character' && findCharacterAsset([ asset ], item.name)
     )));
     for (const item of matched) {
       if (!await this.alive(run)) throw Object.assign(new Error('已停止'), { stop: true });

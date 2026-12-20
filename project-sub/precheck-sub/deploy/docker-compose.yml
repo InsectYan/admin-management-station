@@ -50,6 +50,8 @@ services:
       - ../backend/app:/app/app
       - ../backend/config:/app/config
       - ../database:/app/database:ro
+      - ../../../../项目产物、上传所有资源/precheck:/data/previews
+      - ../../../../项目产物、上传所有资源/precheck-refmods:/app/app/data/refmods
 
   precheck-frontend:
     build:
