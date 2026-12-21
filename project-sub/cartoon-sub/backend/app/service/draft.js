@@ -25,6 +25,7 @@ const { chapterParagraphs, resolveExcerpt, matchExcerpt } = require('../lib/sour
 const { begin, current, finish, notePace, noteChain } = require('../lib/activeRuns');
 const { neighborWhere, neighborOrder, compareShots } = require('../lib/shotList');
 const { openRun, closeRun, noteStep } = require('../lib/executionTrace');
+const { sexualAct, sexualActText, hasActionChange, adultsConfirmed } = require('../../../../../../agent-management-master/plugins/_shared/actionLibrary');
 
 function outputOf(result) {
   return result?.output || {};
@@ -659,6 +660,8 @@ class DraftService extends Service {
         chapter_title: chapter.chapter_title || '',
         body: chapter.body,
         era_note: String(project.era_note || '').trim(),
+        ...productionInput(project),
+        asset_facts: await this.projectFactText(project.id),
       },
     });
     const adaptedOutput = outputOf(adapted);
@@ -666,6 +669,11 @@ class DraftService extends Service {
     if (scriptText.length < 20) {
       const reply = String(adaptedOutput.reply || adaptedOutput.summary || '').replace(/\s+/g, ' ').trim();
       this.ctx.throw(502, reply ? `小说没有转成剧本。${reply.slice(0, 240)}` : '小说没有转成剧本');
+    }
+    const chapterFacts = await this.projectFactText(project.id);
+    const adultChapter = [ chapter.body, scriptText, chapterFacts ].join('\n');
+    if (project.av_mode && sexualActText(adultChapter) && adultsConfirmed(adultChapter) && !hasActionChange(scriptText)) {
+      this.ctx.throw(502, '性爱场面没有动作变化，剧本没有保存。请再生成一次');
     }
     const scriptResult = await invokeSkill(this.ctx, {
       skill: 'cartoon-script-skill',
@@ -677,7 +685,7 @@ class DraftService extends Service {
         ...productionInput(project),
         era_note: String(project.era_note || '').trim(),
         body: scriptText,
-        asset_facts: await this.projectFactText(project.id),
+        asset_facts: chapterFacts,
       },
     });
     const scriptOutput = outputOf(scriptResult);
@@ -692,6 +700,10 @@ class DraftService extends Service {
     const settled = settleScript(scriptData, scriptText, 0, { coverStory: true });
     if (settled.issues.length) {
       this.ctx.throw(502, `剧本没有定稿。${settled.issues.slice(0, 4).join('；')}。这一稿没有保存，请再生成一次`);
+    }
+    const sceneText = (settled.script.scenes || []).map(scene => String(scene?.summary || '')).join('\n');
+    if (project.av_mode && sexualActText([ scriptText, sceneText, chapterFacts ].join('\n')) && adultsConfirmed([ scriptText, chapterFacts ].join('\n')) && !hasActionChange(sceneText)) {
+      this.ctx.throw(502, '性爱场次没有动作变化，剧本没有保存。请再生成一次');
     }
     const named = normalizeScript({
       ...settled.script,
@@ -1314,6 +1326,20 @@ class DraftService extends Service {
     const selectedTopics = topicsOf(project);
     for (const closer of closers) {
       if (!positive || !selectedTopics.includes(closer.key)) continue;
+      if (closer.key === 'av' && !sexualAct([{
+        description: shot.description,
+        dialogue: shot.dialogue,
+        source_excerpt: shot.source_excerpt,
+        positive_zh: positive,
+      }])) {
+        await this.rememberTrace(
+          existing, 'video', closer.title, closer.skill,
+          tracePacket(shot, { prompt_part: 'positive', positive_zh: picturePrompt(positive) }),
+          '这一镜没有描述性爱，沿用常规提示词。',
+          'skip',
+        );
+        continue;
+      }
       try {
         ensureRunning();
         this.traceTitle = closer.title;
@@ -1760,6 +1786,12 @@ class DraftService extends Service {
         ];
         for (const closer of closers) {
           if (!selected.includes(closer.key)) continue;
+          if (closer.key === 'av' && !sexualAct([{
+            description: shot.description,
+            dialogue: shot.dialogue,
+            source_excerpt: shot.source_excerpt,
+            positive_zh: prompts.positive_zh,
+          }])) continue;
           try {
             if (stop.stopped()) throw stopError();
             const closed = await this.callSkill({
