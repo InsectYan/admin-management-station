@@ -45,21 +45,30 @@ function isSceneMasterNote(note) {
   return String(note || '').includes('场景参考图');
 }
 
+function defaultSceneNames(names, notes) {
+  const masters = names.filter(name => isSceneMasterNote((notes || {})[name]));
+  if (masters.length) return masters;
+  return names.length ? [ names[0] ] : [];
+}
+
 function chosenNames(names, assetId, picks, options = {}) {
   const list = picks && typeof picks === 'object' ? (picks[assetId] ?? picks[String(assetId)]) : undefined;
   if (Array.isArray(list)) {
     const allow = new Set(list.map(name => path.basename(String(name || ''))).filter(Boolean));
     return names.filter(name => allow.has(name));
   }
-  if (options.kind === 'scene') {
-    const notes = options.notes || {};
-    return names.filter(name => isSceneMasterNote(notes[name]));
-  }
+  if (options.kind === 'scene') return defaultSceneNames(names, options.notes || {});
   return names;
 }
 
 function packLimit(kind) {
   return kind === 'scene' ? Number.POSITIVE_INFINITY : MAX_PER_PACK;
+}
+
+function masterNote(kind) {
+  if (kind === 'scene') return '【场景参考图】';
+  if (kind === 'prop') return '【道具参考图】';
+  return '【全景人像参考图】';
 }
 
 function decodeImage(file) {
@@ -169,16 +178,77 @@ class RefmodService extends Service {
     return any ? out : null;
   }
 
+  assetFileAbsolute(projectId, referencePath) {
+    const name = path.basename(String(referencePath || '').split('?')[0]);
+    if (!name) return null;
+    const relative = path.join('asset-files', String(projectId), name);
+    const absolute = resolveInside(outputRoot(this.app), relative);
+    if (!absolute || !fs.existsSync(absolute)) return null;
+    return absolute;
+  }
+
+  async ensureMasterGallery(projectId, asset) {
+    if (!asset || asset.disabled || !VISUAL_KINDS.has(asset.kind)) return null;
+    const existing = await this.ctx.model.Refmod.findOne({
+      where: { project_id: projectId, asset_id: asset.id },
+    });
+    if (existing && fileNames(existing.images).length) return existing;
+    const absolute = this.assetFileAbsolute(projectId, asset.reference_path);
+    if (!absolute) return existing;
+    const ext = path.extname(absolute) || '.png';
+    const file = {
+      filename: `master${ext}`,
+      data_base64: fs.readFileSync(absolute).toString('base64'),
+      note: masterNote(asset.kind),
+    };
+    try {
+      if (!existing) return this.create(projectId, { asset_id: asset.id, images: [ file ] });
+      return this.update(projectId, existing.id, { images: [ file ] });
+    } catch (err) {
+      this.ctx.logger.warn('[cartoon] 母镜头写入图集失败 %s', err.message);
+      return existing;
+    }
+  }
+
+  async ensureMasterGalleries(projectId, assets) {
+    const list = Array.isArray(assets) ? assets : [];
+    for (const asset of list) {
+      await this.ensureMasterGallery(projectId, asset);
+    }
+  }
+
+  selectedGalleryNotes(asset, pack, picks) {
+    if (!asset || !pack) return [];
+    const presented = Array.isArray(pack.images) ? pack : this.present(pack);
+    const names = chosenNames(presented.images || [], asset.id, picks, {
+      kind: asset.kind,
+      notes: presented.notes || {},
+    });
+    return names.map(name => noteText(presented.notes?.[name]) || '参考图');
+  }
+
+  async selectedFiles(projectId, asset, picks) {
+    if (!asset) return [];
+    await this.ensureMasterGallery(projectId, asset);
+    const packed = await this.filesForAsset(projectId, asset.id);
+    const pack = {
+      images: packed.map(file => file.filename),
+      notes: Object.fromEntries(packed.map(file => [ file.filename, file.note || '' ])),
+    };
+    const names = chosenNames(pack.images, asset.id, picks, { kind: asset.kind, notes: pack.notes });
+    const allow = new Set(names);
+    return packed.filter(file => allow.has(file.filename));
+  }
+
   async list(projectId) {
     const project = await this.ctx.model.Project.findByPk(projectId);
     if (!project) this.ctx.throw(404, '项目不存在');
-    const [ rows, assets ] = await Promise.all([
-      this.ctx.model.Refmod.findAll({
-        where: { project_id: projectId },
-        order: [[ 'id', 'DESC' ]],
-      }),
-      this.ctx.model.Asset.findAll({ where: { project_id: projectId } }),
-    ]);
+    const assets = await this.ctx.model.Asset.findAll({ where: { project_id: projectId } });
+    await this.ensureMasterGalleries(projectId, assets.filter(row => VISUAL_KINDS.has(row.kind) && !row.disabled));
+    const rows = await this.ctx.model.Refmod.findAll({
+      where: { project_id: projectId },
+      order: [[ 'id', 'DESC' ]],
+    });
     const byId = new Map(assets.map(row => [ row.id, row ]));
     return rows.filter(row => row.asset_id).map(row => {
       const asset = byId.get(row.asset_id);
@@ -218,6 +288,7 @@ class RefmodService extends Service {
       .map(id => byId.get(id))
       .filter(row => row && !row.disabled && VISUAL_KINDS.has(row.kind));
     const used = ordered;
+    await this.ensureMasterGalleries(projectId, used);
     const packs = used.length
       ? await this.ctx.model.Refmod.findAll({
         where: { project_id: projectId, asset_id: used.map(row => row.id) },
@@ -321,6 +392,10 @@ class RefmodService extends Service {
   }
 
   async filesForAsset(projectId, assetId) {
+    const asset = await this.ctx.model.Asset.findByPk(assetId);
+    if (asset && String(asset.project_id) === String(projectId)) {
+      await this.ensureMasterGallery(projectId, asset);
+    }
     const row = await this.ctx.model.Refmod.findOne({
       where: { project_id: projectId, asset_id: assetId },
     });

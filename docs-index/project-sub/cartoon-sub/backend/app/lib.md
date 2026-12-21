@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/backend/app/lib
+后端工具库：图集参考图、场景外观、媒体路径、提示词和运维调用。
 
 上级索引：[project-sub/cartoon-sub/backend/app](../app.md)
 
@@ -59,7 +59,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/clientAbort.js`
 - **角色**：后端工具库
-- **作用**：后端工具库：clientAbort.js
+- **作用**：请求关闭时中止后续生成，并给出停止错误。
 - **规模**：约 27 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/controller/project.js`、`project-sub/cartoon-sub/backend/app/service/draft.js`
@@ -68,7 +68,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/complianceCheck.js`
 - **角色**：后端工具库
-- **作用**：后端工具库：complianceCheck.js
+- **作用**：向运维平台提交文本合规检查。
 - **规模**：约 33 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/delivery.js`、`project-sub/cartoon-sub/backend/app/service/generate.js`
@@ -113,7 +113,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/exportPresets.js`
 - **角色**：后端工具库
-- **作用**：后端工具库：exportPresets.js
+- **作用**：横屏、竖屏等导出规格预设。
 - **规模**：约 92 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/delivery.js`、`project-sub/cartoon-sub/backend/app/service/library.js`
@@ -127,11 +127,20 @@
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/director.js`、`project-sub/cartoon-sub/backend/app/service/fullAuto.js`、`project-sub/cartoon-sub/backend/app/service/generate.js`、`project-sub/cartoon-sub/backend/app/service/project.js`
 
+### `galleryRefs.js`
+
+- **路径**：`project-sub/cartoon-sub/backend/app/lib/galleryRefs.js`
+- **角色**：后端工具库
+- **作用**：判断文生图、文生视频能否挂图集参考图，并核对提交图是否接进 ComfyUI。
+- **规模**：约 109 行
+- **引用了**：无（或仅被框架按约定加载）
+- **被引用**：`project-sub/cartoon-sub/backend/app/service/generate.js`、`project-sub/cartoon-sub/backend/app/service/fullAuto.js`、`project-sub/cartoon-sub/backend/app/service/project.js`
+
 ### `httpError.js`
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/httpError.js`
 - **角色**：后端工具库
-- **作用**：后端工具库：httpError.js
+- **作用**：把异常整理成统一 JSON 错误响应。
 - **规模**：约 45 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/controller/batch.js`、`project-sub/cartoon-sub/backend/app/controller/caption.js`、`project-sub/cartoon-sub/backend/app/controller/customNode.js`、`project-sub/cartoon-sub/backend/app/controller/delivery.js`、`project-sub/cartoon-sub/backend/app/controller/director.js`、`project-sub/cartoon-sub/backend/app/controller/edit.js`、`project-sub/cartoon-sub/backend/app/controller/enumCatalog.js`、`project-sub/cartoon-sub/backend/app/controller/fullAuto.js`、`project-sub/cartoon-sub/backend/app/controller/library.js`、`project-sub/cartoon-sub/backend/app/controller/ops_internal.js`、`project-sub/cartoon-sub/backend/app/controller/pipeline.js`、`project-sub/cartoon-sub/backend/app/controller/project.js`、…共 20 项
@@ -167,7 +176,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/modelGate.js`
 - **角色**：后端工具库
-- **作用**：后端工具库：modelGate.js
+- **作用**：向运维平台确认模型配置是否启用。
 - **规模**：约 30 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/pipeline.js`、`project-sub/cartoon-sub/backend/app/service/skillSuggest.js`
@@ -185,7 +194,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/productionInput.js`
 - **角色**：后端工具库
-- **作用**：后端工具库：productionInput.js
+- **作用**：整理故事包或本地文案输入，禁止两者同时使用。
 - **规模**：约 35 行
 - **引用了**：`project-sub/cartoon-sub/backend/app/lib/topics.js`
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/customNode.js`、`project-sub/cartoon-sub/backend/app/service/draft.js`、`project-sub/cartoon-sub/backend/app/service/skillSuggest.js`
@@ -203,7 +212,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/promptText.js`
 - **角色**：后端工具库
-- **作用**：后端工具库：promptText.js
+- **作用**：去掉重复风格段和后期备注，得到可提交提示词。
 - **规模**：约 16 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/draft.js`、`project-sub/cartoon-sub/backend/app/service/project.js`
@@ -302,7 +311,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/streamFile.js`
 - **角色**：后端工具库
-- **作用**：后端工具库：streamFile.js
+- **作用**：按 Range 流式输出视频文件。
 - **规模**：约 50 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/edit.js`
@@ -320,7 +329,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/usageSummary.js`
 - **角色**：后端工具库
-- **作用**：后端工具库：usageSummary.js
+- **作用**：向运维平台读取项目用量摘要。
 - **规模**：约 26 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/generate.js`
@@ -329,7 +338,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/videoFace.js`
 - **角色**：后端工具库
-- **作用**：后端工具库：videoFace.js
+- **作用**：在视频解码后按开关插入 MiniMax 修脸节点。
 - **规模**：约 145 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/generate.js`

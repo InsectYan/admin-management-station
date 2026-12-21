@@ -8,7 +8,7 @@ const api = inject('cartoonShotForm');
 <el-tab-pane v-if="api.surface !== 'frames'" label="图片" name="image" :lazy="false">
         <el-form-item>
           <template #label>
-            <span class="form-field-label">关联资产<FormTip v-if="!api.readOnly" text="改这里会写到镜头表的关联资产。去掉的资产就是这一镜不用。生图按选择顺序带上人物、场景、道具的描述，这次选中的首帧或尾帧提示词附在最后。生视频只要选中角色，就把该角色的 RefMod 锁定写在提示词开头。勾选这镜要用的参考图。说明写在资产的 RefMod 里，生成时按编号分开写。" /></span>
+            <span class="form-field-label">关联资产<FormTip v-if="!api.readOnly" text="改这里会写到镜头表的关联资产。去掉的资产就是这一镜不用。生图和生视频先用这一镜勾选的图集；没有图集时把母镜头参考图写入图集；再没有才把描述写进提示词，最后用场景设定。勾选这镜要用的参考图。说明写在资产的 RefMod 里，生成时按编号分开写。" /></span>
           </template>
           <el-select v-model="api.assetIds" multiple filterable :disabled="api.readOnly" placeholder="可多选角色、场景、道具" style="width: 100%">
             <el-option-group v-for="group in api.assetGroups" :key="group.kind" :label="group.label">
@@ -43,7 +43,7 @@ const api = inject('cartoonShotForm');
             </div>
           </div>
         </el-form-item>
-        <el-form-item v-if="api.needsRefmod">
+        <el-form-item v-if="api.usesGallery">
           <template #label>
             <span class="form-field-label">RefMod 对应<FormTip text="点图片组查看全部参考图。生成时按这个顺序把角色锁定写在提示词开头，并挂上对应参考图。还没选到带图集的角色或场景时，这里是空的。剧情里自动关联上的也算。" /></span>
           </template>

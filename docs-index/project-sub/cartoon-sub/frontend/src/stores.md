@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/frontend/src/stores
+前端状态。
 
 上级索引：[project-sub/cartoon-sub/frontend/src](../src.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/stores/editTimeline.js`
 - **角色**：前端状态
-- **作用**：前端状态：editTimeline.js
+- **作用**：剪辑时间线、轨道和当前片段状态。
 - **规模**：约 225 行
 - **导出**：`useEditTimelineStore`
 - **引用了**：无（或仅被框架按约定加载）

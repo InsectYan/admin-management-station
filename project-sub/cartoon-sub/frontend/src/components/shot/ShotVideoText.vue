@@ -13,7 +13,7 @@ const api = inject('cartoonShotForm');
         </el-form-item>
         <el-form-item>
           <template #label>
-            <span class="form-field-label">工作流<FormTip text="生图列出文生图和改图。生视频列出文生视频、首尾帧、图生视频。这条镜头还没保存过工作流时，生视频默认是满血 H3 首尾帧 [RefMod]。带 [RefMod] 的工作流会把参考图和开头的角色锁定一起交给模型。选了首尾帧后要确认首帧；尾帧可以不传，不传就只按首帧生成。" /></span>
+            <span class="form-field-label">工作流<FormTip text="生图列出文生图和改图。生视频列出文生视频、首尾帧、图生视频。这条镜头还没保存过工作流时，生视频默认是满血 H3 首尾帧 [RefMod]。有图集时，文生图和文生视频会把勾选的参考图交给模型；文生视频会改走同名的 [RefMod] 工作流。没有图集时只按提示词生成。选了首尾帧后要确认首帧；尾帧可以不传，不传就只按首帧生成。" /></span>
           </template>
           <el-select v-model="api.workflowId" filterable placeholder="选择工作流" style="width: 100%">
             <el-option v-for="item in api.choices" :key="item.id" :label="api.workflowLabel(item)" :value="item.id" />

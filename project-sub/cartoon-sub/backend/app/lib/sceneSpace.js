@@ -11,6 +11,12 @@ function assetLook(asset) {
   };
 }
 
+function galleryNotes(notes) {
+  return (Array.isArray(notes) ? notes : [])
+    .map(item => String(item || '').trim())
+    .filter(Boolean);
+}
+
 function sceneSubmitText(asset) {
   if (!asset || asset.kind !== 'scene') return '';
   const look = assetLook(asset);
@@ -26,11 +32,18 @@ function assetSubmitText(asset) {
   return `${look.label}：${look.text}`;
 }
 
-function scenePromptText(asset, parent) {
+function scenePromptText(asset, parent, options = {}) {
   if (!asset || asset.kind !== 'scene') return '';
   const lines = [];
-  const look = assetLook(asset);
-  if (look.text) lines.push(`${look.label}：${look.text}`);
+  const gallery = galleryNotes(options.galleryNotes);
+  const description = String(asset.description || '').trim();
+  if (gallery.length) {
+    lines.push(`图集：${gallery.join('、')}`);
+    if (description) lines.push(`描述：${description}`);
+  } else {
+    const look = assetLook(asset);
+    if (look.text) lines.push(`${look.label}：${look.text}`);
+  }
   const map = String(parent?.overhead_note || '').trim();
   const parentName = String(parent?.name || '').trim();
   if (parent && map) {
@@ -43,18 +56,33 @@ function scenePromptText(asset, parent) {
   return lines.join('\n');
 }
 
-function assetPromptText(asset, parent) {
+function assetPromptText(asset, parent, options = {}) {
   if (!asset || asset.disabled) return '';
   const kind = asset.kind === 'scene' ? '场景' : (asset.kind === 'prop' ? '道具' : '人物');
   const name = String(asset.name || '').trim();
   if (!name) return '';
-  const body = asset.kind === 'scene' ? scenePromptText(asset, parent) : assetSubmitText(asset);
+  const gallery = galleryNotes(options.galleryNotes);
+  let body = '';
+  if (asset.kind === 'scene') {
+    body = scenePromptText(asset, parent, options);
+  } else {
+    const lines = [];
+    if (gallery.length) lines.push(`图集：${gallery.join('、')}`);
+    const description = String(asset.description || '').trim();
+    if (gallery.length) {
+      if (description) lines.push(`描述：${description}`);
+    } else {
+      const look = assetSubmitText(asset);
+      if (look) lines.push(look);
+    }
+    body = lines.join('\n');
+  }
   if (!body) return '';
   return `${kind}「${name}」\n${body}`;
 }
 
-function sceneSpaceText(asset, parent) {
-  return scenePromptText(asset, parent);
+function sceneSpaceText(asset, parent, options = {}) {
+  return scenePromptText(asset, parent, options);
 }
 
 function matchSceneAssets(assets, text, label) {

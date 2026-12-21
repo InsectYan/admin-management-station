@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-ORM 模型目录。
+Sequelize 模型，映射 cartoon_db 表。
 
 上级索引：[project-sub/cartoon-sub/backend/app](../app.md)
 

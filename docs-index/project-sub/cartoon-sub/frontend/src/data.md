@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/frontend/src/data
+流水线图谱等前端静态数据。
 
 上级索引：[project-sub/cartoon-sub/frontend/src](../src.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/data/pipelineMap.json`
 - **角色**：源文件
-- **作用**：源文件：pipelineMap.json
+- **作用**：制作流水线节点说明。生成视频和首尾帧写明有图集时挂参考图。
 - **规模**：约 475 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/PromptTracePanel.vue`、`project-sub/cartoon-sub/frontend/src/views/PipelineMapPage.vue`

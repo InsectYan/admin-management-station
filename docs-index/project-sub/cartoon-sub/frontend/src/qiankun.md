@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/frontend/src/qiankun
+Qiankun 基座路径读写。
 
 上级索引：[project-sub/cartoon-sub/frontend/src](../src.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/qiankun/config.js`
 - **角色**：源文件
-- **作用**：源文件：config.js
+- **作用**：读写 `/media/cartoon` 基座路径。
 - **规模**：约 8 行
 - **导出**：`getBasename`、`setBasename`
 - **引用了**：无（或仅被框架按约定加载）

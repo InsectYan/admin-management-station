@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/frontend/src/router
+前端路由：项目、工作台、技能、流水线和产物页。
 
 上级索引：[project-sub/cartoon-sub/frontend/src](../src.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/router/index.js`
 - **角色**：源文件
-- **作用**：源文件：index.js
+- **作用**：创建 Vue Router，登记项目、工作台、技能和流水线页面。
 - **规模**：约 50 行
 - **导出**：`createAppRouter`
 - **路由/路径**：`/`、`projects`、`outputs`、`trash`、`projects/:id/captions`、`/skills/prompts/reverse`、`templates`、`templates/:id`、`skills`、`skills/templates`、`skills/templates/:id`、`skills/tracks`、`skills/prompts`、`skills/enums`、`skills/enums/:key`、`skills/prompts/reverse`、`pipelines`、`pipelines/config/:contentType?`、`pipelines/map`、`pipelines/:contentType` …共 34 条

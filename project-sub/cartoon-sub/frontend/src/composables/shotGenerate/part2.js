@@ -18,7 +18,7 @@ export function installShotGeneratePart2(box) {
       const who = lock
         ? `${scene ? '场景' : '角色'}「${asset.name}」`
         : `${kindLabel(asset.kind)}「${asset.name}」`;
-      const fallback = scene ? sceneSubmitText(asset) : assetSubmitText(asset);
+      const fallback = names.length ? '' : (scene ? sceneSubmitText(asset) : assetSubmitText(asset));
       if (names.length) {
         names.forEach(name => {
           const note = String(pack?.notes?.[name] || '').trim();

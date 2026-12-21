@@ -12,10 +12,10 @@ Egg.js BFF：路由、控制器、服务、模型、启动同步。
 
 | 子目录 | 索引 | 说明 |
 |--------|------|------|
-| `app/` | [app.md](./backend/app.md) | 目录 project-sub/cartoon-sub/backend/app |
-| `config/` | [config.md](./backend/config.md) | 目录 project-sub/cartoon-sub/backend/config |
-| `fixtures/` | [fixtures.md](./backend/fixtures.md) | 目录 project-sub/cartoon-sub/backend/fixtures |
-| `scripts/` | [scripts.md](./backend/scripts.md) | 目录 project-sub/cartoon-sub/backend/scripts |
+| `app/` | [app.md](./backend/app.md) | Egg 路由、控制器、服务、模型、中间件和工具库。 |
+| `config/` | [config.md](./backend/config.md) | Egg 默认配置与插件开关。 |
+| `fixtures/` | [fixtures.md](./backend/fixtures.md) | 本地出图出视频工作流夹具。 |
+| `scripts/` | [scripts.md](./backend/scripts.md) | Agent 联调、故事包更新和 Skill 合同检查脚本。 |
 
 ## 本目录文件
 

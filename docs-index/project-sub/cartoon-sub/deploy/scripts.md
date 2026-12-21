@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/deploy/scripts
+启动、停栈、数据库同步和种子脚本。
 
 上级索引：[project-sub/cartoon-sub/deploy](../deploy.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/deploy/scripts/_utf8.ps1`
 - **角色**：部署
-- **作用**：部署：_utf8.ps1
+- **作用**：把 PowerShell 控制台切到 UTF-8。
 - **规模**：约 9 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）
@@ -32,7 +32,7 @@
 
 - **路径**：`project-sub/cartoon-sub/deploy/scripts/compose.sh`
 - **角色**：部署
-- **作用**：部署：compose.sh
+- **作用**：Linux 下的 Docker Compose 入口。
 - **规模**：约 9 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）
@@ -50,7 +50,7 @@
 
 - **路径**：`project-sub/cartoon-sub/deploy/scripts/reset-dev.ps1`
 - **角色**：部署
-- **作用**：部署：reset-dev.ps1
+- **作用**：Windows 下清掉卷并重新拉起本地栈。
 - **规模**：约 6 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）
@@ -59,7 +59,7 @@
 
 - **路径**：`project-sub/cartoon-sub/deploy/scripts/reset-dev.sh`
 - **角色**：部署
-- **作用**：部署：reset-dev.sh
+- **作用**：Linux 下清掉卷并重新拉起本地栈。
 - **规模**：约 6 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）
@@ -86,7 +86,7 @@
 
 - **路径**：`project-sub/cartoon-sub/deploy/scripts/start-local.sh`
 - **角色**：部署
-- **作用**：部署：start-local.sh
+- **作用**：Linux 下构建并启动本地栈。
 - **规模**：约 7 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）

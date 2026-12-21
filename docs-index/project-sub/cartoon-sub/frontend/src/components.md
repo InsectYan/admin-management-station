@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-前端组件目录。
+跨页共用组件，以及按业务拆开的项目、分镜、工作台、导演台、剪辑和流水线组件。
 
 上级索引：[project-sub/cartoon-sub/frontend/src](../src.md)
 
@@ -12,13 +12,13 @@
 
 | 子目录 | 索引 | 说明 |
 |--------|------|------|
-| `common/` | [common.md](./components/common.md) | 前端组件目录。 |
-| `director/` | [director.md](./components/director.md) | 前端组件目录。 |
-| `edit/` | [edit.md](./components/edit.md) | 前端组件目录。 |
-| `pipeline/` | [pipeline.md](./components/pipeline.md) | 前端组件目录。 |
-| `project/` | [project.md](./components/project.md) | 前端组件目录。 |
-| `shot/` | [shot.md](./components/shot.md) | 前端组件目录。 |
-| `workbench/` | [workbench.md](./components/workbench.md) | 前端组件目录。 |
+| `common/` | [common.md](./components/common.md) | 表单说明等共用小组件。 |
+| `director/` | [director.md](./components/director.md) | 导演台画面和参考图选择。 |
+| `edit/` | [edit.md](./components/edit.md) | 剪辑时间线和预览。 |
+| `pipeline/` | [pipeline.md](./components/pipeline.md) | 流水线图谱。 |
+| `project/` | [project.md](./components/project.md) | 项目详情、剧本和分镜表。 |
+| `shot/` | [shot.md](./components/shot.md) | 分镜生图、生视频和首尾帧表单。 |
+| `workbench/` | [workbench.md](./components/workbench.md) | 制作工作台各步骤面板。 |
 
 ## 本目录文件
 
@@ -26,7 +26,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/AssetImageField.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 AssetImageField。
+- **作用**：资产参考图上传和预览。
 - **规模**：约 195 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/amsAuth.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/workbench/AssetEntryFields.vue`
@@ -35,7 +35,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/AssetThumb.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 AssetThumb。
+- **作用**：资产缩略图。
 - **规模**：约 74 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/amsAuth.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/workbench/AssetPane.vue`、`project-sub/cartoon-sub/frontend/src/views/LibraryPage.vue`
@@ -44,7 +44,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/BatchPanel.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 BatchPanel。
+- **作用**：项目批次推进面板。
 - **规模**：约 130 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectOverviewPage.vue`
@@ -53,7 +53,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/CaptionBoard.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 CaptionBoard。
+- **作用**：字幕条目列表。
 - **规模**：约 237 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
 - **被引用**：无（或仅被框架按约定加载）
@@ -62,7 +62,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/CartoonMarkdown.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 CartoonMarkdown。
+- **作用**：把剧本和说明渲染成 Markdown。
 - **规模**：约 91 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/markdown.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/NovelBriefPanel.vue`、`project-sub/cartoon-sub/frontend/src/components/project/ProjectDialogs.vue`、`project-sub/cartoon-sub/frontend/src/components/project/ScriptChapterPane.vue`、`project-sub/cartoon-sub/frontend/src/views/ProjectOverviewPage.vue`
@@ -71,7 +71,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/CharacterVoiceField.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 CharacterVoiceField。
+- **作用**：角色配音音色、语速和情绪。
 - **规模**：约 71 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/workbench/AssetEntryFields.vue`、`project-sub/cartoon-sub/frontend/src/views/LibraryPage.vue`
@@ -80,7 +80,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/ClampText.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 ClampText。
+- **作用**：长文本折叠显示。
 - **规模**：约 41 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/project/ScriptChapterPane.vue`、`project-sub/cartoon-sub/frontend/src/components/project/ShotBoardPane.vue`、`project-sub/cartoon-sub/frontend/src/components/workbench/PreviewPane.vue`、`project-sub/cartoon-sub/frontend/src/views/OutputsPage.vue`、`project-sub/cartoon-sub/frontend/src/views/ProjectOverviewPage.vue`
@@ -89,7 +89,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/CopyBlocks.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 CopyBlocks。
+- **作用**：科普等本地文案块编辑。
 - **规模**：约 84 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectDetailPage.vue`、`project-sub/cartoon-sub/frontend/src/views/ProjectOverviewPage.vue`
@@ -98,7 +98,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/ExportSpecs.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 ExportSpecs。
+- **作用**：导出规格选择。
 - **规模**：约 89 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectOverviewPage.vue`、`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
@@ -107,7 +107,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/FlowSteps.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 FlowSteps。
+- **作用**：制作步骤条。
 - **规模**：约 24 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectDetailPage.vue`
@@ -116,7 +116,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/LibraryGallery.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 LibraryGallery。
+- **作用**：素材库图集展示。
 - **规模**：约 143 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/amsAuth.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/LibraryPage.vue`
@@ -125,7 +125,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/LoadMask.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 LoadMask。
+- **作用**：区域加载遮罩。
 - **规模**：约 51 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/NovelBriefPanel.vue`、`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/components/RegionLoad.vue`、`project-sub/cartoon-sub/frontend/src/components/workbench/WorkbenchDialogs.vue`、`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
@@ -134,7 +134,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/MainLayout.css`
 - **角色**：前端组件
-- **作用**：样式文件 MainLayout.css。
+- **作用**：侧栏和内容区布局样式。
 - **规模**：约 92 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/MainLayout.vue`
@@ -143,7 +143,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/MainLayout.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 MainLayout。
+- **作用**：侧栏和内容区布局，独立运行或嵌入主应用。
 - **规模**：约 25 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/components/NavMenu.vue`、`project-sub/cartoon-sub/frontend/src/components/MainLayout.css`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -152,7 +152,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/MediaFileList.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 MediaFileList。
+- **作用**：图片和视频产物列表。
 - **规模**：约 88 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/VideoWithRate.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/RefModPacks.vue`、`project-sub/cartoon-sub/frontend/src/views/OutputsPage.vue`、`project-sub/cartoon-sub/frontend/src/views/ShotOutputsPage.vue`
@@ -161,7 +161,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/NavMenu.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 NavMenu。
+- **作用**：垂直导航菜单。
 - **规模**：约 175 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/composables/useNavCollapse.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/MainLayout.vue`
@@ -170,7 +170,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/NovelBriefPanel.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 NovelBriefPanel。
+- **作用**：小说基础信息和章节摘要。
 - **规模**：约 111 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/CartoonMarkdown.vue`、`project-sub/cartoon-sub/frontend/src/components/LoadMask.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectDetailPage.vue`、`project-sub/cartoon-sub/frontend/src/views/ProjectOverviewPage.vue`
@@ -179,7 +179,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 PageShell。
+- **作用**：页面标题、内容和加载遮罩外壳。
 - **规模**：约 22 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/LoadMask.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/AgentPage.vue`、`project-sub/cartoon-sub/frontend/src/views/CaptionPage.vue`、`project-sub/cartoon-sub/frontend/src/views/EnumDetailPage.vue`、`project-sub/cartoon-sub/frontend/src/views/EnumListPage.vue`、`project-sub/cartoon-sub/frontend/src/views/LibraryPage.vue`、`project-sub/cartoon-sub/frontend/src/views/OutputsPage.vue`、`project-sub/cartoon-sub/frontend/src/views/PipelineMapPage.vue`、`project-sub/cartoon-sub/frontend/src/views/PipelinePage.vue`、`project-sub/cartoon-sub/frontend/src/views/ProjectDetailPage.vue`、`project-sub/cartoon-sub/frontend/src/views/ProjectEditPage.vue`、`project-sub/cartoon-sub/frontend/src/views/ProjectListPage.vue`、`project-sub/cartoon-sub/frontend/src/views/ReviewDetailPage.vue`、…共 20 项
@@ -188,7 +188,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/PlaybackRate.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 PlaybackRate。
+- **作用**：视频播放倍速。
 - **规模**：约 39 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/VideoWithRate.vue`、`project-sub/cartoon-sub/frontend/src/components/edit/PreviewStage.vue`
@@ -197,7 +197,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/PromptDraftForm.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 PromptDraftForm。
+- **作用**：分镜提示词草稿表单。
 - **规模**：约 318 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/project/ProjectDialogs.vue`、`project-sub/cartoon-sub/frontend/src/views/ShotOutputsPage.vue`
@@ -206,7 +206,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/PromptTracePanel.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 PromptTracePanel。
+- **作用**：提示词生成轨迹和流水线节点。
 - **规模**：约 373 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/pipeline/PipelineFlowGraph.vue`、`project-sub/cartoon-sub/frontend/src/data/pipelineMap.json`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ShotOutputsPage.vue`
@@ -215,7 +215,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/RandomSeedField.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 RandomSeedField。
+- **作用**：种子输入和随机开关。
 - **规模**：约 79 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/shot/ShotFrameForm.vue`
@@ -224,7 +224,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/ReelBoard.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 ReelBoard。
+- **作用**：成片预览板。
 - **规模**：约 146 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/VideoWithRate.vue`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectOverviewPage.vue`
@@ -233,7 +233,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/RefModPacks.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 RefModPacks。
+- **作用**：资产 RefMod 图集绑定和查看。
 - **规模**：约 281 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/MediaFileList.vue`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/workbench/AssetPane.vue`、`project-sub/cartoon-sub/frontend/src/views/LibraryPage.vue`
@@ -242,7 +242,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/RegionLoad.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 RegionLoad。
+- **作用**：局部区域加载状态。
 - **规模**：约 73 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/LoadMask.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/project/ProjectDialogs.vue`、`project-sub/cartoon-sub/frontend/src/components/workbench/AssetPane.vue`、`project-sub/cartoon-sub/frontend/src/views/ProjectOverviewPage.vue`、`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
@@ -251,7 +251,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/ReviewBox.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 ReviewBox。
+- **作用**：审核通过或驳回。
 - **规模**：约 62 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectOverviewPage.vue`
@@ -260,7 +260,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/StyleClassFields.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 StyleClassFields。
+- **作用**：画面风格和时代背景字段。
 - **规模**：约 35 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectDetailPage.vue`、`project-sub/cartoon-sub/frontend/src/views/ProjectListPage.vue`、`project-sub/cartoon-sub/frontend/src/views/ProjectOverviewPage.vue`、`project-sub/cartoon-sub/frontend/src/views/TemplateListPage.vue`
@@ -269,7 +269,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/TypePanel.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 TypePanel。
+- **作用**：短剧、电商等内容类型面板。
 - **规模**：约 56 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectOverviewPage.vue`
@@ -278,7 +278,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/VideoWithRate.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 VideoWithRate。
+- **作用**：带倍速的视频播放器。
 - **规模**：约 39 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PlaybackRate.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/MediaFileList.vue`、`project-sub/cartoon-sub/frontend/src/components/ReelBoard.vue`、`project-sub/cartoon-sub/frontend/src/components/workbench/PreviewPane.vue`、`project-sub/cartoon-sub/frontend/src/views/CaptionPage.vue`、`project-sub/cartoon-sub/frontend/src/views/SkillPromptsPage.vue`

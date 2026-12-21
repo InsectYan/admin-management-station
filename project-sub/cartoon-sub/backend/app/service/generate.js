@@ -18,6 +18,13 @@ const { prependProjectStyle, referenceUseLine, withReferenceUse } = require('../
 const { composeProjectStyle } = require('../lib/cartoonMeta');
 const { neighborWhere, neighborOrder } = require('../lib/shotList');
 const { applyVideoFace } = require('../lib/videoFace');
+const {
+  takesImageGallery,
+  isPlainTextVideo,
+  findRefmodTwin,
+  imageSlots,
+  assertReferenceGraph,
+} = require('../lib/galleryRefs');
 
 let faceProbe = { at: 0, ok: false };
 
@@ -285,34 +292,6 @@ function briefFromSnapshot(snapshot) {
   };
 }
 
-function assertReferenceGraph(graph, expected) {
-  const node = Object.values(graph || {}).find(item => item?.class_type === 'MiniMaxH3ReferenceToVideo');
-  if (!node) {
-    const error = new Error('提交给 ComfyUI 的工作流没有参考图入口，RefMod 图片不会被引用');
-    error.status = 400;
-    throw error;
-  }
-  const prompt = String(node.inputs?.prompt || '');
-  const linked = Object.entries(node.inputs || {}).filter(([ key, value ]) => {
-    if (!/^ref_images\.ref_image_\d+$/.test(key) || !Array.isArray(value)) return false;
-    const loader = graph[String(value[0])];
-    const name = String(loader?.inputs?.image || '').split(/[/\\]/).pop();
-    return loader?.class_type === 'LoadImage' && name && name !== 'reference.png';
-  }).length;
-  const pictures = new Set();
-  const re = /<Picture\s+(\d+)\s*>/g;
-  let match;
-  while ((match = re.exec(prompt))) pictures.add(Number(match[1]));
-  const missing = [];
-  for (let index = 1; index <= expected; index += 1) {
-    if (!pictures.has(index)) missing.push(index);
-  }
-  if (linked !== expected || missing.length) {
-    const error = new Error(`参考图没有完整接进 ComfyUI：工作流接上 ${linked} 张，提示词标了 ${pictures.size} 张，这次要交 ${expected} 张`);
-    error.status = 400;
-    throw error;
-  }
-}
 
 function precheckGap(diff, workflowId) {
   return {
@@ -420,26 +399,56 @@ class GenerateService extends Service {
         ?? await this.ctx.service.refmod.storedPicks(projectId, shot.id))
       : (this.ctx.service.refmod.normalizePicks(payload.refmod_files)
         ?? (savedBag && Object.keys(savedBag).length ? savedBag : null));
-    const workflowOverride = Number(payload.workflow_id) || 0;
+    let workflowOverride = Number(payload.workflow_id) || 0;
     let workflowName = '';
+    let chosen = null;
     if (workflowOverride) {
-      const chosen = await this.choiceById(workflowOverride);
+      chosen = await this.choiceById(workflowOverride);
       workflowName = chosen.name || '';
       if (videoKind && chosen.media !== 'video') this.ctx.throw(400, '请选择生视频工作流');
       if (!videoKind && chosen.media !== 'image') this.ctx.throw(400, '请选择生图工作流');
     }
+    if (kind === 'refmod' && workflowName && !/\[refmod\]/i.test(workflowName) && !isPlainTextVideo(chosen)) {
+      this.ctx.throw(400, '请选择一条 [RefMod] 工作流');
+    }
+    const ephemeralId = Number(payload.ephemeral_refmod_id) || 0;
+    const lookIds = videoKind ? assetIds : frameAssetIds;
+    if (lookIds.length) {
+      const lookAssets = await this.ctx.model.Asset.findAll({
+        where: { project_id: projectId, id: lookIds, disabled: false },
+      });
+      await this.ctx.service.refmod.ensureMasterGalleries(projectId, lookAssets);
+    }
+    if (videoKind && chosen && isPlainTextVideo(chosen)) {
+      const preview = await this.ctx.service.refmod.composePrompt(
+        projectId,
+        ephemeralId ? [] : assetIds,
+        text,
+        { pictures: true, lock: true, picks },
+      );
+      if (preview.refmodIds.length || ephemeralId) {
+        const twin = findRefmodTwin(await this.choices(), chosen);
+        if (twin) {
+          chosen = twin;
+          workflowOverride = twin.id;
+          workflowName = twin.name || workflowName;
+        }
+      }
+    }
+    const imageTakesRefs = !videoKind && takesImageGallery(chosen);
+    const imageSlotRefs = imageTakesRefs && imageSlots(chosen).length > 0;
+    const imagePackRefs = imageTakesRefs && !imageSlotRefs;
     const useRefs = videoKind && (kind === 'refmod' || /\[refmod\]/i.test(workflowName));
     if (kind === 'refmod' && !/\[refmod\]/i.test(workflowName)) {
       this.ctx.throw(400, '请选择一条 [RefMod] 工作流');
     }
-    const ephemeralId = Number(payload.ephemeral_refmod_id) || 0;
     const composed = await this.ctx.service.refmod.composePrompt(
       projectId,
-      ephemeralId ? [] : assetIds,
+      ephemeralId ? [] : (videoKind ? assetIds : (imagePackRefs ? frameAssetIds : assetIds)),
       text,
       videoKind && !ephemeralId
         ? { pictures: true, lock: true, picks }
-        : (!videoKind && /图生图/.test(workflowName) ? { useRefs: true, picks } : false),
+        : (imagePackRefs ? { pictures: true, lock: true, picks } : (imageSlotRefs ? { useRefs: true, picks } : false)),
     );
     if (videoKind && composed.refmodIds.length && !useRefs) {
       this.ctx.throw(400, `工作流「${workflowName || '未选择'}」不能引用 RefMod 图片。这条镜头已经绑了参考图，用这条工作流提交时 ComfyUI 收不到图，成片不会像参考人物。请改用带 [RefMod] 的工作流。`);
@@ -491,10 +500,12 @@ class GenerateService extends Service {
       genWidth = frameForm.width;
       genHeight = frameForm.height;
     }
-    if (!videoKind && /图生图/.test(workflowName)) {
-      const choice = workflowOverride ? await this.choiceById(workflowOverride) : null;
+    if (!videoKind && imageSlotRefs) {
+      const choice = workflowOverride ? await this.choiceById(workflowOverride) : chosen;
       const bundle = await this.frameRefmodBundle(projectId, frameAssetIds, picks, choice);
-      if (!bundle.slots.length) this.ctx.throw(400, '请勾选已经绑了 RefMod 的角色、场景或道具，并至少留一张参考图');
+      if (/图生图/.test(workflowName) && !bundle.slots.length) {
+        this.ctx.throw(400, '请勾选已经绑了 RefMod 的角色、场景或道具，并至少留一张参考图');
+      }
       rawImages = rawImages.concat(bundle.slots);
       frameEntries = bundle.entries;
     }
@@ -508,7 +519,10 @@ class GenerateService extends Service {
     }
     const project = await this.ctx.model.Project.findByPk(projectId);
     if (!videoKind) positive = withReferenceUse(positive, referenceUseLine(frameEntries));
-    positive = await this.appendSceneSpace(projectId, videoKind ? assetIds : frameAssetIds, positive);
+    positive = await this.appendSceneSpace(projectId, videoKind ? assetIds : frameAssetIds, positive, {
+      picks,
+      useImages: videoKind || imageTakesRefs,
+    });
     const compliance = await complianceCheck(this.ctx, positive);
     const hit = compliance?.hits?.[0];
     if (hit) this.ctx.throw(400, `命中规则 ${hit.id}`);
@@ -541,7 +555,8 @@ class GenerateService extends Service {
     if (payload.camera_moves != null) shotPatch.camera_moves = payload.camera_moves;
     else if (payload.camera_move != null) shotPatch.camera_move = payload.camera_move;
     await this.ctx.service.project.updateShot(shot.id, shotPatch);
-    const refmodIds = useRefs ? (ephemeralId ? [ ephemeralId ] : composed.refmodIds) : [];
+    const packRefs = useRefs || (imagePackRefs && (composed.refmodIds.length || ephemeralId));
+    const refmodIds = packRefs ? (ephemeralId ? [ ephemeralId ] : composed.refmodIds) : [];
     const taskKind = useRefs ? 'refmod' : kind;
     let durationSec;
     if (videoKind) {
@@ -935,11 +950,16 @@ class GenerateService extends Service {
             continue;
           }
           if (!detail?.call_inputs?.positive) continue;
+          const media = mediaOf(row, detail);
+          const images = detail.call_inputs.images || [];
           choices.push({
             id: row.id,
             name: row.name,
-            media: mediaOf(row, detail),
-            images: detail.call_inputs.images || [],
+            media,
+            images,
+            gallery: media === 'image'
+              ? takesImageGallery({ name: row.name, media, images }, detail.api_json)
+              : /\[refmod\]/i.test(String(row.name || '')),
             width: frameSize(detail.api_json).width,
             height: frameSize(detail.api_json).height,
           });
@@ -949,6 +969,9 @@ class GenerateService extends Service {
       }
     });
     await Promise.all(workers);
+    choices.forEach(item => {
+      if (item.media === 'video' && isPlainTextVideo(item) && findRefmodTwin(choices, item)) item.gallery = true;
+    });
     choices.sort((a, b) => a.id - b.id);
     this.app.cartoonWorkflowChoices = { at: Date.now(), rows: choices };
     return choices;
@@ -1175,8 +1198,10 @@ class GenerateService extends Service {
         const expectVideo = [ 'video', 'i2v', 't2v', 'refmod' ].includes(task.kind);
         if (expectVideo && chosen.media !== 'video') throw new Error('请选择生视频工作流');
         if (!expectVideo && chosen.media !== 'image') throw new Error('请选择生图工作流');
-        if (task.kind === 'refmod') {
-          if (!String(chosen.name || '').includes('[RefMod]')) throw new Error('这条工作流不能挂 RefMod 包');
+        if (task.kind === 'refmod' && !String(chosen.name || '').includes('[RefMod]')) {
+          throw new Error('这条工作流不能挂 RefMod 包');
+        }
+        if ((options.refmodIds || []).length) {
           refImages = await this.ctx.service.refmod.imageFiles(task.project_id, options.refmodIds || [], options.refmodPicks || null);
         }
       } else if (task.kind === 'refmod') {
@@ -1524,7 +1549,7 @@ class GenerateService extends Service {
     return absolute;
   }
 
-  async appendSceneSpace(projectId, assetIds, positive) {
+  async appendSceneSpace(projectId, assetIds, positive, options = {}) {
     const ids = [ ...new Set((assetIds || []).map(id => Number(id)).filter(id => id > 0)) ];
     if (!ids.length) return positive;
     const rows = await this.ctx.model.Asset.findAll({
@@ -1533,17 +1558,21 @@ class GenerateService extends Service {
     if (!rows.length) return positive;
     const byId = new Map(rows.map(row => [ row.id, row ]));
     const blocks = [];
-    ids.forEach(id => {
+    for (const id of ids) {
       const asset = byId.get(id);
-      if (!asset) return;
-      if (String(positive || '').includes(`是场景「${asset.name}」的参考图`)) return;
+      if (!asset) continue;
+      if (String(positive || '').includes(`是场景「${asset.name}」的参考图`)) continue;
+      if (options.useImages) {
+        const selected = await this.ctx.service.refmod.selectedFiles(projectId, asset, options.picks || null);
+        if (selected.length) continue;
+      }
       const text = sceneSubmitText(asset);
-      if (!text) return;
+      if (!text) continue;
       const block = `场景「${asset.name}」\n${text}`;
       const mark = text.slice(0, Math.min(48, text.length));
-      if (mark && String(positive || '').includes(mark)) return;
+      if (mark && String(positive || '').includes(mark)) continue;
       blocks.push(block);
-    });
+    }
     if (!blocks.length) return positive;
     return [ positive, blocks.join('\n') ].filter(Boolean).join('\n');
   }
@@ -1675,7 +1704,11 @@ class GenerateService extends Service {
       const listed = Array.isArray(chosen)
         ? packed.filter(file => chosen.includes(file.filename))
         : (asset.kind === 'scene'
-          ? packed.filter(file => String(file.note || '').includes('场景参考图'))
+          ? (() => {
+            const masters = packed.filter(file => String(file.note || '').includes('场景参考图'));
+            if (masters.length) return masters;
+            return packed.length ? [ packed[0] ] : [];
+          })()
           : packed);
       const kindLabel = asset.kind === 'scene' ? '场景' : (asset.kind === 'prop' ? '道具' : '人物');
       for (const file of listed) {

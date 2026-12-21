@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-路由页面目录。
+AI 视频路由页面：项目、工作台、技能、流水线、产物和审核。
 
 上级索引：[project-sub/cartoon-sub/frontend/src](../src.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/AgentPage.vue`
 - **角色**：页面
-- **作用**：路由页面 AgentPage，由 frontend/src/router 挂载。
+- **作用**：Agent 与 Skill 联调页。
 - **规模**：约 48 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -23,7 +23,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/CaptionPage.vue`
 - **角色**：页面
-- **作用**：路由页面 CaptionPage，由 frontend/src/router 挂载。
+- **作用**：反推提示词和字幕页。
 - **规模**：约 507 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/components/VideoWithRate.vue`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -32,7 +32,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/DirectorPage.vue`
 - **角色**：页面
-- **作用**：路由页面 DirectorPage，由 frontend/src/router 挂载。
+- **作用**：导演台，按资产参考图生成片段。
 - **规模**：约 1007 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/promptDuration.js`、`project-sub/cartoon-sub/frontend/src/components/director/DirectorPicturePick.vue`、`project-sub/cartoon-sub/frontend/src/lib/sceneMaster.js`、`project-sub/cartoon-sub/frontend/src/components/director/DirectorOutputList.vue`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
@@ -41,7 +41,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/EnumDetailPage.vue`
 - **角色**：页面
-- **作用**：路由页面 EnumDetailPage，由 frontend/src/router 挂载。
+- **作用**：枚举详情编辑。
 - **规模**：约 131 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -50,7 +50,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/EnumListPage.vue`
 - **角色**：页面
-- **作用**：路由页面 EnumListPage，由 frontend/src/router 挂载。
+- **作用**：枚举目录。
 - **规模**：约 75 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -59,7 +59,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/FullAutoPage.vue`
 - **角色**：页面
-- **作用**：路由页面 FullAutoPage，由 frontend/src/router 挂载。
+- **作用**：全自动执行进度和流水线。
 - **规模**：约 591 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/pipeline/PipelineFlowGraph.vue`、`project-sub/cartoon-sub/frontend/src/lib/pager.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
@@ -68,7 +68,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/LibraryPage.vue`
 - **角色**：页面
-- **作用**：路由页面 LibraryPage，由 frontend/src/router 挂载。
+- **作用**：全局资产库和 RefMod 图集。
 - **规模**：约 787 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/components/AssetThumb.vue`、`project-sub/cartoon-sub/frontend/src/components/CharacterVoiceField.vue`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`、`project-sub/cartoon-sub/frontend/src/components/workbench/AssetEntryFields.vue`、`project-sub/cartoon-sub/frontend/src/components/LibraryGallery.vue`、`project-sub/cartoon-sub/frontend/src/components/RefModPacks.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/pager.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -95,7 +95,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/PipelineMapPage.vue`
 - **角色**：页面
-- **作用**：路由页面 PipelineMapPage，由 frontend/src/router 挂载。
+- **作用**：流水线图谱。
 - **规模**：约 183 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/components/pipeline/PipelineFlowGraph.vue`、`project-sub/cartoon-sub/frontend/src/data/pipelineMap.json`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -104,7 +104,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/PipelinePage.vue`
 - **角色**：页面
-- **作用**：路由页面 PipelinePage，由 frontend/src/router 挂载。
+- **作用**：流水线节点配置。
 - **规模**：约 230 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`、`project-sub/cartoon-sub/frontend/src/utils/tableBulkDelete.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -113,7 +113,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/ProjectDetailPage.vue`
 - **角色**：页面
-- **作用**：路由页面 ProjectDetailPage，由 frontend/src/router 挂载。
+- **作用**：项目详情：快照、剧本、分镜和生成抽屉。
 - **规模**：约 110 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/index.js`、`project-sub/cartoon-sub/frontend/src/styles/project-detail.css`、`project-sub/cartoon-sub/frontend/src/components/project/SnapshotPane.vue`、`project-sub/cartoon-sub/frontend/src/components/project/ScriptChapterPane.vue`、`project-sub/cartoon-sub/frontend/src/components/project/ShotBoardPane.vue`、`project-sub/cartoon-sub/frontend/src/components/project/ProjectDialogs.vue`、`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/components/FlowSteps.vue`、`project-sub/cartoon-sub/frontend/src/components/NovelBriefPanel.vue`、`project-sub/cartoon-sub/frontend/src/components/CopyBlocks.vue`、`project-sub/cartoon-sub/frontend/src/components/StyleClassFields.vue`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`、…共 14 项
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
@@ -122,7 +122,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/ProjectEditPage.vue`
 - **角色**：页面
-- **作用**：路由页面 ProjectEditPage，由 frontend/src/router 挂载。
+- **作用**：项目剪辑页。
 - **规模**：约 411 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/components/edit/PreviewStage.vue`、`project-sub/cartoon-sub/frontend/src/components/edit/TimelineBoard.vue`、`project-sub/cartoon-sub/frontend/src/components/edit/ClipInspector.vue`、`project-sub/cartoon-sub/frontend/src/stores/editTimeline.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
@@ -149,7 +149,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/ReviewDetailPage.vue`
 - **角色**：页面
-- **作用**：路由页面 ReviewDetailPage，由 frontend/src/router 挂载。
+- **作用**：审核详情。
 - **规模**：约 33 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -158,7 +158,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/RulePage.vue`
 - **角色**：页面
-- **作用**：路由页面 RulePage，由 frontend/src/router 挂载。
+- **作用**：制作规则。
 - **规模**：约 102 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -167,7 +167,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/ShotGeneratePage.vue`
 - **角色**：页面
-- **作用**：路由页面 ShotGeneratePage，由 frontend/src/router 挂载。
+- **作用**：分镜生图、生视频和首尾帧抽屉。有图集时文生图、文生视频挂参考图。
 - **规模**：约 87 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/index.js`、`project-sub/cartoon-sub/frontend/src/styles/shot-generate.css`、`project-sub/cartoon-sub/frontend/src/components/shot/ShotVideoText.vue`、`project-sub/cartoon-sub/frontend/src/components/shot/ShotVideoImages.vue`、`project-sub/cartoon-sub/frontend/src/components/shot/ShotFrameForm.vue`、`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/project/ProjectDialogs.vue`
@@ -176,7 +176,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/ShotOutputsPage.vue`
 - **角色**：页面
-- **作用**：路由页面 ShotOutputsPage，由 frontend/src/router 挂载。
+- **作用**：单镜产物、提示词轨迹和继续生成。
 - **规模**：约 1121 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/MediaFileList.vue`、`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/components/PromptTracePanel.vue`、`project-sub/cartoon-sub/frontend/src/components/PromptDraftForm.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/taskKind.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/workbench/PreviewPane.vue`
@@ -185,7 +185,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/SkillPromptsPage.vue`
 - **角色**：页面
-- **作用**：路由页面 SkillPromptsPage，由 frontend/src/router 挂载。
+- **作用**：Skill 提示词模板。
 - **规模**：约 202 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/components/VideoWithRate.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -194,7 +194,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/TemplateDetailPage.vue`
 - **角色**：页面
-- **作用**：路由页面 TemplateDetailPage，由 frontend/src/router 挂载。
+- **作用**：项目模板详情。
 - **规模**：约 36 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -203,7 +203,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/TemplateListPage.vue`
 - **角色**：页面
-- **作用**：路由页面 TemplateListPage，由 frontend/src/router 挂载。
+- **作用**：项目模板列表。
 - **规模**：约 248 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`、`project-sub/cartoon-sub/frontend/src/components/StyleClassFields.vue`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`、`project-sub/cartoon-sub/frontend/src/utils/visualStyles.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
@@ -221,7 +221,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/VoiceTrackPage.vue`
 - **角色**：页面
-- **作用**：路由页面 VoiceTrackPage，由 frontend/src/router 挂载。
+- **作用**：音轨库。
 - **规模**：约 257 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/lib/pager.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`

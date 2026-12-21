@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/deploy/bin
+ams-cartoon 命令入口。
 
 上级索引：[project-sub/cartoon-sub/deploy](../deploy.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/deploy/bin/ams-cartoon.mjs`
 - **角色**：部署
-- **作用**：部署：ams-cartoon.mjs
+- **作用**：ams-cartoon CLI 入口，转给 deploy/scripts/run.mjs。
 - **规模**：约 17 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）

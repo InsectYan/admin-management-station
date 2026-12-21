@@ -6,6 +6,7 @@ import { useRegionLoad } from '../../lib/useRegionLoad.js';
 import { collapseFrameStyle } from '../../lib/framePrompt.js';
 import { h3ImageSizeOptions } from '../../lib/h3ImageSize.js';
 import { defaultRefNames } from '../../lib/sceneMaster.js';
+import { takesImageGallery, takesVideoGallery } from '../../lib/galleryRefs.js';
 
 export function installShotGeneratePart1(box) {
   const { props } = box;
@@ -81,6 +82,7 @@ export function installShotGeneratePart1(box) {
   const frameEditWorkflows = computed(() => imageWorkflows.value.filter(item => String(item.name || '').includes('图生图')));
   const frameWorkflow = computed(() => imageWorkflows.value.find(item => item.id === frameWorkflowId.value) || null);
   const frameWorkflowIsEdit = computed(() => String(frameWorkflow.value?.name || '').includes('图生图'));
+  const frameWorkflowTakesGallery = computed(() => takesImageGallery(frameWorkflow.value));
   const frameH3 = computed(() => /minimax/i.test(String(frameWorkflow.value?.name || '')));
   const frameSizeOptions = computed(() => h3ImageSizeOptions(
     frameWidth.value,
@@ -105,6 +107,9 @@ export function installShotGeneratePart1(box) {
     item.kind === 'character' && !item.disabled && String(item.voice_key || '').trim()
   )));
   const needsRefmod = computed(() => String(selected.value?.name || '').includes('[RefMod]'));
+  const usesGallery = computed(() => (
+    media.value === 'video' ? takesVideoGallery(selected.value) : takesImageGallery(selected.value)
+  ));
   const visualAssets = computed(() => projectAssets.value.filter(item => [ 'character', 'scene', 'prop' ].includes(item.kind) && !item.disabled));
   const assetGroups = computed(() => [
     { kind: 'character', label: '角色', items: visualAssets.value.filter(item => item.kind === 'character') },
@@ -350,7 +355,7 @@ export function installShotGeneratePart1(box) {
     const base = box.composeCondition(
       conditionAssets.value,
       activePrompt.value,
-      (media.value === 'video' && needsRefmod.value) || (media.value === 'image' && /图生图/.test(String((choices.value || []).find(item => item.id === workflowId.value)?.name || ''))),
+      usesGallery.value,
       packs.value,
       media.value === 'video',
     );
@@ -565,6 +570,7 @@ export function installShotGeneratePart1(box) {
   box.frameEditWorkflows = frameEditWorkflows;
   box.frameWorkflow = frameWorkflow;
   box.frameWorkflowIsEdit = frameWorkflowIsEdit;
+  box.frameWorkflowTakesGallery = frameWorkflowTakesGallery;
   box.frameH3 = frameH3;
   box.frameSizeOptions = frameSizeOptions;
   box.frameSizeChoice = frameSizeChoice;
@@ -575,6 +581,7 @@ export function installShotGeneratePart1(box) {
   box.voicePicks = voicePicks;
   box.voicedCharacters = voicedCharacters;
   box.needsRefmod = needsRefmod;
+  box.usesGallery = usesGallery;
   box.visualAssets = visualAssets;
   box.assetGroups = assetGroups;
   box.linkedVoices = linkedVoices;

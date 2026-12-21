@@ -3,6 +3,7 @@ import { ElMessage } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { collapseFrameStyle, referenceUseLine, withReferenceUse } from '../../lib/framePrompt.js';
 import { defaultRefNames } from '../../lib/sceneMaster.js';
+import { imageGalleryCap, takesImageGallery } from '../../lib/galleryRefs.js';
 
 export function installShotGeneratePart3(box) {
   const { savingAssets, shotId, frameWorkflowId, frameStartText, frameEndText, imageWorkflowId, projectStyle, slots, frameRefPicks, imageFrame, packOf, frameAssetIds, frameWidth, frameHeight, frameAssetTouched, frameUsedAssets, packFileUrl, frameWorkflow, framePrompt, projectAssets, cardFact, pictureLock, stageLineText, imageWorkflows, frameEditWorkflows, frameTextWorkflows, shot, frameH3, frameSizeOptions, frameSeedField, frameSeed, generating, frameJobTarget, jobKind, frameResults, jobLive, publishRunning, jobPercent, jobMax, jobNote, projectKey, promptText, negativeText, stagePayload, adoptFrameOutput, beginPoll, isStop, formTab, workflowId, needsRefmod, picturePlan, files, media, activePrompt, durationSec, shotSizes, cameraMoves, rollSeed, submitKind, mentionedAssets, assetIds, selected, audioSlots, voicePicks, refmodFilesPayload, faceRefine, pickDefault, resetFiles, contracts, videoWorkflowId, readOnly, assetKey, scheduleAssetSave, syncFrameAssets, visualAssets, ensureList, load, stopPoll, emit } = box;
@@ -28,11 +29,7 @@ export function installShotGeneratePart3(box) {
     }
   }
   function frameRefCap(workflow) {
-    const slots = (workflow?.images || []).filter(slot => slot.role === 'reference' || slot.role === 'image');
-    if (!slots.length) return 0;
-    const expanded = slots.find(slot => slot.expand && Number(slot.limit) > 1);
-    if (expanded) return Number(expanded.limit);
-    return slots.reduce((sum, slot) => sum + (Number(slot.limit) > 0 ? Number(slot.limit) : 1), 0);
+    return imageGalleryCap(workflow);
   }
   function frameAssetLabel(asset) {
     const kind = asset.kind === 'scene' ? '场景' : (asset.kind === 'prop' ? '道具' : '人物');
@@ -123,7 +120,7 @@ export function installShotGeneratePart3(box) {
     }).filter(Boolean);
   });
   function frameRefsFor(workflow) {
-    if (!String(workflow?.name || '').includes('图生图')) return [];
+    if (!takesImageGallery(workflow)) return [];
     const cap = frameRefCap(workflow);
     if (!cap) return [];
     const rows = [];

@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/database/tables
+表说明和可选种子数据。
 
 上级索引：[project-sub/cartoon-sub/database](../database.md)
 

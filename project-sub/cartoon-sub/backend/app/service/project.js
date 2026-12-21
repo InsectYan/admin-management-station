@@ -2718,7 +2718,8 @@ class ProjectService extends Service {
       : [];
     const sidePicks = frameForm[side === 'end' ? 'end_refmods' : 'start_refmods'] || {};
     let referenceIds = sideAssets.slice();
-    if (!referenceIds.length && /图生图/.test(workflow.name || '')) {
+    const { takesImageGallery } = require('../lib/galleryRefs');
+    if (!referenceIds.length && takesImageGallery(workflow)) {
       const assets = await this.ctx.model.Asset.findAll({
         where: { project_id: project.id, disabled: false, kind: [ 'character', 'scene', 'prop' ] },
       });

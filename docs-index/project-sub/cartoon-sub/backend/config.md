@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/backend/config
+Egg 默认配置、中间件顺序、数据库和预检地址。
 
 上级索引：[project-sub/cartoon-sub/backend](../backend.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/config/config.default.js`
 - **角色**：源文件
-- **作用**：源文件：config.default.js
+- **作用**：BFF 默认配置：端口、Postgres、预检、ComfyUI、运维和 Agent 地址。
 - **规模**：约 89 行
 - **引用了**：`project-sub/cartoon-sub/backend/app/lib/httpError.js`
 - **被引用**：无（或仅被框架按约定加载）
@@ -23,7 +23,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/config/plugin.js`
 - **角色**：源文件
-- **作用**：源文件：plugin.js
+- **作用**：启用 sequelize、cors、jwt 插件。
 - **规模**：约 6 行
 - **导出**：`sequelize`、`cors`、`jwt`
 - **引用了**：无（或仅被框架按约定加载）

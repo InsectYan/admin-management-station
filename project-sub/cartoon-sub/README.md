@@ -46,3 +46,28 @@ cd menu-master/deploy && ams-main local
 | `ams-cartoon local:infra` | 仅 Postgres |
 | `ams-cartoon local:reset` | 清库重建 |
 | `ams-cartoon local:down` | 停止本栈 |
+
+## 开发规范（必读）
+
+迭代开发须遵守 monorepo 规则：
+
+| 规则 | 说明 |
+|------|------|
+| [subapp-development.mdc](../../.cursor/rules/subapp-development.mdc) | 变更登记、DB 联动、docs 同步 |
+| [subapp-onboarding.mdc](../../.cursor/rules/subapp-onboarding.mdc) | Qiankun 接入 |
+| [database-schema-sync.mdc](../../.cursor/rules/database-schema-sync.mdc) | 启动 Schema 同步 |
+
+### 本应用文档
+
+| 文档 | 路径 |
+|------|------|
+| 架构与流程图 | `docs/架构关系图.md` |
+| 评分与后续计划 | `docs/项目评分与后续计划.md` |
+| 变更记录 | `docs/变更记录.md` |
+
+### 数据库 CLI（ams-cartoon）
+
+| 命令 | 作用 |
+|------|------|
+| `ams-cartoon local` | 拉起 Postgres、API 和前端 |
+| `ams-cartoon local:reset` | 清库重建 |

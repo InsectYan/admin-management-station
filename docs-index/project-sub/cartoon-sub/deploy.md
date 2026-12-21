@@ -12,9 +12,9 @@ docker-compose 与 ams-* CLI。
 
 | 子目录 | 索引 | 说明 |
 |--------|------|------|
-| `bin/` | [bin.md](./deploy/bin.md) | 目录 project-sub/cartoon-sub/deploy/bin |
-| `config/` | [config.md](./deploy/config.md) | 目录 project-sub/cartoon-sub/deploy/config |
-| `scripts/` | [scripts.md](./deploy/scripts.md) | 目录 project-sub/cartoon-sub/deploy/scripts |
+| `bin/` | [bin.md](./deploy/bin.md) | ams-cartoon 命令入口。 |
+| `config/` | [config.md](./deploy/config.md) | 本地和容器环境变量。 |
+| `scripts/` | [scripts.md](./deploy/scripts.md) | 启动、停栈、数据库同步和种子脚本。 |
 
 ## 本目录文件
 

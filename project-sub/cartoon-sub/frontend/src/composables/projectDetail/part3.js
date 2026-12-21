@@ -4,6 +4,7 @@ import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { clearLlmPin, pinLlmSession } from '../../utils/llmProfileSession.js';
 import { isLocalType, supportsAv, TOPIC_OPTIONS, topicsOfProject } from '../../lib/contentTypes.js';
 import { h3ImageSizeOptions } from '../../lib/h3ImageSize.js';
+import { imageGalleryCap } from '../../lib/galleryRefs.js';
 import { fitDurationSec, promptCoveredMs } from '../../lib/promptDuration.js';
 
 export function installProjectDetailPart3(box) {
@@ -449,11 +450,7 @@ export function installProjectDetailPart3(box) {
   const fullAutoTextWorkflows = computed(() => fullAutoWorkflows.value.filter(row => !/图生图/.test(row.name || '')));
   const fullAutoEditWorkflows = computed(() => fullAutoWorkflows.value.filter(row => /图生图/.test(row.name || '')));
   function referenceCap(row) {
-    const slots = (row?.images || []).filter(slot => slot.role === 'reference' || slot.role === 'image');
-    if (!slots.length) return 0;
-    const expanded = slots.find(slot => slot.expand && Number(slot.limit) > 1);
-    if (expanded) return Number(expanded.limit);
-    return slots.reduce((sum, slot) => sum + (Number(slot.limit) > 0 ? Number(slot.limit) : 1), 0);
+    return imageGalleryCap(row);
   }
   const fullAutoFrameRefCap = computed(() => referenceCap(fullAutoWorkflows.value.find(item => item.id === fullAutoFrameId.value)));
   const fullAutoLoading = ref(false);

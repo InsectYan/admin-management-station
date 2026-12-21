@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/backend/scripts
+后端检查脚本：Agent 联调、故事包更新和 Skill 合同。
 
 上级索引：[project-sub/cartoon-sub/backend](../backend.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/scripts/agent-linkage-smoke.js`
 - **角色**：源文件
-- **作用**：源文件：agent-linkage-smoke.js
+- **作用**：探活本 BFF、Agent Skill 列表和一次不调用模型的 invoke。
 - **规模**：约 37 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）
@@ -23,7 +23,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/scripts/rebase-plan-check.js`
 - **角色**：源文件
-- **作用**：源文件：rebase-plan-check.js
+- **作用**：断言故事包更新时保留已改台词和描述。
 - **规模**：约 19 行
 - **引用了**：`project-sub/cartoon-sub/backend/app/lib/rebasePlan.js`
 - **被引用**：无（或仅被框架按约定加载）
@@ -32,7 +32,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/scripts/skill-contract-check.js`
 - **角色**：源文件
-- **作用**：源文件：skill-contract-check.js
+- **作用**：检查漫剧 Skill 入参合同和小说写作上下文。
 - **规模**：约 79 行
 - **引用了**：`../agent-management-master/plugins/_shared/productionSource`、`../agent-management-master/plugins/cartoon-asset-skill/lib/parseStep`、`../agent-management-master/plugins/cartoon-asset-sheet-skill/lib/parseStep`、`../agent-management-master/plugins/cartoon-voice-skill/lib/parseStep`、`../agent-management-master/plugins/cartoon-review-skill/lib/parseStep`、`../agent-management-master/plugins/cartoon-script-skill`、`project-sub/novel-sub/backend/app/lib/writerContext.js`、`project-sub/novel-sub/backend/app/lib/modelFindings.js`
 - **被引用**：无（或仅被框架按约定加载）

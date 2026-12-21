@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/deploy/config
+本地和容器环境变量。
 
 上级索引：[project-sub/cartoon-sub/deploy](../deploy.md)
 

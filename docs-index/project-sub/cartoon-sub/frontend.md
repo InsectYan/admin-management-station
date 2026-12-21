@@ -12,7 +12,7 @@ Vue 3 + Vite 前端，可独立运行或被 Qiankun 加载。
 
 | 子目录 | 索引 | 说明 |
 |--------|------|------|
-| `src/` | [src.md](./frontend/src.md) | 目录 project-sub/cartoon-sub/frontend/src |
+| `src/` | [src.md](./frontend/src.md) | Vue 页面、组件、路由、样式和前端工具。 |
 
 ## 本目录文件
 
@@ -20,7 +20,7 @@ Vue 3 + Vite 前端，可独立运行或被 Qiankun 加载。
 
 - **路径**：`project-sub/cartoon-sub/frontend/index.html`
 - **角色**：源文件
-- **作用**：源文件：index.html
+- **作用**：前端 HTML 入口，挂载 `#app` 并加载 `main.js`。
 - **规模**：约 13 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）

@@ -453,6 +453,7 @@ class LibraryService extends Service {
     const created = await this.ctx.model.Asset.create(data);
     const gallery = this.parseGallery(shared.gallery_json);
     if (gallery.length) await this.writeProjectGallery(projectId, created, gallery);
+    else await this.ctx.service.refmod.ensureMasterGallery(projectId, created);
     return created;
   }
 

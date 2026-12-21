@@ -13,7 +13,7 @@ init.sql、migrations，以及可选 tables 种子。
 | 子目录 | 索引 | 说明 |
 |--------|------|------|
 | `migrations/` | [migrations.md](./database/migrations.md) | 按文件名排序执行的增量 SQL。 |
-| `tables/` | [tables.md](./database/tables.md) | 目录 project-sub/cartoon-sub/database/tables |
+| `tables/` | [tables.md](./database/tables.md) | 表说明和可选种子数据。 |
 
 ## 本目录文件
 

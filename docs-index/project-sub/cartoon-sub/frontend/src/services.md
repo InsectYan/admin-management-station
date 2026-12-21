@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-业务服务目录。
+访问本应用 BFF 的请求封装。
 
 上级索引：[project-sub/cartoon-sub/frontend/src](../src.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **角色**：前端 API 封装
-- **作用**：前端请求封装 apiConfig.js，经 apiConfig/api.js 访问本应用 BFF。
+- **作用**：解析 BFF 地址、判断是否嵌入主应用，并发送带令牌的请求。
 - **规模**：约 88 行
 - **导出**：`resolveApiBase`、`isQiankunEmbedded`、`api`、`request`
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/amsAuth.js`、`project-sub/cartoon-sub/frontend/src/utils/llmProfileSession.js`

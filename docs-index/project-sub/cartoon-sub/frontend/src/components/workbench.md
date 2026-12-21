@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-前端组件目录。
+制作工作台各步骤面板。
 
 上级索引：[project-sub/cartoon-sub/frontend/src/components](../components.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/workbench/AssetEntryFields.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 AssetEntryFields。
+- **作用**：资产名称、描述、参考图和配音字段。
 - **规模**：约 112 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/AssetImageField.vue`、`project-sub/cartoon-sub/frontend/src/components/CharacterVoiceField.vue`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/workbench/AssetPane.vue`、`project-sub/cartoon-sub/frontend/src/views/LibraryPage.vue`
@@ -23,7 +23,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/workbench/AssetPane.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 AssetPane。
+- **作用**：工作台资产页，按角色、场景、道具管理图集。
 - **规模**：约 192 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/components/RefModPacks.vue`、`project-sub/cartoon-sub/frontend/src/components/AssetThumb.vue`、`project-sub/cartoon-sub/frontend/src/components/workbench/AssetEntryFields.vue`、`project-sub/cartoon-sub/frontend/src/components/RegionLoad.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
@@ -32,7 +32,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/workbench/PreviewPane.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 PreviewPane。
+- **作用**：工作台成片预览。
 - **规模**：约 120 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/pager.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/components/ClampText.vue`、`project-sub/cartoon-sub/frontend/src/views/ShotOutputsPage.vue`、`project-sub/cartoon-sub/frontend/src/components/VideoWithRate.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
@@ -41,7 +41,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/workbench/VoicePane.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 VoicePane。
+- **作用**：工作台配音和收音。
 - **规模**：约 140 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/pager.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
@@ -50,7 +50,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/workbench/WorkbenchDialogs.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 WorkbenchDialogs。
+- **作用**：工作台对话框。
 - **规模**：约 96 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/LoadMask.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`

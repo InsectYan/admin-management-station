@@ -304,8 +304,7 @@ const PROMPT_FORM_FIELDS = [
   { key: 'genre', label: '题材', hint: '来源小说的题材。', rows: 1 },
   { key: 'genre_subcategory', label: '题材细分', hint: '来源小说的细分题材。', rows: 1 },
   { key: 'asset_facts', label: '人物卡', hint: '这一镜出场人物的年龄、性别和定性。', rows: 4 },
-  { key: 'asset_refs', label: '关联资产', hint: '这一镜关联资产的描述和场景九宫格说明。有描述用描述，没有描述用场景设定。', rows: 6 },
-  { key: 'asset_refs', label: '关联资产', hint: '这一镜关联资产的描述和场景九宫格说明。有描述用描述，没有描述用场景设定。', rows: 6 },
+  { key: 'asset_refs', label: '关联资产', hint: '生成提示词时用来定机位和物品方位。场景外观按顺序四选一：这一镜选中的图集，没有图集就用母镜头，再没有用资产描述，最后用场景设定。九宫格说明和资产描述用来写机位和物品位置。', rows: 6 },
   { key: 'prev_shot', label: '上一镜', hint: '上一镜的剧情和对白，用来接上，不要重演。', rows: 4 },
   { key: 'content_type', label: '内容类型', hint: '项目类型。只用于这次生成。', rows: 1 },
   { key: 'av_mode', label: '成人模式', hint: '填「是」或「否」。为是时才按成人内容写部位。', rows: 1 },
@@ -551,7 +550,23 @@ class DraftService extends Service {
       });
     }
     const byId = new Map(assets.map(row => [ row.id, row ]));
-    return hits.map(asset => assetPromptText(asset, asset.parent_asset_id ? byId.get(asset.parent_asset_id) : null))
+    await this.ctx.service.refmod.ensureMasterGalleries(projectId, hits);
+    const packs = hits.length
+      ? await this.ctx.model.Refmod.findAll({
+        where: { project_id: projectId, asset_id: hits.map(asset => asset.id) },
+      })
+      : [];
+    const packByAsset = new Map(packs.map(row => [ row.asset_id, this.ctx.service.refmod.present(row) ]));
+    const picks = shot?.id ? await this.ctx.service.refmod.storedPicks(projectId, shot.id) : null;
+    return hits.map(asset => {
+      const pack = packByAsset.get(asset.id);
+      const galleryNotes = this.ctx.service.refmod.selectedGalleryNotes(asset, pack, picks);
+      return assetPromptText(
+        asset,
+        asset.parent_asset_id ? byId.get(asset.parent_asset_id) : null,
+        { galleryNotes },
+      );
+    })
       .filter(Boolean)
       .join('\n\n');
   }

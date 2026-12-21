@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/frontend/src/utils
+画面风格分组、场景覆盖检查、批量删除确认和 LLM 会话。
 
 上级索引：[project-sub/cartoon-sub/frontend/src](../src.md)
 
@@ -24,7 +24,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/utils/sceneCoverage.js`
 - **角色**：源文件
-- **作用**：源文件：sceneCoverage.js
+- **作用**：找出剧本里还没被镜头覆盖的场景。
 - **规模**：约 53 行
 - **导出**：`uncoveredScenes`
 - **引用了**：无（或仅被框架按约定加载）
@@ -34,7 +34,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/utils/tableBulkDelete.js`
 - **角色**：源文件
-- **作用**：源文件：tableBulkDelete.js
+- **作用**：批量删除前确认勾选或全部删除。
 - **规模**：约 22 行
 - **导出**：`confirmBulkDelete`
 - **引用了**：无（或仅被框架按约定加载）
@@ -44,7 +44,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/utils/visualStyles.js`
 - **角色**：源文件
-- **作用**：源文件：visualStyles.js
+- **作用**：按分组整理画面风格，并拼出项目风格文案。
 - **规模**：约 48 行
 - **导出**：`groupVisualStyles`、`styleDisplayLabel`、`composedProjectStyle`、`composedStyleLabel`
 - **引用了**：无（或仅被框架按约定加载）

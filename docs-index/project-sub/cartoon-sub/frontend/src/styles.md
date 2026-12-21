@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/frontend/src/styles
+子应用壳层、表格页和页面样式。
 
 上级索引：[project-sub/cartoon-sub/frontend/src](../src.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/styles/base.css`
 - **角色**：源文件
-- **作用**：样式文件 base.css。
+- **作用**：基础排版和表单提示样式。
 - **规模**：约 44 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/main.js`
@@ -23,7 +23,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/styles/project-detail.css`
 - **角色**：源文件
-- **作用**：样式文件 project-detail.css。
+- **作用**：项目详情、分镜表和对话框样式。
 - **规模**：约 313 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectDetailPage.vue`
@@ -32,7 +32,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/styles/shell.css`
 - **角色**：源文件
-- **作用**：样式文件 shell.css。
+- **作用**：子应用壳层、表格占满和分页器吸底。
 - **规模**：约 466 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/main.js`
@@ -41,7 +41,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/styles/shot-generate.css`
 - **角色**：源文件
-- **作用**：样式文件 shot-generate.css。
+- **作用**：分镜生成抽屉和图集勾选样式。
 - **规模**：约 126 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ShotGeneratePage.vue`
@@ -50,7 +50,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/styles/workbench.css`
 - **角色**：源文件
-- **作用**：样式文件 workbench.css。
+- **作用**：制作工作台布局和面板样式。
 - **规模**：约 382 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`

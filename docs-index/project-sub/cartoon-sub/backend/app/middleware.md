@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/backend/app/middleware
+接口错误包装、登录会话、角色门禁和 LLM 会话。
 
 上级索引：[project-sub/cartoon-sub/backend/app](../app.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/middleware/api_error.js`
 - **角色**：中间件
-- **作用**：Egg 中间件 api_error。
+- **作用**：把接口异常写成统一 JSON。
 - **规模**：约 41 行
 - **引用了**：`project-sub/cartoon-sub/backend/app/lib/httpError.js`
 - **被引用**：无（或仅被框架按约定加载）
@@ -23,7 +23,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/middleware/llm_session.js`
 - **角色**：中间件
-- **作用**：Egg 中间件 llm_session。
+- **作用**：读取请求里的 LLM 配置和最大 token。
 - **规模**：约 22 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）
@@ -32,7 +32,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/middleware/role_gate.js`
 - **角色**：中间件
-- **作用**：Egg 中间件 role_gate。
+- **作用**：按角色限制制作和只读接口。
 - **规模**：约 87 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）
@@ -41,7 +41,7 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/middleware/session_auth.js`
 - **角色**：中间件
-- **作用**：Egg 中间件 session_auth。
+- **作用**：校验登录会话。
 - **规模**：约 44 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）

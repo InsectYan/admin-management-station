@@ -347,7 +347,7 @@ const api = inject('cartoonProjectDetail');
         </el-form-item>
         <el-form-item>
           <template #label>
-            <span class="form-field-label">首尾帧<FormTip :text="api.fullAutoFrameRefCap ? `这条图生图最多 ${api.fullAutoFrameRefCap} 张参考图。生成首尾帧时，会先补齐这一镜需要的人物和场景设定图，再按这个上限送进去，人物优先，场景占最后一格。` : (api.fullAutoFrameId ? '这条是文生图，首尾帧只按提示词生成，不使用参考图。' : '')" /></span>
+            <span class="form-field-label">首尾帧<FormTip :text="api.fullAutoFrameRefCap ? `有图集时最多送 ${api.fullAutoFrameRefCap} 张参考图。生成首尾帧时，会先补齐这一镜需要的人物和场景设定图，再按这个上限送进去，人物优先，场景占最后一格。没有图集时只按提示词生成。` : (api.fullAutoFrameId ? '这条工作流只按提示词生成。' : '')" /></span>
           </template>
           <el-select v-model="api.fullAutoFrameId" filterable placeholder="选择生图工作流" style="width: 100%" :loading="api.fullAutoLoading" @change="api.syncFullAutoSize('frame')">
             <el-option-group label="文生图">

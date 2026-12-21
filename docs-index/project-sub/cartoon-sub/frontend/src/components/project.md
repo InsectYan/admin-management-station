@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-前端组件目录。
+项目详情、剧本、分镜表和对话框。
 
 上级索引：[project-sub/cartoon-sub/frontend/src/components](../components.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/project/ProjectDialogs.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 ProjectDialogs。
+- **作用**：项目详情弹窗。全自动首尾帧能接参考图时，有图集就送参考图。
 - **规模**：约 481 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/formTips.js`、`project-sub/cartoon-sub/frontend/src/components/CartoonMarkdown.vue`、`project-sub/cartoon-sub/frontend/src/views/ShotGeneratePage.vue`、`project-sub/cartoon-sub/frontend/src/components/RegionLoad.vue`、`project-sub/cartoon-sub/frontend/src/components/PromptDraftForm.vue`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectDetailPage.vue`
@@ -23,7 +23,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/project/ScriptChapterPane.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 ScriptChapterPane。
+- **作用**：章节快照和剧本正文。
 - **规模**：约 233 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/pager.js`、`project-sub/cartoon-sub/frontend/src/components/CartoonMarkdown.vue`、`project-sub/cartoon-sub/frontend/src/components/ClampText.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectDetailPage.vue`
@@ -32,7 +32,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/project/ShotBoardPane.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 ShotBoardPane。
+- **作用**：分镜表、首尾帧卡片，以及打开生成抽屉。
 - **规模**：约 388 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/framePrompt.js`、`project-sub/cartoon-sub/frontend/src/lib/pager.js`、`project-sub/cartoon-sub/frontend/src/components/ClampText.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectDetailPage.vue`
@@ -41,7 +41,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/project/SnapshotPane.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 SnapshotPane。
+- **作用**：章节快照列表和钉扎。
 - **规模**：约 116 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectDetailPage.vue`

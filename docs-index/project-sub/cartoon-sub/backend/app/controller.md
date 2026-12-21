@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-HTTP 控制器目录。
+HTTP 控制器：校验入参并调用对应服务。
 
 上级索引：[project-sub/cartoon-sub/backend/app](../app.md)
 

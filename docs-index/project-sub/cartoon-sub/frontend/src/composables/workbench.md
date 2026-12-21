@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/frontend/src/composables/workbench
+制作工作台步骤、资产和预览状态。
 
 上级索引：[project-sub/cartoon-sub/frontend/src/composables](../composables.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/workbench/index.js`
 - **角色**：组合式函数
-- **作用**：前端组合式逻辑 index.js。
+- **作用**：组装工作台两段逻辑。
 - **规模**：约 8 行
 - **导出**：`installWorkbench`
 - **引用了**：`project-sub/cartoon-sub/frontend/src/composables/workbench/part1.js`、`project-sub/cartoon-sub/frontend/src/composables/workbench/part2.js`
@@ -24,7 +24,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/workbench/part1.js`
 - **角色**：组合式函数
-- **作用**：前端组合式逻辑 part1.js。
+- **作用**：工作台步骤、资产和分页状态。
 - **规模**：约 856 行
 - **导出**：`installWorkbenchPart1`
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`、`project-sub/cartoon-sub/frontend/src/lib/pager.js`
@@ -34,7 +34,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/workbench/part2.js`
 - **角色**：组合式函数
-- **作用**：前端组合式逻辑 part2.js。
+- **作用**：工作台预览、任务刷新和步骤切换。
 - **规模**：约 560 行
 - **导出**：`installWorkbenchPart2`
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/dataPulse.js`

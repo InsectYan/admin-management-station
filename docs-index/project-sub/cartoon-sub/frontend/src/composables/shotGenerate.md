@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/frontend/src/composables/shotGenerate
+分镜生成抽屉：工作流、图集参考图、首尾帧和提交。
 
 上级索引：[project-sub/cartoon-sub/frontend/src/composables](../composables.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/index.js`
 - **角色**：组合式函数
-- **作用**：前端组合式逻辑 index.js。
+- **作用**：组装分镜生成抽屉的三段逻辑。
 - **规模**：约 10 行
 - **导出**：`installShotGenerate`
 - **引用了**：`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/part1.js`、`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/part2.js`、`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/part3.js`
@@ -24,17 +24,17 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/part1.js`
 - **角色**：组合式函数
-- **作用**：前端组合式逻辑 part1.js。
-- **规模**：约 634 行
+- **作用**：分镜生成表单状态。有图集时文生图、文生视频预览会带上参考图锁定。
+- **规模**：约 641 行
 - **导出**：`installShotGeneratePart1`
-- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/lib/framePrompt.js`、`project-sub/cartoon-sub/frontend/src/lib/h3ImageSize.js`、`project-sub/cartoon-sub/frontend/src/lib/sceneMaster.js`
+- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/lib/framePrompt.js`、`project-sub/cartoon-sub/frontend/src/lib/h3ImageSize.js`、`project-sub/cartoon-sub/frontend/src/lib/sceneMaster.js`、`project-sub/cartoon-sub/frontend/src/lib/galleryRefs.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/index.js`
 
 ### `part2.js`
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/part2.js`
 - **角色**：组合式函数
-- **作用**：前端组合式逻辑 part2.js。
+- **作用**：拼提交提示词、场景外观和视频时长。
 - **规模**：约 590 行
 - **导出**：`installShotGeneratePart2`
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/promptDuration.js`、`project-sub/cartoon-sub/frontend/src/utils/visualStyles.js`、`project-sub/cartoon-sub/frontend/src/lib/sceneSpace.js`
@@ -44,10 +44,10 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/part3.js`
 - **角色**：组合式函数
-- **作用**：前端组合式逻辑 part3.js。
-- **规模**：约 468 行
+- **作用**：保存首尾帧并提交生成。文生图能接参考图时按勾选图集送图。
+- **规模**：约 465 行
 - **导出**：`installShotGeneratePart3`
-- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/framePrompt.js`、`project-sub/cartoon-sub/frontend/src/lib/sceneMaster.js`
+- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/framePrompt.js`、`project-sub/cartoon-sub/frontend/src/lib/sceneMaster.js`、`project-sub/cartoon-sub/frontend/src/lib/galleryRefs.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/index.js`
 
 ## 修改本目录时

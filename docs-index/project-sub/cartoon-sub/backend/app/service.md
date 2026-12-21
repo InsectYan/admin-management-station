@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-业务服务目录。
+业务服务：项目、生成、全自动、剪辑、素材和运维内部接口。
 
 上级索引：[project-sub/cartoon-sub/backend/app](../app.md)
 
@@ -120,9 +120,9 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/service/fullAuto.js`
 - **角色**：Service
-- **作用**：全自动流水线。
-- **规模**：约 2418 行
-- **引用了**：`project-sub/cartoon-sub/backend/app/lib/agentProxy.js`、`project-sub/cartoon-sub/backend/app/lib/activeRuns.js`、`project-sub/cartoon-sub/backend/app/lib/shotList.js`、`project-sub/cartoon-sub/backend/app/lib/mediaPaths.js`、`project-sub/cartoon-sub/backend/app/lib/assetExcerpt.js`、`project-sub/cartoon-sub/backend/app/lib/framePrompt.js`、`project-sub/cartoon-sub/backend/app/lib/assetProfile.js`、`project-sub/cartoon-sub/backend/app/lib/scriptGate.js`、`project-sub/cartoon-sub/backend/app/lib/promptDuration.js`、`project-sub/cartoon-sub/backend/app/lib/topics.js`、`project-sub/cartoon-sub/backend/app/lib/shotAssets.js`、`project-sub/cartoon-sub/backend/app/lib/dataPulse.js`、…共 30 项
+- **作用**：全自动流水线。首尾帧工作流能接参考图时，有图集就送图集。
+- **规模**：约 2419 行
+- **引用了**：`project-sub/cartoon-sub/backend/app/lib/agentProxy.js`、`project-sub/cartoon-sub/backend/app/lib/activeRuns.js`、`project-sub/cartoon-sub/backend/app/lib/shotList.js`、`project-sub/cartoon-sub/backend/app/lib/mediaPaths.js`、`project-sub/cartoon-sub/backend/app/lib/assetExcerpt.js`、`project-sub/cartoon-sub/backend/app/lib/framePrompt.js`、`project-sub/cartoon-sub/backend/app/lib/galleryRefs.js`、`project-sub/cartoon-sub/backend/app/lib/assetProfile.js`、`project-sub/cartoon-sub/backend/app/lib/scriptGate.js`、`project-sub/cartoon-sub/backend/app/lib/promptDuration.js`、`project-sub/cartoon-sub/backend/app/lib/topics.js`、`project-sub/cartoon-sub/backend/app/lib/shotAssets.js`、…共 31 项
 - **被引用**：`project-sub/cartoon-sub/backend/app.js`、`project-sub/cartoon-sub/backend/app/controller/fullAuto.js`、`project-sub/cartoon-sub/backend/app/service/autoJob.js`、`project-sub/cartoon-sub/backend/app/service/draft.js`、`project-sub/cartoon-sub/backend/app/service/generate.js`、`project-sub/cartoon-sub/backend/app/service/liveWork.js`、`project-sub/cartoon-sub/backend/app/service/project.js`
 - **对应控制器**：`project-sub/cartoon-sub/backend/app/controller/fullAuto.js`
 
@@ -130,9 +130,9 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/service/generate.js`
 - **角色**：Service
-- **作用**：出图链路：先问 precheck 依赖并 bind，再向 ComfyUI 提交，回写 cartoon_tasks / cartoon_outputs。
-- **规模**：约 2096 行
-- **引用了**：`project-sub/cartoon-sub/backend/app/lib/mediaPaths.js`、`project-sub/cartoon-sub/backend/app/lib/mediaTools.js`、`project-sub/cartoon-sub/backend/app/lib/reportAudit.js`、`project-sub/cartoon-sub/backend/app/lib/complianceCheck.js`、`project-sub/cartoon-sub/backend/app/lib/activeRuns.js`、`project-sub/cartoon-sub/backend/app/lib/usageSummary.js`、`project-sub/cartoon-sub/backend/app/lib/assetProfile.js`、`project-sub/cartoon-sub/backend/app/lib/sceneSpace.js`、`project-sub/cartoon-sub/backend/app/lib/promptDuration.js`、`project-sub/cartoon-sub/backend/app/lib/framePrompt.js`、`project-sub/cartoon-sub/backend/app/lib/cartoonMeta.js`、`project-sub/cartoon-sub/backend/app/lib/shotList.js`、…共 31 项
+- **作用**：出图链路：先问 precheck 依赖并 bind，再向 ComfyUI 提交。文生图、文生视频有图集时挂参考图。
+- **规模**：约 2128 行
+- **引用了**：`project-sub/cartoon-sub/backend/app/lib/mediaPaths.js`、`project-sub/cartoon-sub/backend/app/lib/mediaTools.js`、`project-sub/cartoon-sub/backend/app/lib/reportAudit.js`、`project-sub/cartoon-sub/backend/app/lib/complianceCheck.js`、`project-sub/cartoon-sub/backend/app/lib/activeRuns.js`、`project-sub/cartoon-sub/backend/app/lib/usageSummary.js`、`project-sub/cartoon-sub/backend/app/lib/assetProfile.js`、`project-sub/cartoon-sub/backend/app/lib/sceneSpace.js`、`project-sub/cartoon-sub/backend/app/lib/promptDuration.js`、`project-sub/cartoon-sub/backend/app/lib/framePrompt.js`、`project-sub/cartoon-sub/backend/app/lib/galleryRefs.js`、`project-sub/cartoon-sub/backend/app/lib/cartoonMeta.js`、…共 32 项
 - **被引用**：`project-sub/cartoon-sub/backend/app.js`、`project-sub/cartoon-sub/backend/app/controller/project.js`、`project-sub/cartoon-sub/backend/app/service/autoJob.js`、`project-sub/cartoon-sub/backend/app/service/director.js`、`project-sub/cartoon-sub/backend/app/service/fullAuto.js`、`project-sub/cartoon-sub/backend/app/service/liveWork.js`、`project-sub/cartoon-sub/backend/app/service/localQueue.js`、`project-sub/cartoon-sub/backend/app/service/ops_internal.js`、`project-sub/cartoon-sub/backend/app/service/project.js`
 
 ### `library.js`
@@ -188,8 +188,8 @@
 - **路径**：`project-sub/cartoon-sub/backend/app/service/project.js`
 - **角色**：Service
 - **作用**：项目、导入小说快照、分镜与资产主流程。
-- **规模**：约 3252 行
-- **引用了**：`project-sub/cartoon-sub/backend/app/lib/mediaPaths.js`、`project-sub/cartoon-sub/backend/app/lib/sceneSpace.js`、`project-sub/cartoon-sub/backend/app/lib/cartoonMeta.js`、`project-sub/cartoon-sub/backend/app/lib/rebasePlan.js`、`project-sub/cartoon-sub/backend/app/lib/reportAudit.js`、`project-sub/cartoon-sub/backend/app/lib/videoTemplates.js`、`project-sub/cartoon-sub/backend/app/lib/shotAssets.js`、`project-sub/cartoon-sub/backend/app/lib/rosterNames.js`、`project-sub/cartoon-sub/backend/app/lib/assetProfile.js`、`project-sub/cartoon-sub/backend/app/lib/promptText.js`、`project-sub/cartoon-sub/backend/app/lib/framePrompt.js`、`project-sub/cartoon-sub/backend/app/lib/promptDuration.js`、…共 46 项
+- **规模**：约 3253 行
+- **引用了**：`project-sub/cartoon-sub/backend/app/lib/mediaPaths.js`、`project-sub/cartoon-sub/backend/app/lib/sceneSpace.js`、`project-sub/cartoon-sub/backend/app/lib/cartoonMeta.js`、`project-sub/cartoon-sub/backend/app/lib/rebasePlan.js`、`project-sub/cartoon-sub/backend/app/lib/reportAudit.js`、`project-sub/cartoon-sub/backend/app/lib/videoTemplates.js`、`project-sub/cartoon-sub/backend/app/lib/shotAssets.js`、`project-sub/cartoon-sub/backend/app/lib/rosterNames.js`、`project-sub/cartoon-sub/backend/app/lib/assetProfile.js`、`project-sub/cartoon-sub/backend/app/lib/promptText.js`、`project-sub/cartoon-sub/backend/app/lib/framePrompt.js`、`project-sub/cartoon-sub/backend/app/lib/galleryRefs.js`、…共 47 项
 - **被引用**：`project-sub/cartoon-sub/backend/app/controller/project.js`、`project-sub/cartoon-sub/backend/app/service/batch.js`、`project-sub/cartoon-sub/backend/app/service/caption.js`、`project-sub/cartoon-sub/backend/app/service/customNode.js`、`project-sub/cartoon-sub/backend/app/service/draft.js`、`project-sub/cartoon-sub/backend/app/service/fullAuto.js`、`project-sub/cartoon-sub/backend/app/service/generate.js`、`project-sub/cartoon-sub/backend/app/service/library.js`、`project-sub/cartoon-sub/backend/app/service/review.js`、`project-sub/cartoon-sub/backend/app/service/skillSuggest.js`
 - **对应控制器**：`project-sub/cartoon-sub/backend/app/controller/project.js`
 

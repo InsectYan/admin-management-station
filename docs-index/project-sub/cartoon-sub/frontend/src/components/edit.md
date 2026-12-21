@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-前端组件目录。
+剪辑时间线、素材和预览。
 
 上级索引：[project-sub/cartoon-sub/frontend/src/components](../components.md)
 
@@ -14,7 +14,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/edit/ClipInspector.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 ClipInspector。
+- **作用**：剪辑片段属性。
 - **规模**：约 118 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/stores/editTimeline.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectEditPage.vue`
@@ -23,7 +23,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/edit/PreviewStage.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 PreviewStage。
+- **作用**：剪辑预览舞台。
 - **规模**：约 187 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/stores/editTimeline.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/components/PlaybackRate.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectEditPage.vue`
@@ -32,7 +32,7 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/edit/TimelineBoard.vue`
 - **角色**：前端组件
-- **作用**：可复用界面组件 TimelineBoard。
+- **作用**：剪辑时间线。
 - **规模**：约 239 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/stores/editTimeline.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ProjectEditPage.vue`

@@ -2125,15 +2125,13 @@ class FullAutoService extends Service {
   }
 
   referenceCap(choice) {
-    const slots = this.referenceSlots(choice);
-    if (!slots.length) return 0;
-    const expanded = slots.find(slot => slot.expand && Number(slot.limit) > 1);
-    if (expanded) return Number(expanded.limit);
-    return slots.reduce((sum, slot) => sum + (Number(slot.limit) > 0 ? Number(slot.limit) : 1), 0);
+    const { imageGalleryCap } = require('../lib/galleryRefs');
+    return imageGalleryCap(choice);
   }
 
   async frameReferenceAssets(run, shot, choice, target, frameText) {
-    if (!/图生图/.test(choice?.name || '')) return [];
+    const { takesImageGallery } = require('../lib/galleryRefs');
+    if (!takesImageGallery(choice)) return [];
     const form = shot.frame_form && typeof shot.frame_form === 'object' ? shot.frame_form : {};
     const saved = Array.isArray(form[target === 'end' ? 'end_assets' : 'start_assets'])
       ? form[target === 'end' ? 'end_assets' : 'start_assets'].map(id => Number(id)).filter(id => id > 0)
@@ -2158,7 +2156,10 @@ class FullAutoService extends Service {
     }
     const label = target === 'end' ? '尾帧' : '首帧';
     if (!ordered.length) {
-      throw new Error(`${shot.shot_code || shot.id} ${label}提示词里没有点到可送 RefMod 的人物、场景或道具`);
+      if (/图生图/.test(choice?.name || '')) {
+        throw new Error(`${shot.shot_code || shot.id} ${label}提示词里没有点到可送 RefMod 的人物、场景或道具`);
+      }
+      return [];
     }
     await this.pushLog(run, 'video', `${shot.shot_code || shot.id} ${label}使用 RefMod 图集：${ordered.map(asset => asset.name).join('、')}`);
     return ordered.map(asset => asset.id);

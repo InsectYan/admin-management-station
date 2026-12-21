@@ -17,7 +17,7 @@ const api = inject('cartoonShotForm');
           </el-form-item>
           <el-form-item>
             <template #label>
-              <span class="form-field-label">工作流<FormTip :text="api.frameWorkflowIsEdit ? `图生图按图片页勾选的 RefMod 图集送图，和生视频同一套图。${api.frameRefCapText}` : (api.frameWorkflowId ? '文生图只按提示词生成，不使用参考图。' : '')" /></span>
+              <span class="form-field-label">工作流<FormTip :text="api.frameWorkflowTakesGallery ? `有图集时按图片页勾选的 RefMod 图集送参考图，和生视频同一套图。没有图集时只按提示词生成。${api.frameRefCapText}` : (api.frameWorkflowId ? '这条工作流只按提示词生成。' : '')" /></span>
             </template>
             <el-select v-model="api.frameWorkflowId" filterable placeholder="选择生图工作流" style="width: 100%">
               <el-option-group label="文生图">
@@ -87,7 +87,7 @@ const api = inject('cartoonShotForm');
           </el-form-item>
           <el-form-item>
             <template #label>
-              <span class="form-field-label">RefMod 图集<FormTip text="勾掉这一侧不用的图。生成首尾帧时按留下的图送，和生视频用的是同一套 RefMod 图集。还没选到带图集的资产时，这里不会送图。" /></span>
+              <span class="form-field-label">RefMod 图集<FormTip text="勾掉这一侧不用的图。生成首尾帧时按留下的图送，和生视频用的是同一套 RefMod 图集。没有图集时会把母镜头参考图写入图集。还没有图、也没有母镜头时，才改用描述或场景设定。" /></span>
             </template>
             <p v-if="!api.frameRefmodChoices.length" class="form-callout">先选已经绑了 RefMod 的角色或场景。</p>
             <div v-else class="cartoon-refmod-pick">

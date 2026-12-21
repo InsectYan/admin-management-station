@@ -4,7 +4,7 @@
 
 ## 目录职责
 
-目录 project-sub/cartoon-sub/backend/app
+Egg 应用代码：路由、控制器、服务、模型、中间件和工具库。
 
 上级索引：[project-sub/cartoon-sub/backend](../backend.md)
 
@@ -12,11 +12,11 @@
 
 | 子目录 | 索引 | 说明 |
 |--------|------|------|
-| `controller/` | [controller.md](./app/controller.md) | HTTP 控制器目录。 |
-| `lib/` | [lib.md](./app/lib.md) | 目录 project-sub/cartoon-sub/backend/app/lib |
-| `middleware/` | [middleware.md](./app/middleware.md) | 目录 project-sub/cartoon-sub/backend/app/middleware |
-| `model/` | [model.md](./app/model.md) | ORM 模型目录。 |
-| `service/` | [service.md](./app/service.md) | 业务服务目录。 |
+| `controller/` | [controller.md](./app/controller.md) | HTTP 控制器：校验入参并调用对应服务。 |
+| `lib/` | [lib.md](./app/lib.md) | 后端工具库，含图集参考图判断、场景外观和媒体路径。 |
+| `middleware/` | [middleware.md](./app/middleware.md) | 接口错误、登录会话、角色门禁和 LLM 会话。 |
+| `model/` | [model.md](./app/model.md) | Sequelize 模型，映射 cartoon_db 表。 |
+| `service/` | [service.md](./app/service.md) | 业务服务：项目、生成、全自动、剪辑、素材和运维内部接口。 |
 
 ## 本目录文件
 
