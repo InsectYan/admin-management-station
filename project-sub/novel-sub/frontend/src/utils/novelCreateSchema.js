@@ -5,9 +5,7 @@ export const WIZARD_STEPS = [
   { step: 4, key: 'characters', title: '人物设定' },
   { step: 5, key: 'plotline', title: '剧情线' },
   { step: 6, key: 'outline', title: '篇幅大纲' },
-  { step: 7, key: 'script', title: '剧本' },
-  { step: 8, key: 'intent', title: '叙事分镜' },
-  { step: 9, key: 'content', title: '章节目录', hint: '按大纲小节编排章节，并参考已有剧情线的节奏' },
+  { step: 7, key: 'content', title: '章节目录', hint: '按大纲小节编排章节，并参考已有剧情线的节奏' },
 ];
 
 export function wizardStepOf(key) {

@@ -118,32 +118,6 @@
           @apply="onApplyOutline"
         />
       </template>
-      <template v-else-if="stepKey === 'script'" #dock>
-        <AiFormDock
-          :scenes="SCRIPT_AI_SCENES"
-          feature-key="script"
-          session-title="剧本"
-          :novel-id="novelId"
-          :start-expanded="expandDock"
-          require-novel-id
-          :form-snapshot="outlineSnapshot"
-          :session-locked="autorunActive"
-          @apply="onApplyScript"
-        />
-      </template>
-      <template v-else-if="stepKey === 'intent'" #dock>
-        <AiFormDock
-          :scenes="INTENT_AI_SCENES"
-          feature-key="intent"
-          session-title="叙事分镜"
-          :novel-id="novelId"
-          :start-expanded="expandDock"
-          require-novel-id
-          :form-snapshot="outlineSnapshot"
-          :session-locked="autorunActive"
-          @apply="onApplyIntent"
-        />
-      </template>
       <template v-else-if="stepKey === 'content'" #dock>
         <AiFormDock
           :scenes="CONTENT_AI_SCENES"
@@ -221,16 +195,6 @@
         @change="markDirty"
         @add-volume="addOutlineVolume"
       />
-      <DetailScripts
-        v-else-if="stepKey === 'script'"
-        ref="scriptRef"
-        :novel-id="novelId"
-      />
-      <DetailIntentShots
-        v-else-if="stepKey === 'intent'"
-        ref="intentRef"
-        :novel-id="novelId"
-      />
       <template v-else-if="stepKey === 'content'">
         <AnomalyFixPanel
           v-if="route.query.anomaly"
@@ -282,10 +246,8 @@ import StepContentOrg from '../components/novel/create/StepContentOrg.vue';
 import AiFormDock from '../components/novel/ai/AiFormDock.vue';
 import AnomalyFixPanel from '../components/novel/AnomalyFixPanel.vue';
 import DetailPlotlines from '../components/novel/detail/DetailPlotlines.vue';
-import DetailScripts from '../components/novel/detail/DetailScripts.vue';
-import DetailIntentShots from '../components/novel/detail/DetailIntentShots.vue';
 import { useNovelCreateWizard } from '../composables/useNovelCreateWizard.js';
-import { BASIC_AI_SCENES, WORLD_AI_SCENES, PLOTLINE_AI_SCENES, OUTLINE_AI_SCENES, SCRIPT_AI_SCENES, INTENT_AI_SCENES, CONTENT_AI_SCENES, ORCHESTRATE_AI_SCENES, buildCharacterScenes, buildFactionScenes } from '../utils/aiScenes.js';
+import { BASIC_AI_SCENES, WORLD_AI_SCENES, PLOTLINE_AI_SCENES, OUTLINE_AI_SCENES, CONTENT_AI_SCENES, ORCHESTRATE_AI_SCENES, buildCharacterScenes, buildFactionScenes } from '../utils/aiScenes.js';
 import { wizardStepOf } from '../utils/novelCreateSchema.js';
 import { STUDIO_TAB } from '../utils/novelDetail.js';
 import { applyBasicPatch, applyWorldPatch, applyFactionPatch, applyCharacterPatch, applyOutlinePatch, applyChaptersPatch, flattenOutlineTitles } from '../utils/aiApplyPatch.js';
@@ -341,8 +303,6 @@ const {
 
 const stepKey = computed(() => stepMeta.value?.key || '');
 const plotlineRef = ref(null);
-const scriptRef = ref(null);
-const intentRef = ref(null);
 const route = useRoute();
 const router = useRouter();
 const fixBoot = ref(false);
@@ -480,8 +440,6 @@ const orchestrateSnapshot = computed(() => ({
     outline: (outlineForm.volumes || []).length > 0,
     style: Boolean(basicForm.style_preset),
     plotline: false,
-    script: false,
-    intent: false,
     content: (contentForm.chapters || []).length > 0,
     bodies: false,
   },
@@ -520,8 +478,6 @@ function onApplyContent(patch, paths = []) {
 
 async function saveOpenModule() {
   if (stepKey.value === 'plotline' && plotlineRef.value?.hasDraft?.()) return plotlineRef.value.save();
-  if (stepKey.value === 'script' && scriptRef.value?.hasDraft?.()) await scriptRef.value.save();
-  else if (stepKey.value === 'intent' && intentRef.value?.hasSuggestion?.()) await intentRef.value.writeSuggestion();
   return true;
 }
 
@@ -539,14 +495,6 @@ async function nextStep() {
 
 function onApplyPlotline(patch) {
   return plotlineRef.value?.applyFromPatch?.(patch);
-}
-
-function onApplyScript(patch) {
-  scriptRef.value?.applyFromPatch?.(patch);
-}
-
-function onApplyIntent(patch) {
-  intentRef.value?.applyFromPatch?.(patch);
 }
 
 async function onApplyPlan(_patch, _paths, meta = {}) {

@@ -224,10 +224,10 @@ export function fetchPackageDiff(id, from, to) {
   return request(`/novels/${id}/packages/diff?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
 }
 
-export function publishStoryPackage(id, chapterIds, scriptIds, intentIds) {
+export function publishStoryPackage(id, chapterIds) {
   return request(`/novels/${id}/packages`, {
     method: 'POST',
-    data: { chapter_ids: chapterIds, script_ids: scriptIds || [], intent_ids: intentIds || [] },
+    data: { chapter_ids: chapterIds },
   });
 }
 
@@ -305,42 +305,3 @@ export function bindChapterPlotlines(id, chapterId, plotlineIds) {
   });
 }
 
-export function fetchScripts(id) {
-  return request(`/novels/${id}/scripts`);
-}
-
-export function suggestScript(id, payload) {
-  return request(`/novels/${id}/scripts/suggest`, { method: 'POST', data: payload });
-}
-
-export function createScript(id, payload) {
-  return request(`/novels/${id}/scripts`, { method: 'POST', data: payload });
-}
-
-export function updateScript(id, scriptId, payload) {
-  return request(`/novels/${id}/scripts/${scriptId}`, { method: 'PUT', data: payload });
-}
-
-export function deleteScript(id, scriptId) {
-  return request(`/novels/${id}/scripts/${scriptId}`, { method: 'DELETE' });
-}
-
-export function fetchIntentShots(id) {
-  return request(`/novels/${id}/intent-shots`);
-}
-
-export function suggestIntentShots(id, payload) {
-  return request(`/novels/${id}/intent-shots/suggest`, { method: 'POST', data: payload });
-}
-
-export function createIntentShot(id, payload) {
-  return request(`/novels/${id}/intent-shots`, { method: 'POST', data: payload });
-}
-
-export function updateIntentShot(id, shotId, payload) {
-  return request(`/novels/${id}/intent-shots/${shotId}`, { method: 'PUT', data: payload });
-}
-
-export function deleteIntentShot(id, shotId) {
-  return request(`/novels/${id}/intent-shots/${shotId}`, { method: 'DELETE' });
-}

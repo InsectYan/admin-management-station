@@ -1,8 +1,8 @@
 'use strict';
 
-// 与前端 novelCreateSchema.WIZARD_STEPS、novelDetail.STUDIO_TAB 对齐：章节目录是第 9 步，单章开发是第 10 页。风格在基础信息里选，不再单独占一步。
-const CONTENT_STEP = 9;
-const STUDIO_TAB = 10;
+// 与前端 novelCreateSchema.WIZARD_STEPS、novelDetail.STUDIO_TAB 对齐：章节目录是第 7 步，单章开发是第 8 页。风格在基础信息里选，不再单独占一步。
+const CONTENT_STEP = 7;
+const STUDIO_TAB = 8;
 
 const PLAN_STEPS = [
   {
@@ -66,33 +66,13 @@ const PLAN_STEPS = [
     label: '大纲',
   },
   {
-    id: 't_script',
-    path: 'plan.script',
-    step: 7,
-    feature_key: 'script',
-    writer_action: 'fill_script',
-    scene: 'script',
-    depends_on: ['t_outline'],
-    label: '剧本',
-  },
-  {
-    id: 't_intent',
-    path: 'plan.intent',
-    step: 8,
-    feature_key: 'intent',
-    writer_action: 'fill_intent_shots',
-    scene: 'intent',
-    depends_on: ['t_script'],
-    label: '叙事分镜',
-  },
-  {
     id: 't_content',
     path: 'plan.content',
     step: CONTENT_STEP,
     feature_key: 'content',
     writer_action: 'fill_chapters',
     scene: 'content',
-    depends_on: ['t_intent'],
+    depends_on: ['t_outline'],
     label: '章节目录',
   },
   {
@@ -124,8 +104,6 @@ function coverageFromNovel(novel, setting = {}, extras = {}) {
     style: Boolean(String(novel?.style_preset || '').trim()),
     plotline: Number(extras.plotlineCount) > 0,
     outline: Array.isArray(setting.outline?.volumes) && setting.outline.volumes.length > 0,
-    script: Number(extras.scriptCount) > 0,
-    intent: Number(extras.intentCount) > 0,
     content: Array.isArray(setting.chapters) && setting.chapters.length > 0,
     bodies: extras.bodiesComplete === true,
   };

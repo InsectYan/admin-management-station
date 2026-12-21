@@ -78,14 +78,6 @@
           v-else-if="tabKey === 'outline'"
           :form="outlineForm"
         />
-        <DetailScripts
-          v-else-if="tabKey === 'script'"
-          :novel-id="novelId || novelMeta.id"
-        />
-        <DetailIntentShots
-          v-else-if="tabKey === 'intent'"
-          :novel-id="novelId || novelMeta.id"
-        />
         <DetailContentOrg
           v-else-if="tabKey === 'content'"
           :form="contentForm"
@@ -161,8 +153,6 @@ import DetailChapterStudio from '../components/novel/detail/DetailChapterStudio.
 import DetailReader from '../components/novel/detail/DetailReader.vue';
 import DetailStoryPackages from '../components/novel/detail/DetailStoryPackages.vue';
 import DetailPlotlines from '../components/novel/detail/DetailPlotlines.vue';
-import DetailScripts from '../components/novel/detail/DetailScripts.vue';
-import DetailIntentShots from '../components/novel/detail/DetailIntentShots.vue';
 import DetailTeam from '../components/novel/detail/DetailTeam.vue';
 import DetailGenerationRecords from '../components/novel/detail/DetailGenerationRecords.vue';
 import { useNovelDetail } from '../composables/useNovelDetail.js';

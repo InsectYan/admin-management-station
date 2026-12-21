@@ -51,8 +51,6 @@ const snapshot = {
     style: false,
     plotline: false,
     outline: false,
-    script: false,
-    intent: false,
     content: false,
     bodies: false,
   },

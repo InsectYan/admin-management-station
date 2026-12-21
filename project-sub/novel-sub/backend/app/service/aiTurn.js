@@ -147,16 +147,10 @@ class AiTurnService extends require('egg').Service {
         const meta = novel ? await this.ctx.service.novel.listChapterMeta(session.novel_id) : [];
         const bodiesComplete = Array.isArray(meta) && meta.length > 0
           && meta.every((row) => Number(row.word_count) > 0);
-        const [plotlineCount, scriptCount, intentCount] = await Promise.all([
-          this.ctx.model.Plotline.count({ where: { novel_id: session.novel_id } }),
-          this.ctx.model.StoryScript.count({ where: { novel_id: session.novel_id } }),
-          this.ctx.model.StoryIntentShot.count({ where: { novel_id: session.novel_id } }),
-        ]);
+        const plotlineCount = await this.ctx.model.Plotline.count({ where: { novel_id: session.novel_id } });
         coverage = coverageFromNovel(novel, setting || {}, {
           bodiesComplete,
           plotlineCount,
-          scriptCount,
-          intentCount,
         });
       }
       boundContext.coverage = coverage || {
@@ -167,8 +161,6 @@ class AiTurnService extends require('egg').Service {
         style: false,
         plotline: false,
         outline: false,
-        script: false,
-        intent: false,
         content: false,
         bodies: false,
       };

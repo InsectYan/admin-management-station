@@ -22,12 +22,9 @@ import {
   wizardStepOf,
 } from '../utils/novelCreateSchema.js';
 import {
-  createIntentShot,
   createNovel,
   createPlotline,
-  createScript,
   fetchNovel,
-  fetchScripts,
   saveNovelStyle,
   updateNovel,
   updateNovelSetting,
@@ -263,12 +260,6 @@ export function useNovelCreateWizard() {
     syncQuery({ step: String(n), ai: '1' });
   }
 
-  function characterIdByName(name) {
-    const key = String(name || '').trim();
-    const hit = characters.value.find((row) => row.name === key || String(row.id) === key);
-    return hit?.id ? String(hit.id) : '';
-  }
-
   async function applyDispatchPatch(featureKey, patch) {
     if (!patch || typeof patch !== 'object') return;
     if (featureKey === 'basic') applyBasicPatch(basicForm, patch);
@@ -289,29 +280,6 @@ export function useNovelCreateWizard() {
           status: row.status,
           summary: row.summary || '',
           events: [],
-        });
-      }
-    } else if (featureKey === 'script' && novelId.value && patch.script?.scenes?.length) {
-      await createScript(novelId.value, {
-        title: patch.script.title || '大纲剧本',
-        variant: patch.script.variant || 'comic',
-        chapter_ids: [],
-        scenes: patch.script.scenes,
-      });
-    } else if (featureKey === 'intent' && novelId.value) {
-      const scripts = await fetchScripts(novelId.value);
-      const scriptId = scripts?.[0]?.id || null;
-      for (const row of patch.intent_shots || []) {
-        const names = Array.isArray(row.characters) ? row.characters : [];
-        await createIntentShot(novelId.value, {
-          script_id: scriptId,
-          sort_order: row.sort_order,
-          scene_order: row.scene_order,
-          intent: row.intent,
-          dialogue: row.dialogue,
-          emotion: row.emotion,
-          location: row.location,
-          character_ids: names.map(characterIdByName).filter(Boolean),
         });
       }
     }

@@ -16,8 +16,6 @@ const {
   PLAN_FIELDS,
   STYLE_FIELDS,
   PLOTLINE_FIELDS,
-  SCRIPT_FIELDS,
-  INTENT_FIELDS,
 } = require('./aiPatchSanitize');
 
 function step(skill, action, extra = {}) {
@@ -160,19 +158,6 @@ const REGISTRY = {
     default_target_fields: [...PLOTLINE_FIELDS],
     require_novel_id: true,
   },
-  script: {
-    pipeline: [step(WRITER, 'fill_script')],
-    feature_key: 'script',
-    default_target_fields: [...SCRIPT_FIELDS],
-    require_novel_id: true,
-  },
-  intent: {
-    pipeline: [step(WRITER, 'fill_intent_shots')],
-    feature_key: 'intent',
-    default_target_fields: [...INTENT_FIELDS],
-    require_novel_id: true,
-  },
-
   outline: {
     pipeline: [
       step(BRAINSTORM, 'ideate', { focus: 'plot' }),
@@ -275,16 +260,6 @@ const REGISTRY = {
     default_target_fields: [...PLAN_FIELDS],
   },
   'orchestrate.outline': {
-    pipeline: [step(ORCHESTRATOR, 'plan')],
-    feature_key: 'orchestrate',
-    default_target_fields: [...PLAN_FIELDS],
-  },
-  'orchestrate.script': {
-    pipeline: [step(ORCHESTRATOR, 'plan')],
-    feature_key: 'orchestrate',
-    default_target_fields: [...PLAN_FIELDS],
-  },
-  'orchestrate.intent': {
     pipeline: [step(ORCHESTRATOR, 'plan')],
     feature_key: 'orchestrate',
     default_target_fields: [...PLAN_FIELDS],

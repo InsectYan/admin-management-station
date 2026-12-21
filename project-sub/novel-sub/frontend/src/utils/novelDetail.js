@@ -126,10 +126,6 @@ export function tabFilled(tabKey, {
       return Boolean(story?.plotline);
     case 'outline':
       return Boolean(outlineForm?.volumes?.length);
-    case 'script':
-      return Boolean(story?.script);
-    case 'intent':
-      return Boolean(story?.intent);
     case 'content':
       return Boolean(contentForm?.chapters?.length);
     case 'chapter':

@@ -270,26 +270,6 @@ export const PLOTLINE_AI_SCENES = [
   },
 ];
 
-export const SCRIPT_AI_SCENES = [
-  {
-    id: 'script',
-    title: '剧本',
-    icon: 'Film',
-    scene: 'script',
-    placeholder: '按大纲、人物和剧情线写场次，先不等正文…',
-  },
-];
-
-export const INTENT_AI_SCENES = [
-  {
-    id: 'intent',
-    title: '叙事分镜',
-    icon: 'Picture',
-    scene: 'intent',
-    placeholder: '按剧本场次整理意图、台词、情绪和人物…',
-  },
-];
-
 export const OUTLINE_AI_SCENES = [
   {
     id: 'outline',
@@ -429,31 +409,13 @@ export const ORCHESTRATE_AI_SCENES = [
         placeholder: '剧情线齐了再拆大纲…',
       },
       {
-        id: 'plan-script',
-        title: '剧本',
-        icon: 'Film',
-        scene: 'orchestrate.script',
-        path: 'tasks',
-        taskPath: 'plan.script',
-        placeholder: '大纲齐了再写剧本…',
-      },
-      {
-        id: 'plan-intent',
-        title: '叙事分镜',
-        icon: 'Picture',
-        scene: 'orchestrate.intent',
-        path: 'tasks',
-        taskPath: 'plan.intent',
-        placeholder: '剧本齐了再拆叙事分镜…',
-      },
-      {
         id: 'plan-content',
         title: '章节',
         icon: 'CollectionTag',
         scene: 'orchestrate.content',
         path: 'tasks',
         taskPath: 'plan.content',
-        placeholder: '叙事分镜齐了再拆章节目录…',
+        placeholder: '大纲齐了再拆章节目录…',
       },
       {
         id: 'plan-bodies',

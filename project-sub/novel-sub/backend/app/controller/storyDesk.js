@@ -33,7 +33,7 @@ class StoryDeskController extends Controller {
   async publish() {
     try {
       const body = this.ctx.request.body || {};
-      ok(this.ctx, await this.ctx.service.storyDesk.publish(this.ctx.params.id, body.chapter_ids, body.script_ids, body.intent_ids));
+      ok(this.ctx, await this.ctx.service.storyDesk.publish(this.ctx.params.id, body.chapter_ids));
     } catch (err) {
       fail(this.ctx, err);
     }
@@ -110,88 +110,6 @@ class StoryDeskController extends Controller {
     try {
       const ids = (this.ctx.request.body || {}).plotline_ids;
       ok(this.ctx, await this.ctx.service.storyDesk.bindChapterPlotlines(this.ctx.params.id, this.ctx.params.chapterId, ids));
-    } catch (err) {
-      fail(this.ctx, err);
-    }
-  }
-
-  async listScripts() {
-    try {
-      ok(this.ctx, await this.ctx.service.storyDesk.listScripts(this.ctx.params.id));
-    } catch (err) {
-      fail(this.ctx, err);
-    }
-  }
-
-  async suggestScript() {
-    try {
-      ok(this.ctx, await this.ctx.service.storyDesk.suggestScript(this.ctx.params.id, this.ctx.request.body || {}));
-    } catch (err) {
-      fail(this.ctx, err);
-    }
-  }
-
-  async createScript() {
-    try {
-      ok(this.ctx, await this.ctx.service.storyDesk.saveScript(this.ctx.params.id, null, this.ctx.request.body || {}));
-    } catch (err) {
-      fail(this.ctx, err);
-    }
-  }
-
-  async updateScript() {
-    try {
-      ok(this.ctx, await this.ctx.service.storyDesk.saveScript(this.ctx.params.id, this.ctx.params.scriptId, this.ctx.request.body || {}));
-    } catch (err) {
-      fail(this.ctx, err);
-    }
-  }
-
-  async removeScript() {
-    try {
-      await this.ctx.service.storyDesk.removeScript(this.ctx.params.id, this.ctx.params.scriptId);
-      ok(this.ctx, null);
-    } catch (err) {
-      fail(this.ctx, err);
-    }
-  }
-
-  async listIntentShots() {
-    try {
-      ok(this.ctx, await this.ctx.service.storyDesk.listIntentShots(this.ctx.params.id));
-    } catch (err) {
-      fail(this.ctx, err);
-    }
-  }
-
-  async suggestIntentShots() {
-    try {
-      ok(this.ctx, await this.ctx.service.storyDesk.suggestIntentShots(this.ctx.params.id, this.ctx.request.body || {}));
-    } catch (err) {
-      fail(this.ctx, err);
-    }
-  }
-
-  async createIntentShot() {
-    try {
-      ok(this.ctx, await this.ctx.service.storyDesk.saveIntentShot(this.ctx.params.id, null, this.ctx.request.body || {}));
-    } catch (err) {
-      fail(this.ctx, err);
-    }
-  }
-
-  async updateIntentShot() {
-    try {
-      ok(this.ctx, await this.ctx.service.storyDesk.saveIntentShot(this.ctx.params.id, this.ctx.params.shotId, this.ctx.request.body || {}));
-    } catch (err) {
-      fail(this.ctx, err);
-    }
-  }
-
-  async removeIntentShot() {
-    try {
-      await this.ctx.service.storyDesk.removeIntentShot(this.ctx.params.id, this.ctx.params.shotId);
-      ok(this.ctx, null);
     } catch (err) {
       fail(this.ctx, err);
     }

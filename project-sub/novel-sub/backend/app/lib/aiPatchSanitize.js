@@ -47,8 +47,6 @@ const GENERATABLE_FIELDS = [
   ...PLAN_FIELDS,
   ...STYLE_FIELDS,
   ...PLOTLINE_FIELDS,
-  ...SCRIPT_FIELDS,
-  ...INTENT_FIELDS,
 ];
 
 function slimCatalog(tree = {}) {

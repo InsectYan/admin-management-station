@@ -1,6 +1,6 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { fetchIntentShots, fetchNovel, fetchPlotlines, fetchScripts } from '../services/novelService.js';
+import { fetchNovel, fetchPlotlines } from '../services/novelService.js';
 import {
   createBasicInfoForm,
   createContentForm,
@@ -53,7 +53,7 @@ export function useNovelDetail() {
     contentForm,
   }));
 
-  const storyMarks = ref({ plotline: false, script: false, intent: false });
+  const storyMarks = ref({ plotline: false });
 
   const filledMap = computed(() => {
     const snapshot = {
@@ -96,18 +96,12 @@ export function useNovelDetail() {
 
   async function loadStoryMarks(id) {
     try {
-      const [lines, scripts, shots] = await Promise.all([
-        fetchPlotlines(id),
-        fetchScripts(id),
-        fetchIntentShots(id),
-      ]);
+      const lines = await fetchPlotlines(id);
       storyMarks.value = {
         plotline: (lines || []).length > 0,
-        script: (scripts || []).length > 0,
-        intent: (shots || []).length > 0,
       };
     } catch {
-      storyMarks.value = { plotline: false, script: false, intent: false };
+      storyMarks.value = { plotline: false };
     }
   }
 

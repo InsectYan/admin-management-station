@@ -49,18 +49,6 @@
         <el-table-column prop="word_count" label="字数" width="90" />
         <el-table-column prop="release_label" label="状态" width="140" />
       </el-table>
-      <div v-if="scripts.length" class="novel-story-desk__scripts">
-        <p class="novel-story-desk__hint">可选一份或多份剧本放进这个版本。不选则故事包只有正文。</p>
-        <el-checkbox-group v-model="scriptIds">
-          <el-checkbox v-for="script in scripts" :key="script.id" :label="script.id">{{ script.title }}</el-checkbox>
-        </el-checkbox-group>
-      </div>
-      <div v-if="intents.length" class="novel-story-desk__scripts">
-        <p class="novel-story-desk__hint">可选叙事分镜。它必须和所选剧本一起发布。</p>
-        <el-checkbox-group v-model="intentIds">
-          <el-checkbox v-for="shot in intents" :key="shot.id" :label="shot.id">{{ shot.intent || shot.dialogue || `分镜 ${shot.id}` }}</el-checkbox>
-        </el-checkbox-group>
-      </div>
       <el-alert v-for="item in desk.issues" :key="item.id" :title="item.message" :type="item.level === 'block' ? 'error' : 'warning'" show-icon :closable="false" />
       <h4>已发布版本</h4>
       <el-empty v-if="!desk.versions.length" description="还没有故事包" />
@@ -73,13 +61,11 @@
           <el-option v-for="item in desk.versions" :key="`to-${item.version}`" :label="`v${item.version}`" :value="item.version" />
         </el-select>
         <el-button :loading="comparing" style="margin-left: 8px" @click="compare">对比</el-button>
-        <p v-if="diffResult && !diffResult.chapters.length && !diffResult.scripts.length && !diffResult.intent_shots.length">这两个版本的章节、剧本和分镜一致。</p>
+        <p v-if="diffResult && !diffResult.chapters.length">这两个版本的章节一致。</p>
         <p v-for="item in diffResult?.chapters || []" :key="item.chapter_id">章节 {{ item.title }} · {{ changeLabel(item.change) }}<span v-if="item.before"> · {{ item.before }} → {{ item.after }}</span></p>
-        <p v-for="item in diffResult?.scripts || []" :key="`script-${item.id}`">剧本 {{ item.title }} · {{ changeLabel(item.change) }}</p>
-        <p v-for="item in diffResult?.intent_shots || []" :key="`intent-${item.id}`">分镜 {{ item.title }} · {{ changeLabel(item.change) }}</p>
       </div>
       <div v-for="item in desk.versions" :key="item.version" class="novel-story-desk__version">
-        <span>v{{ item.version }} · {{ item.published_at }} · {{ item.chapters.length }} 章<span v-if="item.scripts"> · {{ item.scripts }} 份剧本</span><span v-if="item.intent_shots"> · {{ item.intent_shots }} 条分镜</span></span>
+        <span>v{{ item.version }} · {{ item.published_at }} · {{ item.chapters.length }} 章</span>
         <el-button link type="primary" @click="download(item.version, 'md')">Markdown</el-button>
         <el-button link type="primary" @click="download(item.version, 'txt')">TXT</el-button>
         <el-button link type="primary" @click="download(item.version, 'doc')">Word</el-button>
@@ -120,8 +106,6 @@ import {
   fetchPackageDiff,
   fetchStoryDesk,
   fetchStoryPackage,
-  fetchScripts,
-  fetchIntentShots,
   publishStoryPackage,
   recordStoryExport,
   rejectPromotion,
@@ -146,10 +130,6 @@ const desk = reactive({
 const term = reactive({ name: '', aliases: '', category: 'term' });
 const selected = ref([]);
 const pickedTerms = ref([]);
-const scripts = ref([]);
-const scriptIds = ref([]);
-const intents = ref([]);
-const intentIds = ref([]);
 const fromVersion = ref(null);
 const toVersion = ref(null);
 const diffResult = ref(null);
@@ -176,11 +156,7 @@ function onSelect(rows) {
   selected.value = rows;
 }
 async function load() {
-  const [data, scriptList, intentList] = await Promise.all([
-    fetchStoryDesk(props.novelId),
-    fetchScripts(props.novelId).catch(() => []),
-    fetchIntentShots(props.novelId).catch(() => []),
-  ]);
+  const data = await fetchStoryDesk(props.novelId);
   Object.assign(desk, {
     package_id: data?.package_id || '',
     chapters: data?.chapters || [],
@@ -190,8 +166,6 @@ async function load() {
     promotions: data?.promotions || [],
     terms: data?.terms || [],
   });
-  scripts.value = scriptList || [];
-  intents.value = intentList || [];
   const versions = desk.versions || [];
   if (versions.length >= 2 && fromVersion.value == null) {
     fromVersion.value = versions[versions.length - 1].version;
@@ -263,8 +237,6 @@ async function publish() {
     const row = await publishStoryPackage(
       props.novelId,
       selected.value.map(item => item.chapter_id),
-      scriptIds.value,
-      intentIds.value,
     );
     await load();
     ElMessage.success(`已发布故事包 v${row.version}`);

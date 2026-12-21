@@ -25,15 +25,12 @@ class SnapshotService extends Service {
   }
 
   async capture(novel) {
-    const [ bodies, plotlines, scripts, intents, dialogues, choices ] = await Promise.all([
+    const [ bodies, plotlines, dialogues, choices ] = await Promise.all([
       this.ctx.model.NovelChapterBody.findAll({ where: { novel_id: novel.id } }),
       this.ctx.model.Plotline.findAll({ where: { novel_id: novel.id }, order: [[ 'id', 'ASC' ]] }),
-      this.ctx.model.StoryScript.findAll({ where: { novel_id: novel.id }, order: [[ 'id', 'ASC' ]] }),
-      this.ctx.model.StoryIntentShot.findAll({ where: { novel_id: novel.id }, order: [[ 'id', 'ASC' ]] }),
       this.ctx.model.StoryDialogue.findAll({ where: { novel_id: novel.id }, order: [[ 'id', 'ASC' ]] }),
       this.ctx.model.StoryDialogueChoice.findAll({ where: { novel_id: novel.id }, order: [[ 'id', 'ASC' ]] }),
     ]);
-    const scriptKeys = new Map(scripts.map((row, index) => [ row.id, index ]));
     const dialogueKeys = new Map(dialogues.map((row, index) => [ row.id, index ]));
     return {
       style_preset: novel.style_preset || null,
@@ -51,23 +48,6 @@ class SnapshotService extends Service {
         plant_chapter_id: row.plant_chapter_id || '',
         payoff_chapter_id: row.payoff_chapter_id || '',
         events: clone(row.events || []),
-      })),
-      scripts: scripts.map((row, index) => ({
-        key: index,
-        title: row.title,
-        variant: row.variant,
-        chapter_ids: clone(row.chapter_ids || []),
-        scenes: clone(row.scenes || []),
-      })),
-      intents: intents.map(row => ({
-        script_key: scriptKeys.has(row.script_id) ? scriptKeys.get(row.script_id) : null,
-        sort_order: row.sort_order,
-        scene_order: row.scene_order,
-        intent: row.intent || '',
-        dialogue: row.dialogue || '',
-        emotion: row.emotion || '',
-        location: row.location || '',
-        character_ids: clone(row.character_ids || []),
       })),
       dialogues: dialogues.map((row, index) => ({
         key: index,
@@ -132,32 +112,6 @@ class SnapshotService extends Service {
     await this.ctx.model.Plotline.destroy({ where: { novel_id: novel.id } });
     for (const item of payload.plotlines || []) {
       await this.ctx.model.Plotline.create({ novel_id: novel.id, ...item });
-    }
-    await this.ctx.model.StoryIntentShot.destroy({ where: { novel_id: novel.id } });
-    await this.ctx.model.StoryScript.destroy({ where: { novel_id: novel.id } });
-    const scriptIds = new Map();
-    for (const item of payload.scripts || []) {
-      const created = await this.ctx.model.StoryScript.create({
-        novel_id: novel.id,
-        title: item.title,
-        variant: item.variant,
-        chapter_ids: item.chapter_ids || [],
-        scenes: item.scenes || [],
-      });
-      scriptIds.set(item.key, created.id);
-    }
-    for (const item of payload.intents || []) {
-      await this.ctx.model.StoryIntentShot.create({
-        novel_id: novel.id,
-        script_id: item.script_key == null ? null : (scriptIds.get(item.script_key) || null),
-        sort_order: item.sort_order || 1,
-        scene_order: item.scene_order || 0,
-        intent: item.intent || '',
-        dialogue: item.dialogue || '',
-        emotion: item.emotion || '',
-        location: item.location || '',
-        character_ids: item.character_ids || [],
-      });
     }
     await this.ctx.model.StoryDialogueChoice.destroy({ where: { novel_id: novel.id } });
     await this.ctx.model.StoryDialogue.destroy({ where: { novel_id: novel.id } });

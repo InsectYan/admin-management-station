@@ -55,16 +55,6 @@ module.exports = (app) => {
   router.put('/api/novels/:id/plotlines/:plotlineId', controller.storyDesk.updatePlotline);
   router.delete('/api/novels/:id/plotlines/:plotlineId', controller.storyDesk.removePlotline);
   router.post('/api/novels/:id/chapters/:chapterId/plotlines', controller.storyDesk.bindChapterPlotlines);
-  router.get('/api/novels/:id/scripts', controller.storyDesk.listScripts);
-  router.post('/api/novels/:id/scripts/suggest', controller.storyDesk.suggestScript);
-  router.post('/api/novels/:id/scripts', controller.storyDesk.createScript);
-  router.put('/api/novels/:id/scripts/:scriptId', controller.storyDesk.updateScript);
-  router.delete('/api/novels/:id/scripts/:scriptId', controller.storyDesk.removeScript);
-  router.get('/api/novels/:id/intent-shots', controller.storyDesk.listIntentShots);
-  router.post('/api/novels/:id/intent-shots/suggest', controller.storyDesk.suggestIntentShots);
-  router.post('/api/novels/:id/intent-shots', controller.storyDesk.createIntentShot);
-  router.put('/api/novels/:id/intent-shots/:shotId', controller.storyDesk.updateIntentShot);
-  router.delete('/api/novels/:id/intent-shots/:shotId', controller.storyDesk.removeIntentShot);
   router.post('/api/novels/:id/terms', controller.storyDesk.createTerm);
   router.delete('/api/novels/:id/terms/:termId', controller.storyDesk.removeTerm);
   router.post('/api/novels/:id/promotions/:promotionId/apply', controller.storyDesk.applyPromotion);
