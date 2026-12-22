@@ -3,6 +3,7 @@ import { inject } from 'vue';
 import { canMake } from '../../lib/appAccess.js';
 import RandomSeedField from '../RandomSeedField.vue';
 import FormTip from '../common/FormTip.vue';
+import PoseAtlasField from '../PoseAtlasField.vue';
 const api = inject('cartoonShotForm');
 </script>
 
@@ -30,7 +31,13 @@ const api = inject('cartoonShotForm');
           </el-form-item>
           <el-form-item>
             <template #label>
-              <span class="form-field-label">{{ api.frameH3 ? '分辨率' : '宽高' }}<FormTip :text="api.frameH3 ? `约 1MP 从 1024 和 1344×768 起，2048 约 4MP，4096 约 16MP。${api.frameWorkflowIsEdit ? '图生图可以跟随要改的图。' : ''}保存后，这一侧以后生成都用这个分辨率。` : ''" /></span>
+              <span class="form-field-label">动作参考<FormTip text="默认不选，按提示词生图。选中后把这一张人台线稿作为姿态参考。下拉只列名称。预览里按行显示缩略图，确认后回填到下拉框。" /></span>
+            </template>
+            <PoseAtlasField v-model="api.poseKey" />
+          </el-form-item>
+          <el-form-item>
+            <template #label>
+              <span class="form-field-label">{{ api.frameH3 ? '分辨率' : '宽高' }}<FormTip :text="api.frameH3 ? `按 1K、2K、4K 排列，每档含 1:1、4:3、3:2、16:9、21:9、3:1 和对应竖图。16:9 为 1344×768、2720×1536、5472×3072。${api.frameWorkflowIsEdit ? '图生图可以跟随要改的图。' : ''}保存后，这一侧以后生成都用这个分辨率。` : ''" /></span>
             </template>
             <el-select v-if="api.frameH3" v-model="api.frameSizeChoice" filterable style="width: 100%">
               <el-option v-for="item in api.frameSizeOptions" :key="item.value" :label="item.label" :value="item.value" />

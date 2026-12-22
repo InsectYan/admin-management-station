@@ -46,4 +46,35 @@ function applyRefmod(apiJson, filenames) {
   return graph;
 }
 
-module.exports = { applyRefmod };
+const POSE_LINE = '动作参考是一张人台线稿，只借用身体动作、重心和镜头角度。人物的脸、衣服和画风以正文和其他参考图为准。不要把人台、线稿和空白脸画进成图。';
+
+function appendPosePrompt(graph) {
+  Object.values(graph || {}).forEach(node => {
+    if (!node?.inputs) return;
+    if (node.class_type !== 'TextEncodeQwenImage21' && node.class_type !== 'MiniMaxH3ImageConditioning') return;
+    const prompt = String(node.inputs.prompt || '');
+    if (prompt.includes(POSE_LINE)) return;
+    node.inputs.prompt = prompt ? `${prompt}\n${POSE_LINE}` : POSE_LINE;
+  });
+  return graph;
+}
+
+function applyPoseImage(apiJson, filename) {
+  const graph = apiJson;
+  const qwen = Object.values(graph).find(node => node?.class_type === 'TextEncodeQwenImage21');
+  const image = Object.values(graph).find(node => node?.class_type === 'MiniMaxH3ImageConditioning');
+  const node = qwen || image;
+  if (!node) fail('这条生图工作流没有参考图入口，动作参考接不进去');
+  if (!node.inputs) node.inputs = {};
+  const used = Object.keys(node.inputs).reduce((max, key) => {
+    const match = key.match(/^images\.image_(\d+)$/);
+    return match ? Math.max(max, Number(match[1])) : max;
+  }, 0);
+  if (used >= 16) fail('参考图已经满了，动作参考接不进去');
+  const loaderId = String(nextNodeId(graph) + 1);
+  graph[loaderId] = { class_type: 'LoadImage', inputs: { image: filename } };
+  node.inputs[`images.image_${used + 1}`] = [ loaderId, 0 ];
+  return graph;
+}
+
+module.exports = { appendPosePrompt, applyPoseImage, applyRefmod };

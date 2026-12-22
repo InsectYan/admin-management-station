@@ -3,6 +3,9 @@
 module.exports = app => {
   const { router, controller } = app;
   router.get('/api/health', controller.health.index);
+  router.get('/api/pose-atlas', controller.poseAtlas.index);
+  router.get('/api/pose-atlas/:poseId/:angle/thumb', controller.poseAtlas.thumb);
+  router.get('/api/pose-atlas/:poseId/:angle', controller.poseAtlas.file);
   router.get('/api/internal/ops/projects', controller.opsInternal.projects);
   router.get('/api/internal/ops/summary', controller.opsInternal.summary);
   router.get('/api/internal/ops/tasks', controller.opsInternal.tasks);

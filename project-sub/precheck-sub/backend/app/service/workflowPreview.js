@@ -12,7 +12,7 @@ const { parseApiWorkflow } = require('../lib/workflowParse');
 const { buildSupplies } = require('../lib/supplyCatalog');
 const { listPreviewFields, applyPreviewValues, collectMedia, collectText, resolveImageSeeds, pinBatchSize, applyQwen21OutputSize, isVideoWorkflow } = require('../lib/workflowPreview');
 const { describeCallInputs, applyCallInputs, applySeed, withCallFields, writeMiniMaxNegative, foldMiniMaxNegative, expandReferenceImages } = require('../lib/workflowInputs');
-const { applyRefmod } = require('../lib/refmodApply');
+const { appendPosePrompt, applyPoseImage, applyRefmod } = require('../lib/refmodApply');
 const { applyDualSample } = require('../lib/dualSample');
 const { applyDirector, directorOptionRows } = require('../lib/directorApply');
 
@@ -373,6 +373,8 @@ class WorkflowPreviewService extends Service {
     let graph = applySeed(applyCallInputs(source, { positive, negative, imageNames: resolved.names }), payload.seed);
     graph = expandReferenceImages(graph, describeCallInputs(source).images, resolved.extras);
     if (uploadedRefs.length) graph = applyRefmod(graph, uploadedRefs);
+    const poseName = await this.poseUploadName(payload.pose_id, payload.pose_angle);
+    if (poseName) graph = applyPoseImage(graph, poseName);
     writeMiniMaxNegative(graph, negative);
     foldMiniMaxNegative(graph);
     applyQwen21OutputSize(graph);
@@ -444,7 +446,18 @@ class WorkflowPreviewService extends Service {
     return next;
   }
 
-  async start({ workflowId, draftKey, apiJson, values, refmodIds, refImages, batch, seeds, stylePrompt, outputName, styleNames, dualSample, dualScale, director }) {
+  async poseUploadName(poseId, poseAngle) {
+    const id = String(poseId || '').trim();
+    const angle = String(poseAngle || '').trim();
+    if (!id || !angle) return '';
+    const absolute = this.ctx.service.poseAtlas.imagePath(id, angle, 'full');
+    return this.uploadImage({
+      filename: path.basename(absolute),
+      data_base64: fs.readFileSync(absolute).toString('base64'),
+    }, 'pose');
+  }
+
+  async start({ workflowId, draftKey, apiJson, values, refmodIds, refImages, batch, seeds, stylePrompt, outputName, styleNames, dualSample, dualScale, director, poseId, poseAngle }) {
     const imageSeeds = resolveImageSeeds(apiJson, values, batch, seeds);
     let promptRule = '';
     let savedDual = false;
@@ -477,6 +490,7 @@ class WorkflowPreviewService extends Service {
         refPayloads.push(file);
       }
     }
+    const poseName = await this.poseUploadName(poseId, poseAngle);
     const needsReference = Object.values(apiJson || {}).some(node => node?.class_type === 'MiniMaxH3ReferenceToVideo');
     if (!referenceFiles.length && needsReference && describeCallInputs(apiJson).images.length === 0) {
       this.ctx.throw(400, '请选择检测包或上传参考图');
@@ -514,6 +528,10 @@ class WorkflowPreviewService extends Service {
         resolved.extras,
       );
       if (referenceFiles.length) graph = applyRefmod(graph, referenceFiles.slice(0, 9));
+      if (poseName) {
+        graph = applyPoseImage(graph, poseName);
+        appendPosePrompt(graph);
+      }
       foldMiniMaxNegative(graph);
       applyQwen21OutputSize(graph);
       if (preparedDirector) graph = applyDirector(graph, preparedDirector);

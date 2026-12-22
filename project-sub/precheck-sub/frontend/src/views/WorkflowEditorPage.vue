@@ -18,7 +18,7 @@
             </el-form-item>
             <el-form-item v-if="showSize && h3Image" class="precheck-workflow-steps">
               <template #label>
-                <span class="form-field-label">分辨率<FormTip text="约 1MP 从 1024 和 1344×768 起，2048 约 4MP，4096 约 16MP。图生图可以跟随要改的图。改完后点保存，预览和之后的生成才用新尺寸。" /></span>
+                <span class="form-field-label">分辨率<FormTip text="按 1K、2K、4K 排列，每档含 1:1、4:3、3:2、16:9、21:9、3:1 和对应竖图。16:9 为 1344×768、2720×1536、5472×3072。图生图可以跟随要改的图。改完后点保存，预览和之后的生成才用新尺寸。" /></span>
               </template>
               <el-select v-model="sizeChoice" style="width: 280px" @change="writeSizeChoice">
                 <el-option v-for="item in h3SizeOptions" :key="item.value" :label="item.label" :value="item.value" />

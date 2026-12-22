@@ -43,6 +43,10 @@ export function collapseFrameStyle(text, label, prompt) {
   return body ? `${head.join('\n')}\n${body}` : head.join('\n');
 }
 
+export function poseReferenceLine() {
+  return '动作参考是一张人台线稿，只借用身体动作、重心和镜头角度。人物的脸、衣服和画风以正文和其他参考图为准。不要把人台、线稿和空白脸画进成图。';
+}
+
 export function withReferenceUse(text, line) {
   const extra = String(line || '').trim();
   const source = String(text || '').trim();

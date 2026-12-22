@@ -1,12 +1,19 @@
 import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
-import { collapseFrameStyle, referenceUseLine, withReferenceUse } from '../../lib/framePrompt.js';
+import { collapseFrameStyle, poseReferenceLine, referenceUseLine, withReferenceUse } from '../../lib/framePrompt.js';
 import { defaultRefNames } from '../../lib/sceneMaster.js';
 import { imageGalleryCap, takesImageGallery } from '../../lib/galleryRefs.js';
 
 export function installShotGeneratePart3(box) {
   const { savingAssets, shotId, frameWorkflowId, frameStartText, frameEndText, imageWorkflowId, projectStyle, slots, frameRefPicks, imageFrame, packOf, frameAssetIds, frameWidth, frameHeight, frameAssetTouched, frameUsedAssets, packFileUrl, frameWorkflow, framePrompt, projectAssets, cardFact, pictureLock, stageLineText, imageWorkflows, frameEditWorkflows, frameTextWorkflows, shot, frameH3, frameSizeOptions, frameSeedField, frameSeed, generating, frameJobTarget, jobKind, frameResults, jobLive, publishRunning, jobPercent, jobMax, jobNote, projectKey, promptText, negativeText, stagePayload, adoptFrameOutput, beginPoll, isStop, formTab, workflowId, needsRefmod, picturePlan, files, media, activePrompt, durationSec, shotSizes, cameraMoves, rollSeed, submitKind, mentionedAssets, assetIds, selected, audioSlots, voicePicks, refmodFilesPayload, faceRefine, pickDefault, resetFiles, contracts, videoWorkflowId, readOnly, assetKey, scheduleAssetSave, syncFrameAssets, visualAssets, ensureList, load, stopPoll, emit } = box;
+  const poseKey = ref('');
+  function splitPose(value) {
+    const text = String(value || '');
+    const cut = text.lastIndexOf('::');
+    if (cut <= 0) return {};
+    return { pose_id: text.slice(0, cut), pose_angle: text.slice(cut + 2) };
+  }
   async function saveFrame() {
     savingAssets.value = true;
     try {
@@ -164,7 +171,8 @@ export function installShotGeneratePart3(box) {
     const lock = pictureLock(entries);
     const joined = [ lock, text, stageLineText.value ].filter(Boolean).join('\n');
     const styled = collapseFrameStyle(joined, projectStyle.value?.label, projectStyle.value?.prompt);
-    return withReferenceUse(styled, referenceUseLine(entries));
+    const body = withReferenceUse(styled, referenceUseLine(entries));
+    return poseKey.value ? `${body}\n${poseReferenceLine()}` : body;
   });
   function syncFrameSize() {
     const workflow = frameWorkflow.value;
@@ -254,6 +262,7 @@ export function installShotGeneratePart3(box) {
           height,
           seed: Number(nextSeed),
           stage_notes: stagePayload(),
+          ...splitPose(poseKey.value),
         },
       });
       if (task.status === 'cancelled') {
@@ -459,6 +468,7 @@ export function installShotGeneratePart3(box) {
   box.frameSubmitPreview = frameSubmitPreview;
   box.syncFrameSize = syncFrameSize;
   box.ensureFrameWorkflow = ensureFrameWorkflow;
+  box.poseKey = poseKey;
   box.generateFrame = generateFrame;
   box.generate = generate;
 }

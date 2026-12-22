@@ -259,7 +259,7 @@ function h3ImageSizeField(apiJson) {
     label: '分辨率',
     value: `${width}x${height}`,
     options: h3ImageSizeOptions(width, height, follow),
-    hint: '约 1MP 从 1024 和 1344×768 起，2048 约 4MP，4096 约 16MP。改完可保存到这条工作流，之后的生成用保存的尺寸。',
+    hint: '按 1K、2K、4K 排列，每档含 1:1、4:3、3:2、16:9、21:9、3:1 和对应竖图。16:9 为 1344×768、2720×1536、5472×3072。改完可保存到这条工作流，之后的生成用保存的尺寸。',
   };
 }
 

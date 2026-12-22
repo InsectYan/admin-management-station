@@ -137,6 +137,8 @@ class WorkflowController extends Controller {
         dualSample: body.dual_sample,
         dualScale: body.dual_scale,
         director: body.director || null,
+        poseId: body.pose_id,
+        poseAngle: body.pose_angle,
       }));
     } catch (err) {
       this.ctx.status = err.status || 500;
@@ -164,6 +166,8 @@ class WorkflowController extends Controller {
         dualSample: body.dual_sample,
         dualScale: body.dual_scale,
         director: body.director || null,
+        poseId: body.pose_id,
+        poseAngle: body.pose_angle,
       }));
     } catch (err) {
       this.ctx.status = err.status || 500;

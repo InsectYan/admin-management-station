@@ -14,7 +14,7 @@ const { usageSummary } = require('../lib/usageSummary');
 const { cardLine } = require('../lib/assetProfile');
 const { sceneSubmitText } = require('../lib/sceneSpace');
 const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
-const { prependProjectStyle, referenceUseLine, withReferenceUse } = require('../lib/framePrompt');
+const { poseReferenceLine, prependProjectStyle, referenceUseLine, withReferenceUse } = require('../lib/framePrompt');
 const { composeProjectStyle } = require('../lib/cartoonMeta');
 const { neighborWhere, neighborOrder } = require('../lib/shotList');
 const { applyVideoFace } = require('../lib/videoFace');
@@ -519,6 +519,14 @@ class GenerateService extends Service {
     }
     const project = await this.ctx.model.Project.findByPk(projectId);
     if (!videoKind) positive = withReferenceUse(positive, referenceUseLine(frameEntries));
+    let poseId = '';
+    let poseAngle = '';
+    if (!videoKind && payload.pose_id && payload.pose_angle) {
+      this.ctx.service.poseAtlas.imagePath(payload.pose_id, payload.pose_angle);
+      poseId = String(payload.pose_id);
+      poseAngle = String(payload.pose_angle);
+      positive = `${positive}\n${poseReferenceLine()}`;
+    }
     positive = await this.appendSceneSpace(projectId, videoKind ? assetIds : frameAssetIds, positive, {
       picks,
       useImages: videoKind || imageTakesRefs,
@@ -632,6 +640,8 @@ class GenerateService extends Service {
       negative: payload.negative_zh != null ? String(payload.negative_zh) : '',
       signal: stop.signal,
       refmodPicks: picks,
+      poseId,
+      poseAngle,
       chainBatch: plantBatch,
       chainEnd: payload.generate_end !== false,
     }).then(saved => {
@@ -1011,7 +1021,7 @@ class GenerateService extends Service {
     return result;
   }
 
-  async bindWorkflow(workflowId, positive, images, refImages = [], seed, durationSec, negative) {
+  async bindWorkflow(workflowId, positive, images, refImages = [], seed, durationSec, negative, poseId, poseAngle) {
     const res = await fetch(`${this.precheckBase()}/api/workflows/${workflowId}/bind`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -1022,6 +1032,8 @@ class GenerateService extends Service {
         ref_images: refImages,
         seed,
         duration_sec: durationSec,
+        pose_id: poseId || '',
+        pose_angle: poseAngle || '',
       }),
       signal: AbortSignal.timeout(60000),
     });
@@ -1263,7 +1275,7 @@ class GenerateService extends Service {
     if (await this.stopped(task, options.signal)) return task.reload();
     let graph;
     try {
-      graph = await this.bindWorkflow(workflowId, styled, images, refImages, options.seed, options.durationSec, options.negative);
+      graph = await this.bindWorkflow(workflowId, styled, images, refImages, options.seed, options.durationSec, options.negative, options.poseId, options.poseAngle);
       alignGraph(graph);
       applySize(graph, options.width, options.height);
       if (refImages.length) assertReferenceGraph(graph, refImages.length);

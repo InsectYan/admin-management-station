@@ -27,6 +27,12 @@
       <el-form-item class="precheck-preview-duration" label="产物名称">
         <el-input v-model="outputName" maxlength="80" placeholder="留空时使用「产物」。落库和下载名称是产物名称加种子" />
       </el-form-item>
+      <el-form-item v-if="poseReady" class="precheck-preview-duration">
+        <template #label>
+          <span class="form-field-label">动作参考<FormTip text="默认不选，按提示词生图。选中后把这一张人台线稿作为姿态参考。下拉只列名称。预览里按行显示缩略图，确认后回填到下拉框。" /></span>
+        </template>
+        <PoseAtlasField v-model="poseKey" />
+      </el-form-item>
       <el-form-item class="precheck-preview-duration">
         <template #label>
           <span class="form-field-label">双采<FormTip text="只影响这一次预览。图片工作流会再采样一次；MiniMax H3 会在成片画面上按倍数放大。保存工作流后，卡通生成视频才沿用编辑页里的开关。" /></span>
@@ -313,6 +319,7 @@ import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import MediaFileList from './MediaFileList.vue';
 import FormTip from './FormTip.vue';
+import PoseAtlasField from './PoseAtlasField.vue';
 import { QuestionFilled } from '@element-plus/icons-vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 
@@ -337,6 +344,22 @@ const BATCH_MAX = 8;
 const IMAGE_TYPES = new Set([ 'image/png', 'image/jpeg', 'image/webp' ]);
 const VIDEO_TYPES = new Set([ 'video/mp4', 'video/webm', 'video/quicktime' ]);
 const fields = ref([]);
+const poseKey = ref('');
+const poseReady = computed(() => {
+  const nodes = Object.values(props.apiJson || {});
+  if (!nodes.length) return false;
+  const video = nodes.some(node => [
+    'CreateVideo', 'SaveVideo', 'MiniMaxH3ImageToVideo', 'MiniMaxH3ReferenceToVideo', 'MiniMaxH3Director', 'VHS_VideoCombine',
+  ].includes(node?.class_type));
+  if (video) return false;
+  return nodes.some(node => node?.class_type === 'TextEncodeQwenImage21' || node?.class_type === 'MiniMaxH3ImageConditioning' || node?.class_type === 'SaveImage');
+});
+function splitPose(value) {
+  const text = String(value || '');
+  const cut = text.lastIndexOf('::');
+  if (cut <= 0) return {};
+  return { pose_id: text.slice(0, cut), pose_angle: text.slice(cut + 2) };
+}
 const savingSize = ref(false);
 async function saveResolution(field) {
   if (!props.workflowId || !props.apiJson) return;
@@ -1120,6 +1143,7 @@ async function generate() {
       ].filter(Boolean),
       dual_sample: dualOn.value,
       dual_scale: dualFactor.value,
+      ...splitPose(poseReady.value ? poseKey.value : ''),
     };
     const saved = props.workflowId
       ? await request(`/workflows/${props.workflowId}/preview`, { method: 'post', data })

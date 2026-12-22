@@ -69,8 +69,13 @@ function referenceUseLine(entries) {
   return `**${parts.join('；')}。不要复制三视图、不要出现多个视角、不要拼贴正面侧面背面、不要出现角色设定图排版。**`;
 }
 
+function poseReferenceLine() {
+  return '动作参考是一张人台线稿，只借用身体动作、重心和镜头角度。人物的脸、衣服和画风以正文和其他参考图为准。不要把人台、线稿和空白脸画进成图。';
+}
+
 module.exports = {
   collapseFrameStyle,
+  poseReferenceLine,
   prependProjectStyle,
   referenceUseLine,
   stripEmbeddedStyle,
