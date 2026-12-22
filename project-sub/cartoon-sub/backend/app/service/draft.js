@@ -21,6 +21,12 @@ const { uniquePrompt } = require('../lib/promptText');
 const { promptCoveredMs, fitDurationSec, durationLimitsOf } = require('../lib/promptDuration');
 const { topicsOf, TOPIC_OPTIONS } = require('../lib/topics');
 const { assetFactText, namedAssets, identitiesOf, withIdentityLine } = require('../lib/assetProfile');
+const {
+  stripScenePeople,
+  withNoPeople,
+  splitCharacterViews,
+  formatCharacterViews,
+} = require('../lib/assetPrompt');
 const { assetPromptText, matchSceneAssets } = require('../lib/sceneSpace');
 const { mentionedAssetIds } = require('../lib/shotAssets');
 const { chapterParagraphs, resolveExcerpt, matchExcerpt } = require('../lib/sourceExcerpt');
@@ -1994,18 +2000,38 @@ class DraftService extends Service {
       stop.release();
     }
     const output = outputOf(result);
-    let description = stripSheetLayout(output.description || output.prompt || output.reply || '');
+    let description = stripSheetLayout(output.description || output.prompt || output.reply || '', kind);
     if (!description) this.ctx.throw(502, '没有生成资产描述');
     if (kind === 'character') description = withIdentityLine(description, identitiesOf(payload.notes));
-    return { description, kind };
+    if (kind === 'scene') description = withNoPeople(description);
+    if (kind === 'scene' && !description) this.ctx.throw(502, '场景母镜头提示词里不能出现人物');
+    const views = splitCharacterViews(output.consistency_note || '');
+    const consistencyNote = kind === 'character'
+      ? formatCharacterViews(
+        views.face || `${description}\n纯白背景，只画这一个人的正面头部特写，脸部占满画面，五官、瞳孔、嘴唇、皮肤和发型边缘清楚。不要全身，不要三视图，不要侧面和背面，不要拼贴。`,
+        views.views || `${description}\n纯白背景，同一张图里画出这一个人的正面、侧面、背面三视图，脸、发型、体态和服装与正面图一致。不要拼成故事画面。`,
+      )
+      : '';
+    const gridCameraNote = kind === 'scene' ? stripScenePeople(output.grid_camera_note || '') : '';
+    const overheadNote = kind === 'scene' ? stripScenePeople(output.overhead_note || '') : '';
+    return {
+      description,
+      kind,
+      consistency_note: consistencyNote,
+      grid_camera_note: gridCameraNote,
+      overhead_note: overheadNote,
+    };
   }
 }
 
-function stripSheetLayout(text) {
-  return String(text || '')
-    .replace(/纯白背景[^。\n]{0,80}三视图[^。\n]*[。]?/g, '')
-    .replace(/同一场景[^。\n]{0,80}(?:多视角|俯视)[^。\n]*[。]?/g, '')
-    .replace(/画面里禁止出现人物[^。\n]*[。]?/g, '')
+function stripSheetLayout(text, kind) {
+  let next = String(text || '');
+  if (kind !== 'character') {
+    next = next.replace(/同一场景[^。\n]{0,80}(?:多视角|俯视)[^。\n]*[。]?/g, '');
+  } else {
+    next = next.replace(/纯白背景[^。\n]{0,80}三视图[^。\n]*[。]?/g, '');
+  }
+  return next
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();

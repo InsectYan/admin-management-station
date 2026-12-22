@@ -66,7 +66,7 @@ function parentName(row) {
             <el-button type="danger" plain :disabled="!api.assets.length" @click="api.clearAssets">一键清除</el-button>
           </div>
         </div>
-        <p class="form-callout">改名称、说明、图片、图集和音色，都点「编辑」。自动生成只补还没有参考图的人物和场景。人物出面部特写和全身全景两张，场景母镜头出一张全景，都写入 RefMod。场景图集不限张数。绑定镜头和生成视频时，场景默认只勾母镜头，图集里的其他图可以再勾。公共资产在这里点删除，只解除本项目的引用。</p>
+        <p class="form-callout">改名称、说明、图片、图集和音色，都点「编辑」。自动生成会补人物正面图，并把面部特写和三视图写入 RefMod，这两张是最少需要的。场景写出母镜头提示词、九宫格提示词和俯视图说明，母镜头出一张全景，画面里禁止人物出现。场景图集不限张数。绑定镜头和生成视频时，场景默认只勾母镜头，图集里的其他图可以再勾。公共资产在这里点删除，只解除本项目的引用。</p>
         <el-tabs v-model="pane" class="cartoon-asset-kind-tabs">
           <el-tab-pane v-for="tab in kindTabs" :key="tab.name" :label="tab.label" :name="tab.name" />
           <el-tab-pane label="镜头绑定" name="bind" />
@@ -78,8 +78,10 @@ function parentName(row) {
             <template #default="{ row }">{{ materialLabel(row.kind) }}</template>
           </el-table-column>
           <el-table-column label="名称" prop="name" width="160" show-overflow-tooltip class-name="cartoon-clamp-col" />
-          <el-table-column label="描述" prop="description" min-width="220" show-overflow-tooltip class-name="cartoon-clamp-col" />
-          <el-table-column v-if="pane === 'character' || pane === 'scene'" label="设定说明" prop="consistency_note" :min-width="pane === 'scene' ? 300 : 220" show-overflow-tooltip class-name="cartoon-clamp-col" />
+          <el-table-column :label="pane === 'scene' ? '母镜头提示词' : '描述'" prop="description" min-width="220" show-overflow-tooltip class-name="cartoon-clamp-col" />
+          <el-table-column v-if="pane === 'character'" label="一致性备注" prop="consistency_note" min-width="220" show-overflow-tooltip class-name="cartoon-clamp-col" />
+          <el-table-column v-if="pane === 'scene'" label="设定说明" prop="consistency_note" min-width="300" show-overflow-tooltip class-name="cartoon-clamp-col" />
+          <el-table-column v-if="pane === 'scene'" label="九宫格提示词" prop="grid_camera_note" min-width="240" show-overflow-tooltip class-name="cartoon-clamp-col" />
           <el-table-column v-if="pane === 'character'" label="人物编号" prop="character_id" width="140" show-overflow-tooltip class-name="cartoon-clamp-col" />
           <el-table-column v-if="pane === 'scene'" label="场景类型" prop="scene_type" width="120" show-overflow-tooltip class-name="cartoon-clamp-col" />
           <el-table-column v-if="pane === 'scene'" label="上级场景" width="108" show-overflow-tooltip class-name="cartoon-clamp-col">
@@ -172,7 +174,7 @@ function parentName(row) {
               :disabled="!canMake() || !api.assetForm.name.trim()"
               :loading="api.describing"
               @click="api.describeAsset"
-            >生成描述</el-button>
+            >{{ api.assetForm.kind === 'scene' ? '生成母镜头提示词' : '生成描述' }}</el-button>
             <el-button v-if="!api.editingAssetId" type="primary" :disabled="!canMake()" @click="api.createAsset">创建</el-button>
             <el-button v-else type="primary" :disabled="!canMake()" @click="api.saveAsset">保存</el-button>
           </div>

@@ -25,6 +25,14 @@ const {
 } = require('../lib/assetProfile');
 const { settleScript } = require('../lib/scriptGate');
 const { promptCoveredMs, fitDurationSec, durationLimitsOf, durationColumns } = require('../lib/promptDuration');
+const {
+  stripScenePeople,
+  withNoPeople,
+  splitCharacterViews,
+  formatCharacterViews,
+  noteHasFace,
+  noteHasViews,
+} = require('../lib/assetPrompt');
 const { topicsOf } = require('../lib/topics');
 const { mentionedAssetIds } = require('../lib/shotAssets');
 
@@ -113,16 +121,26 @@ const NUDE_LINE = '人物全裸，细节刻画清晰，禁止非全裸，禁止�
 const SHEET_SET = {
   character: [
     {
+      file: 'front.png',
+      note: '【正面图】',
+      pathField: 'reference_path',
+      extraPath: 'front_path',
+      source: 'front',
+      tail: '纯白背景，只画这一个人的正面全身，从头到脚，服装完整。不要头部特写，不要三视图，不要侧面和背面，不要拼贴。',
+    },
+    {
       file: 'face.png',
       note: '【人脸、面部细节参考图】',
-      pathField: 'front_path',
+      pathField: '',
+      source: 'face',
       tail: '纯白背景，只画这一个人的正面头部特写，脸部占满画面，五官、瞳孔、嘴唇、皮肤和发型边缘清楚。不要全身，不要三视图，不要侧面和背面，不要拼贴。',
     },
     {
-      file: 'full.png',
-      note: '【全景人像参考图】',
-      pathField: 'reference_path',
-      tail: '纯白背景，只画这一个人的正面全身，从头到脚，服装完整，脸和特写是同一个人。不要头部特写，不要三视图，不要侧面和背面，不要拼贴。',
+      file: 'views.png',
+      note: '【三视图】',
+      pathField: '',
+      source: 'views',
+      tail: '纯白背景，同一张图里画出这一个人的正面、侧面、背面三视图，脸、发型、体态和服装一致。不要拼成故事画面。',
     },
   ],
   scene: [
@@ -130,7 +148,8 @@ const SHEET_SET = {
       file: 'scene.png',
       note: '【场景参考图】',
       pathField: 'reference_path',
-      tail: '这一个场景的单张全景，空间、建筑、陈设和光影清楚。不要多视角，不要把正面、侧面、背面、俯视拼在一张图里。画面里禁止出现人物、角色、人影、人脸、手脚和人体局部。',
+      source: 'front',
+      tail: '这一个场景的单张母镜头全景，空间、建筑、陈设和光影清楚。不要多视角，不要把正面、侧面、背面、俯视拼在一张图里。画面里禁止出现人物、角色、人影、人脸、手脚和人体局部。',
     },
   ],
 };
@@ -1435,6 +1454,12 @@ class FullAutoService extends Service {
     await this.ctx.service.refmod.storeSheet(run.project_id, asset, data, { reset });
   }
 
+  async characterRefmodNotes(projectId, asset) {
+    if (!asset?.id) return '';
+    const files = await this.ctx.service.refmod.filesForAsset(projectId, asset.id);
+    return files.map(file => file.note || '').join('\n');
+  }
+
   async ensureSheet(run, chapter, style, item, options = {}) {
     const assets = await this.ctx.model.Asset.findAll({
       where: { project_id: run.project_id, kind: item.kind, disabled: false },
@@ -1450,10 +1475,20 @@ class FullAutoService extends Service {
     const avNude = item.kind === 'character'
       && Boolean(project?.av_mode)
       && adultAge([ look, note, stored, asset?.costume_note ].join('\n'));
-    const hasSheet = asset && this.assetFile(run.project_id, asset.reference_path);
-    if (hasSheet && !options.reset) {
-      if (description && !String(asset.description || '').trim()) await asset.update({ description });
-      await this.copySheetToRefmod(run, asset, null, false);
+    const hasSheet = Boolean(asset && this.assetFile(run.project_id, asset.reference_path));
+    const refNotes = item.kind === 'character' ? await this.characterRefmodNotes(run.project_id, asset) : '';
+    const needFront = options.reset || !hasSheet;
+    const needFace = item.kind === 'character' && (options.reset || !noteHasFace(refNotes));
+    const needViews = item.kind === 'character' && (options.reset || !noteHasViews(refNotes));
+    const needSceneNotes = item.kind === 'scene' && (
+      options.reset
+      || !String(asset?.grid_camera_note || '').trim()
+      || !String(asset?.overhead_note || '').trim()
+    );
+    const needCharacterNote = item.kind === 'character' && (options.reset || !String(asset?.consistency_note || '').trim());
+    if (!needFront && !needFace && !needViews && !needSceneNotes && !needCharacterNote) {
+      if (description && asset && !String(asset.description || '').trim()) await asset.update({ description });
+      if (asset) await this.copySheetToRefmod(run, asset, null, false);
       await this.pushLog(run, options.quiet ? 'video' : 'assets', `${item.kind === 'scene' ? '场景' : '人物'}「${item.name}」已有设定图`);
       return;
     }
@@ -1463,11 +1498,17 @@ class FullAutoService extends Service {
     const written = await this.ctx.service.draft.describeAsset(run.project_id, {
       kind: item.kind,
       name: item.name,
-      notes: [ look, note, item.kind === 'character' ? asset?.costume_note : '' ].filter(Boolean).join('\n'),
+      notes: [
+        look,
+        note,
+        item.kind === 'character' ? asset?.costume_note : '',
+        item.kind === 'scene' ? asset?.grid_camera_note : '',
+        item.kind === 'scene' ? asset?.overhead_note : '',
+      ].filter(Boolean).join('\n'),
       costume_note: asset?.costume_note || '',
       av_nude: avNude,
     }, { signal: this.signal(this.signalKey(run)) });
-    const descriptionPrompt = withIdentityLine(
+    let descriptionPrompt = withIdentityLine(
       stripEmbeddedStyle(
         polishSheetPrompt(written.description),
         style?.visual_style_label,
@@ -1475,60 +1516,88 @@ class FullAutoService extends Service {
       ),
       item.kind === 'character' ? identitiesOf(stored) : [],
     );
+    if (item.kind === 'scene') descriptionPrompt = withNoPeople(descriptionPrompt);
     if (!descriptionPrompt) throw new Error(`没有返回「${item.name}」的设定图提示词`);
-    const variants = sheetVariants(item.kind);
-    if (!variants.length) throw new Error(`「${item.name}」没有对应的参考图类型`);
-    if (style?.visual_style_label) {
+    const views = splitCharacterViews(written.consistency_note);
+    const consistencyNote = item.kind === 'character'
+      ? formatCharacterViews(views.face, views.views)
+      : '';
+    const gridCameraNote = item.kind === 'scene' ? stripScenePeople(written.grid_camera_note) : '';
+    const overheadNote = item.kind === 'scene' ? stripScenePeople(written.overhead_note) : '';
+    const variants = sheetVariants(item.kind).filter(variant => {
+      if (item.kind === 'scene') return needFront;
+      if (variant.source === 'front') return needFront;
+      if (variant.source === 'face') return needFace;
+      if (variant.source === 'views') return needViews;
+      return false;
+    });
+    if (style?.visual_style_label && variants.length) {
       await this.pushLog(run, options.quiet ? 'video' : 'assets', `${item.kind === 'scene' ? '场景' : '人物'}「${item.name}」出图时带上项目风格「${style.visual_style_label}」`);
     }
     if (item.kind === 'character' && avNude) {
-      await this.pushLog(run, options.quiet ? 'video' : 'assets', `人物「${item.name}」全身参考图按全裸绘制`);
+      await this.pushLog(run, options.quiet ? 'video' : 'assets', `人物「${item.name}」正面图和三视图按全裸绘制`);
     } else if (item.kind === 'character' && project?.av_mode) {
       await this.pushLog(run, options.quiet ? 'video' : 'assets', `人物「${item.name}」未确认满二十一岁，参考图不写全裸`);
     }
     const rendered = [];
     for (const variant of variants) {
-      let prompt = `${descriptionPrompt}\n${variant.tail}`;
-      if (avNude && variant.file === 'full.png' && !prompt.includes('禁止非全裸')) prompt = `${prompt}\n${NUDE_LINE}`;
+      const base = variant.source === 'face'
+        ? (views.face || descriptionPrompt)
+        : (variant.source === 'views' ? (views.views || descriptionPrompt) : descriptionPrompt);
+      let prompt = `${base}\n${variant.tail}`;
+      if (item.kind === 'scene') prompt = withNoPeople(prompt);
+      if (avNude && variant.source !== 'face' && !prompt.includes('禁止非全裸')) prompt = `${prompt}\n${NUDE_LINE}`;
       const bytes = await this.renderSheet(run, prompt);
       rendered.push({ variant, bytes, prompt });
     }
-    const noteText = rendered.map(item => item.prompt).join('\n\n');
     if (!asset) {
       asset = await this.ctx.service.project.addAsset(run.project_id, {
         kind: item.kind,
         name: item.name,
         description: descriptionPrompt,
-        consistency_note: noteText,
+        consistency_note: consistencyNote,
+        grid_camera_note: gridCameraNote,
+        overhead_note: overheadNote,
       });
     } else {
-      const writtenNote = { description: descriptionPrompt };
-      if (options.reset || !String(asset.consistency_note || '').trim()) writtenNote.consistency_note = noteText;
-      await asset.update(writtenNote);
+      const writtenNote = {};
+      if (options.reset || !String(asset.description || '').trim() || needFront) writtenNote.description = descriptionPrompt;
+      if (item.kind === 'character' && (options.reset || !String(asset.consistency_note || '').trim())) {
+        writtenNote.consistency_note = consistencyNote;
+      }
+      if (item.kind === 'scene' && (options.reset || !String(asset.grid_camera_note || '').trim()) && gridCameraNote) {
+        writtenNote.grid_camera_note = gridCameraNote;
+      }
+      if (item.kind === 'scene' && (options.reset || !String(asset.overhead_note || '').trim()) && overheadNote) {
+        writtenNote.overhead_note = overheadNote;
+      }
+      if (Object.keys(writtenNote).length) await asset.update(writtenNote);
     }
     const paths = {};
     const packed = [];
+    if (!options.reset && asset) {
+      const existing = await this.ctx.service.refmod.filesForAsset(run.project_id, asset.id);
+      existing.forEach(file => packed.push(file));
+    }
     for (const shot of rendered) {
       const saved = await this.ctx.service.project.saveAssetImage(run.project_id, {
         filename: shot.variant.file,
         data_base64: shot.bytes.toString('base64'),
       });
-      paths[shot.variant.pathField] = saved.path;
+      if (shot.variant.pathField) paths[shot.variant.pathField] = saved.path;
+      if (shot.variant.extraPath) paths[shot.variant.extraPath] = saved.path;
       packed.push({
         filename: shot.variant.file,
         bytes: shot.bytes,
         note: shot.variant.note,
       });
     }
-    if (item.kind === 'character') {
-      paths.side_path = '';
-      paths.back_path = '';
-    }
-    await asset.update(paths);
-    await this.ctx.service.refmod.storeSheets(run.project_id, asset, packed);
+    if (Object.keys(paths).length) await asset.update(paths);
+    if (packed.length) await this.ctx.service.refmod.storeSheets(run.project_id, asset, packed);
+    else if (asset) await this.copySheetToRefmod(run, asset, null, false);
     const done = item.kind === 'scene'
-      ? `场景「${item.name}」已生成一张全景，说明为【场景参考图】`
-      : `人物「${item.name}」已生成面部特写和全身全景，说明为【人脸、面部细节参考图】【全景人像参考图】`;
+      ? `场景「${item.name}」已写入母镜头提示词、九宫格提示词和俯视图说明${needFront ? '，并生成母镜头' : ''}`
+      : `人物「${item.name}」已写入正面图说明和视角图提示词${rendered.length ? `，RefMod 已补 ${rendered.map(shot => shot.variant.note).join('')}` : ''}`;
     await this.pushLog(run, options.quiet ? 'video' : 'assets', done);
     await this.pulse(run, 'asset');
   }

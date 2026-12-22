@@ -701,12 +701,23 @@ export function installWorkbenchPart1(box) {
         data: {
           kind: assetForm.kind,
           name: assetForm.name.trim(),
-          notes: [ assetForm.description, assetForm.consistency_note, assetForm.costume_note ].filter(Boolean).join('\n'),
+          notes: [
+            assetForm.description,
+            assetForm.consistency_note,
+            assetForm.costume_note,
+            assetForm.grid_camera_note,
+            assetForm.overhead_note,
+          ].filter(Boolean).join('\n'),
           costume_note: assetForm.costume_note,
         },
       });
       assetForm.description = data?.description || '';
-      ElMessage.success('已写入描述');
+      if (assetForm.kind === 'character') assetForm.consistency_note = data?.consistency_note || assetForm.consistency_note;
+      if (assetForm.kind === 'scene') {
+        assetForm.grid_camera_note = data?.grid_camera_note || assetForm.grid_camera_note;
+        assetForm.overhead_note = data?.overhead_note || assetForm.overhead_note;
+      }
+      ElMessage.success(assetForm.kind === 'scene' ? '已写入母镜头提示词、九宫格提示词和俯视图说明' : '已写入描述和视角图提示词');
     } catch (err) {
       ElMessage.error(err.message || '没有生成描述');
     } finally {

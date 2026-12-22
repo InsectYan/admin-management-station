@@ -347,7 +347,7 @@ const api = inject('cartoonProjectDetail');
       </div>
     </el-dialog>
     <el-dialog v-model="api.fullAutoOpen" class="cartoon-dialog" title="全流程" width="560px" append-to-body :close-on-click-modal="false">
-      <p class="form-callout">这次会按顺序做到视频。人物出两张参考图：面部特写和全身全景。场景出一张全景，不再出多视角。每个镜头用自己已经挂上的生视频工作流，这里不另选。</p>
+      <p class="form-callout">这次会按顺序做到视频。人物出正面图，RefMod 最少写入面部特写和三视图。场景出一张母镜头全景，并写九宫格提示词和俯视图说明，画面里禁止人物出现。每个镜头用自己已经挂上的生视频工作流，这里不另选。</p>
       <el-form label-position="top">
         <el-form-item>
           <template #label>

@@ -49,8 +49,8 @@ const api = inject('cartoonWorkbench');
       </div>
     </el-dialog>
     <el-dialog v-model="api.assetGenerateOpen" :title="api.assetGenerateReset ? '重置设定图' : '自动生成资产'" width="560px" append-to-body :close-on-click-modal="false">
-      <p v-if="api.assetGenerateReset" class="form-callout">会重画这一章剧本里的全部人物和场景设定图。新图写入参考图，并覆盖 RefMod 里已有的图。</p>
-      <p v-else class="form-callout">只补还没有设定图的人物和场景。新图写入参考图。RefMod 没有图时复制一份过去，已有的不覆盖。</p>
+      <p v-if="api.assetGenerateReset" class="form-callout">会重画这一章剧本里的全部人物和场景。人物重写正面图，并覆盖 RefMod 里的面部特写和三视图。场景重写母镜头、九宫格提示词和俯视图说明，画面里禁止人物出现。</p>
+      <p v-else class="form-callout">人物补正面图；RefMod 最少补齐面部特写和三视图。场景补母镜头，并补还空着的九宫格提示词和俯视图说明。已有的图不覆盖。</p>
       <el-form label-position="top">
         <el-form-item label="人物和场景设定图">
           <el-select v-model="api.assetGenerateWorkflowId" filterable placeholder="选择文生图工作流" style="width: 100%" :loading="api.assetGenerateLoading" @change="api.syncAssetGenerateSize">

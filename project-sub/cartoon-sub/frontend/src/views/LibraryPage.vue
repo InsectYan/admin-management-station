@@ -302,7 +302,9 @@ function assetColumns(kind) {
       { prop: 'overhead_path', label: '俯视图', thumb: true },
       { prop: 'scene_type', label: '场景类型', width: 96 },
       { prop: 'parent_name', label: '上级场景', width: 108 },
+      { prop: 'description', label: '母镜头提示词', minWidth: 220, clamp: true },
       { prop: 'consistency_note', label: '设定说明', minWidth: 300, clamp: true },
+      { prop: 'grid_camera_note', label: '九宫格提示词', minWidth: 240, clamp: true },
       { prop: 'overhead_note', label: '俯视图说明', minWidth: 300, clamp: true },
       shared,
     ];

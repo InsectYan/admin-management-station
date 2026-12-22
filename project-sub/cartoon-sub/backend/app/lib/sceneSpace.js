@@ -2,7 +2,7 @@
 
 function assetLook(asset) {
   const description = String(asset?.description || '').trim();
-  if (description) return { label: '描述', text: description };
+  if (description) return { label: asset?.kind === 'scene' ? '母镜头提示词' : '描述', text: description };
   const setting = String(asset?.consistency_note || '').trim();
   if (!setting) return { label: '', text: '' };
   return {
@@ -39,7 +39,7 @@ function scenePromptText(asset, parent, options = {}) {
   const description = String(asset.description || '').trim();
   if (gallery.length) {
     lines.push(`图集：${gallery.join('、')}`);
-    if (description) lines.push(`描述：${description}`);
+    if (description) lines.push(`母镜头提示词：${description}`);
   } else {
     const look = assetLook(asset);
     if (look.text) lines.push(`${look.label}：${look.text}`);
@@ -52,7 +52,7 @@ function scenePromptText(asset, parent, options = {}) {
   const overhead = String(asset.overhead_note || '').trim();
   if (overhead) lines.push(`本空间俯视：${overhead}`);
   const grid = String(asset.grid_camera_note || '').trim();
-  if (grid) lines.push(`九宫格说明：${grid}`);
+  if (grid) lines.push(`九宫格提示词：${grid}`);
   return lines.join('\n');
 }
 

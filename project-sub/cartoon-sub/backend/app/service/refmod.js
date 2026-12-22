@@ -68,7 +68,7 @@ function packLimit(kind) {
 function masterNote(kind) {
   if (kind === 'scene') return '【场景参考图】';
   if (kind === 'prop') return '【道具参考图】';
-  return '【全景人像参考图】';
+  return '【正面图】';
 }
 
 function decodeImage(file) {
