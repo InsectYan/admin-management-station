@@ -13,7 +13,7 @@ const { begin, finish, cancelProject, noteChain } = require('../lib/activeRuns')
 const { usageSummary } = require('../lib/usageSummary');
 const { cardLine } = require('../lib/assetProfile');
 const { sceneSubmitText } = require('../lib/sceneSpace');
-const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
+const { promptCoveredMs, fitDurationSec, durationLimitsOf } = require('../lib/promptDuration');
 const { poseReferenceLine, prependProjectStyle, referenceUseLine, withReferenceUse } = require('../lib/framePrompt');
 const { composeProjectStyle } = require('../lib/cartoonMeta');
 const { neighborWhere, neighborOrder } = require('../lib/shotList');
@@ -569,7 +569,7 @@ class GenerateService extends Service {
     let durationSec;
     if (videoKind) {
       const covered = promptCoveredMs(text);
-      const seconds = fitDurationSec(covered ? covered / 1000 : payload.duration_sec, shot.dialogue, 10);
+      const seconds = fitDurationSec(covered ? covered / 1000 : payload.duration_sec, shot.dialogue, 10, durationLimitsOf(shot, payload));
       if (!Number.isFinite(seconds) || seconds <= 0) this.ctx.throw(400, '请填写视频时长');
       if (seconds > 60) this.ctx.throw(400, '时长不能超过 60 秒');
       durationSec = seconds;

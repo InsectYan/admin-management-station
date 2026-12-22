@@ -15,6 +15,8 @@ module.exports = app => {
     video_task_id: { type: INTEGER, allowNull: true },
     dialogue: { type: TEXT, allowNull: true },
     duration_ms: { type: INTEGER, allowNull: true },
+    video_max_sec: { type: INTEGER, allowNull: false, defaultValue: 15 },
+    dialogue_extra_sec: { type: INTEGER, allowNull: false, defaultValue: 5 },
     workflow_id: { type: INTEGER, allowNull: true },
     image_workflow_id: { type: INTEGER, allowNull: true },
     emotion: { type: STRING(64), allowNull: true },

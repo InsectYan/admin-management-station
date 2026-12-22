@@ -5,7 +5,7 @@ import { isLocalType, supportsAv, TOPIC_OPTIONS, topicsOfProject } from '../../l
 import { createPulseGate } from '../../lib/dataPulse.js';
 
 export function installProjectDetailPart2(box) {
-  const { batchAssetWorkflowId, batchVideoWorkflowId, workflowChoices, batchAssetWidth, batchAssetHeight, batchVideoWidth, batchVideoHeight, snapshotDeleteIds, snapshotDeleteOpen, snapshotDeleting, projectKey, selectedImportKey, batchMode, batchStepOptions, batchSteps, step, batchOpen, batchReady, batchStarting, batchImportIds, steps, batchFace, selectedBoard, lastPromptSummary, promptFailRows, promptFailLoading, promptFailOpen, scriptPage, boardPage, boardShots, boardPageSize, boardPageRows, boardShotTotal, boardShotLoading, framePageRows, framePage, framePageSize, frameTotal, framePaneLoading, recordPaneLoading, shotTab, scriptSnapshot, scriptShotRows, scriptShotTotal, scriptShotCoverage, scriptShotLoading, scriptPageSize, shotTotals, boardItems, shotDrawerMode, shotDrawerSurface, shotDrawerTab, generateShotId, generateOpen, frameSideBusy, frameSideWatches, frameBoardConfirming, frameBoardWidth, frameBoardHeight, frameBoardSides, frameBoardOpen, frameBoardWorkflows, frameBoardWorkflowId, frameBoardLoading, frameBoardRunning, shotSwitchingId, detail, body, embedded, router, shot, projectForm, chapters, novelBrief, novelLoading, packageDesk, packageVersion, chapterId, liveSliceLog, scriptBoardItems, scriptSnapshotLoading, props } = box;
+  const { batchAssetWorkflowId, batchVideoWorkflowId, workflowChoices, batchAssetWidth, batchAssetHeight, batchVideoWidth, batchVideoHeight, snapshotDeleteIds, snapshotDeleteOpen, snapshotDeleting, projectKey, selectedImportKey, batchMode, batchStepOptions, batchSteps, step, batchOpen, batchReady, batchStarting, batchImportIds, steps, batchFace, batchVideoMax, batchDialogueExtra, selectedBoard, lastPromptSummary, promptFailRows, promptFailLoading, promptFailOpen, scriptPage, boardPage, boardShots, boardPageSize, boardPageRows, boardShotTotal, boardShotLoading, framePageRows, framePage, framePageSize, frameTotal, framePaneLoading, recordPaneLoading, shotTab, scriptSnapshot, scriptShotRows, scriptShotTotal, scriptShotCoverage, scriptShotLoading, scriptPageSize, shotTotals, boardItems, shotDrawerMode, shotDrawerSurface, shotDrawerTab, generateShotId, generateOpen, frameSideBusy, frameSideWatches, frameBoardConfirming, frameBoardWidth, frameBoardHeight, frameBoardSides, frameBoardOpen, frameBoardWorkflows, frameBoardWorkflowId, frameBoardLoading, frameBoardRunning, shotSwitchingId, detail, body, embedded, router, shot, projectForm, chapters, novelBrief, novelLoading, packageDesk, packageVersion, chapterId, liveSliceLog, scriptBoardItems, scriptSnapshotLoading, props } = box;
   function snapSize(value, fallback) {
     const n = Number(value);
     if (!Number.isFinite(n) || n < 64) return fallback;
@@ -52,6 +52,8 @@ export function installProjectDetailPart2(box) {
     batchMode.value = mode === 'video' ? 'video' : 'generate';
     const allowed = new Set(batchStepOptions.value.map(item => item.value));
     batchSteps.value = batchSteps.value.filter(step => allowed.has(step));
+    batchVideoMax.value = 15;
+    batchDialogueExtra.value = 5;
     batchOpen.value = true;
     if (workflowChoices.value.length) return;
     try {
@@ -89,6 +91,8 @@ export function installProjectDetailPart2(box) {
           video_width: batchVideoWidth.value,
           video_height: batchVideoHeight.value,
           face_refine: batchSteps.value.includes('video') ? batchFace.value : false,
+          video_max_sec: batchVideoMax.value,
+          dialogue_extra_sec: batchDialogueExtra.value,
         },
       });
       batchOpen.value = false;

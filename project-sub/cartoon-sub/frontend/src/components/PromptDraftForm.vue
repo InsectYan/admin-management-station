@@ -7,7 +7,16 @@
       <div v-for="field in fields" :key="field.key" class="prompt-draft__field">
         <label :for="fieldId(field.key)">{{ field.label }}</label>
         <p class="prompt-draft__hint">{{ field.hint }}</p>
+        <el-select
+          v-if="field.kind === 'select'"
+          :id="fieldId(field.key)"
+          v-model="field.value"
+          style="width: 100%"
+        >
+          <el-option v-for="item in field.options || []" :key="item" :label="`${item} 秒`" :value="item" />
+        </el-select>
         <el-input
+          v-else
           :id="fieldId(field.key)"
           v-model="field.value"
           type="textarea"

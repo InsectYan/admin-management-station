@@ -5,7 +5,7 @@ import { clearLlmPin, pinLlmSession } from '../../utils/llmProfileSession.js';
 import { framePromptText, hasPromptSet } from '../../lib/framePrompt.js';
 
 export function installProjectDetailPart4(box) {
-  const { lockJob, projectKey, draftingId, selectedImportKey, load, isStop, unlockJob, detail, outliningId, openFlowNote, finishFlowNote, watchLiveShots, fillProject, pullSliceLog, selectedScriptImport, promptFormShot, promptFormImportId, promptFormPart, promptFormOpen, stopError, ensureBoard, writeNote, pause, isMissingPositive, selectedBoard, ensureShotSizes, cameraMovesOf, shotDurationSeed, videoAutoSome, videoAutoIds, runnableShots, boardShots, videoAutoGenerateEnd, videoAutoFace, videoAutoAll, videoAutoOpen, autoVideo, runMark, autoRecords, shot, videoResetCount, videoResetGenerateEnd, videoResetFace, videoResetFrameId, videoResetOpen, videoResetWorkflows, videoResetLoading, allResetCount, allResetGenerateEnd, allResetFace, allResetOpen, promptStops, allStops, bumpStops, recordPage, autoPrompt, openRecord, rememberPromptRun, promptFailOpen, shotMoveImport, shotMoveId, shotMoveAfter, shotMoveOpen } = box;
+  const { lockJob, projectKey, draftingId, selectedImportKey, load, isStop, unlockJob, detail, outliningId, openFlowNote, finishFlowNote, watchLiveShots, fillProject, pullSliceLog, selectedScriptImport, promptFormShot, promptFormImportId, promptFormPart, promptFormOpen, stopError, ensureBoard, writeNote, pause, isMissingPositive, selectedBoard, ensureShotSizes, cameraMovesOf, shotDurationSeed, videoAutoSome, videoAutoIds, runnableShots, boardShots, videoAutoGenerateEnd, videoAutoFace, videoAutoAll, videoAutoOpen, autoVideo, runMark, autoRecords, shot, videoResetCount, videoResetGenerateEnd, videoResetFace, videoResetFrameId, videoResetOpen, videoResetWorkflows, videoResetLoading, allResetCount, allResetGenerateEnd, allResetFace, allResetVideoMax, allResetDialogueExtra, allResetOpen, promptStops, allStops, bumpStops, recordPage, autoPrompt, openRecord, rememberPromptRun, promptFailOpen, shotMoveImport, shotMoveId, shotMoveAfter, shotMoveOpen } = box;
   async function generateScript(item) {
     const token = lockJob();
     if (!projectKey()) {
@@ -173,7 +173,19 @@ export function installProjectDetailPart4(box) {
   function hasBothPrompts(row) {
     return hasPromptSet(row?.prompt);
   }
-  async function runPromptShot(row, item, signal, fresh = false) {
+  function promptDurationPayload(row, options = {}) {
+    if (options.videoMax != null || options.dialogueExtra != null) {
+      return {
+        video_max_sec: options.videoMax,
+        dialogue_extra_sec: options.dialogueExtra,
+      };
+    }
+    return {
+      video_max_sec: row?.video_max_sec,
+      dialogue_extra_sec: row?.dialogue_extra_sec,
+    };
+  }
+  async function runPromptShot(row, item, signal, fresh = false, options = {}) {
     if (!fresh && hasBothPrompts(row)) {
       const err = new Error(`${row.shot_code || row.id} 已有视频提示词、首尾帧提示词和负向提示词`);
       err.skip = true;
@@ -201,6 +213,7 @@ export function installProjectDetailPart4(box) {
           shot_size: sizes.join(','),
           camera_moves: moves,
           camera_move: moves.join(','),
+          ...promptDurationPayload(row, options),
         },
       });
       await load();
@@ -423,6 +436,8 @@ export function installProjectDetailPart4(box) {
     allResetCount.value = 1;
     allResetGenerateEnd.value = true;
     allResetFace.value = true;
+    allResetVideoMax.value = 15;
+    allResetDialogueExtra.value = 5;
     allResetOpen.value = true;
   }
   async function confirmAllReset() {
@@ -443,6 +458,8 @@ export function installProjectDetailPart4(box) {
       videoCount: count,
       generateEnd: allResetGenerateEnd.value,
       faceRefine: allResetFace.value,
+      videoMax: allResetVideoMax.value,
+      dialogueExtra: allResetDialogueExtra.value,
       quiet: true,
     });
   }
@@ -570,7 +587,7 @@ export function installProjectDetailPart4(box) {
         try {
           const row = (boardShots.value || []).find(shotRow => String(shotRow.id) === String(item.shotId));
           if (!row) throw new Error('镜头已不在表格里');
-          if (item.kind === 'prompt') await runPromptShot(row, item, signal, fresh);
+          if (item.kind === 'prompt') await runPromptShot(row, item, signal, fresh, options);
           else await runVideoShot(row, item, signal);
           record.result = '成功';
           if (!record.reason) record.reason = item.kind === 'prompt' ? '已写回提示词' : '视频已生成';

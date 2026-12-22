@@ -40,6 +40,8 @@ services:
       COMFYUI_BASE_URL: ${COMFYUI_BASE_URL:-http://host.docker.internal:8188}
       VOICE_LIBRARY_DIR: /voices
       AGENT_PLATFORM_URL: ${AGENT_PLATFORM_URL:-http://host.docker.internal:4001}
+      ACTION_LIBRARY_DIR: /opt/actionLibrary
+      POSE_ATLAS_ROOT: /opt/pose-atlas
       CARTOON_T2I_WORKFLOW_ID: ${CARTOON_T2I_WORKFLOW_ID:-1}
       CARTOON_VIDEO_WORKFLOW_ID: ${CARTOON_VIDEO_WORKFLOW_ID:-3}
       CARTOON_I2V_WORKFLOW_ID: ${CARTOON_I2V_WORKFLOW_ID:-0}
@@ -60,6 +62,8 @@ services:
       - ../database:/app/database:ro
       - ../../../../项目产物、上传所有资源/cartoon:/data/outputs
       - ../../../../项目产物、上传所有资源/voices:/voices
+      - ../../../../agent-management-master/plugins/_shared/actionLibrary:/opt/actionLibrary:ro
+      - ../../../../RuiC-PoseAtlas:/opt/pose-atlas:ro
 
   cartoon-frontend:
     build:

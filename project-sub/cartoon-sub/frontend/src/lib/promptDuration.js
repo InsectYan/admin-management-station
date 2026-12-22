@@ -27,16 +27,57 @@ function declaredSeconds(source) {
   return null;
 }
 
-export function fitDurationSec(proposed, dialogue, fallback = 10) {
+export const VIDEO_MAX_OPTIONS = [ 5, 10, 15, 20 ];
+export const DIALOGUE_EXTRA_OPTIONS = [ 0, 5, 10 ];
+export const DEFAULT_VIDEO_MAX_SEC = 15;
+export const DEFAULT_DIALOGUE_EXTRA_SEC = 5;
+
+function pickOption(value, options, fallback) {
+  const n = Number(value);
+  return options.includes(n) ? n : fallback;
+}
+
+export function normalizeDurationLimits(input = {}) {
+  const videoMax = pickOption(
+    input.video_max_sec != null ? input.video_max_sec : input.videoMax,
+    VIDEO_MAX_OPTIONS,
+    DEFAULT_VIDEO_MAX_SEC,
+  );
+  const extraRaw = input.dialogue_extra_sec != null ? input.dialogue_extra_sec : input.dialogueExtra;
+  const dialogueExtra = extraRaw == null || extraRaw === ''
+    ? DEFAULT_DIALOGUE_EXTRA_SEC
+    : pickOption(extraRaw, DIALOGUE_EXTRA_OPTIONS, DEFAULT_DIALOGUE_EXTRA_SEC);
+  return {
+    videoMax,
+    dialogueExtra,
+    totalMax: videoMax + dialogueExtra,
+    video_max_sec: videoMax,
+    dialogue_extra_sec: dialogueExtra,
+  };
+}
+
+export function durationLimitsOf(...sources) {
+  const merged = {};
+  sources.forEach(source => {
+    if (!source || typeof source !== 'object') return;
+    if (source.video_max_sec != null && source.video_max_sec !== '') merged.video_max_sec = source.video_max_sec;
+    if (source.dialogue_extra_sec != null && source.dialogue_extra_sec !== '') merged.dialogue_extra_sec = source.dialogue_extra_sec;
+  });
+  return normalizeDurationLimits(merged);
+}
+
+export function fitDurationSec(proposed, dialogue, fallback = 10, limits) {
+  const caps = normalizeDurationLimits(limits);
   const n = Number(proposed);
   const raw = Number.isFinite(n) ? Math.round(n) : fallback;
-  const video = Math.min(15, Math.max(5, raw));
+  const floor = Math.min(5, caps.videoMax);
+  const video = Math.min(caps.videoMax, Math.max(floor, raw));
   const chars = String(dialogue || '').replace(/\s+/g, '').replace(/[「」“”‘’]/g, '').length;
   if (!chars) return video;
   const speech = Math.ceil(chars / 4);
   const withSpeech = Math.max(video, speech);
   const chosen = raw > video ? Math.max(withSpeech, raw) : withSpeech;
-  return Math.min(20, chosen);
+  return Math.min(caps.totalMax, chosen);
 }
 
 export function promptCoveredMs(text) {

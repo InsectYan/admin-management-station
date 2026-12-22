@@ -5,7 +5,7 @@ import { clearLlmPin, pinLlmSession } from '../../utils/llmProfileSession.js';
 import { isLocalType, supportsAv, TOPIC_OPTIONS, topicsOfProject } from '../../lib/contentTypes.js';
 import { h3ImageSizeOptions } from '../../lib/h3ImageSize.js';
 import { imageGalleryCap } from '../../lib/galleryRefs.js';
-import { fitDurationSec, promptCoveredMs } from '../../lib/promptDuration.js';
+import { durationLimitsOf, fitDurationSec, promptCoveredMs } from '../../lib/promptDuration.js';
 
 export function installProjectDetailPart3(box) {
   const { projectKey, projectForm, isLocal, detail, load, pullingAll, packageVersion, packageDesk, chapterId, pullLabel, promoteShotId, pinnedSentence, promoteMatched, promoteBefore, promoteDialogue, promoteAfter, promoteVisible, body, chapterTitle, selectedImportKey, rosterKind, rosterForm, rosterOpen, activeScriptData, scriptPlaces, step, scriptDraft, bulkMedia, bulkWorkflowId, scriptEditOpen, workflowChoices, selectedScriptImport, scriptSaving, fillProject, loadScriptSnapshot, scriptBoardItems, embedded, route, router, frameBoardWorkflows, frameBoardWorkflowId, frameBoardWidth, frameBoardHeight, lockJob, autoModeId, watchLiveShots, pullSliceLog, isStop, unlockJob, emit } = box;
@@ -182,7 +182,7 @@ export function installProjectDetailPart3(box) {
     const stored = Number(row?.duration_ms) > 0 ? Number(row.duration_ms) / 1000 : 0;
     const proposed = covered || stored;
     if (!proposed) return 0;
-    return fitDurationSec(proposed, row?.dialogue, proposed);
+    return fitDurationSec(proposed, row?.dialogue, proposed, durationLimitsOf(row));
   }
   function promptModelText(row, key) {
     return String(row?.prompt?.[key] || '').trim() || '未记';
@@ -459,6 +459,8 @@ export function installProjectDetailPart3(box) {
   const fullAutoVideoCount = ref(1);
   const fullAutoGenerateEnd = ref(true);
   const fullAutoFace = ref(true);
+  const fullAutoVideoMax = ref(15);
+  const fullAutoDialogueExtra = ref(5);
   const videoResetOpen = ref(false);
   const videoResetCount = ref(1);
   const videoResetGenerateEnd = ref(true);
@@ -483,6 +485,8 @@ export function installProjectDetailPart3(box) {
   const videoResetTextWorkflows = computed(() => videoResetWorkflows.value.filter(row => !/图生图/.test(row.name || '')));
   const videoResetEditWorkflows = computed(() => videoResetWorkflows.value.filter(row => /图生图/.test(row.name || '')));
   const allResetFace = ref(true);
+  const allResetVideoMax = ref(15);
+  const allResetDialogueExtra = ref(5);
   const allResetOpen = ref(false);
   const allResetCount = ref(1);
   const allResetGenerateEnd = ref(true);
@@ -519,6 +523,8 @@ export function installProjectDetailPart3(box) {
     fullAutoFresh.value = false;
     fullAutoVideoCount.value = 1;
     fullAutoGenerateEnd.value = true;
+    fullAutoVideoMax.value = 15;
+    fullAutoDialogueExtra.value = 5;
     fullAutoTarget.value = item;
     fullAutoOpen.value = true;
     if (fullAutoWorkflows.value.length) return;
@@ -555,6 +561,8 @@ export function installProjectDetailPart3(box) {
           video_count: fullAutoVideoCount.value,
           generate_end: fullAutoGenerateEnd.value,
           face_refine: fullAutoFace.value,
+          video_max_sec: fullAutoVideoMax.value,
+          dialogue_extra_sec: fullAutoDialogueExtra.value,
         },
       });
       fullAutoOpen.value = false;
@@ -730,6 +738,8 @@ export function installProjectDetailPart3(box) {
   box.fullAutoVideoCount = fullAutoVideoCount;
   box.fullAutoGenerateEnd = fullAutoGenerateEnd;
   box.fullAutoFace = fullAutoFace;
+  box.fullAutoVideoMax = fullAutoVideoMax;
+  box.fullAutoDialogueExtra = fullAutoDialogueExtra;
   box.videoResetOpen = videoResetOpen;
   box.videoResetCount = videoResetCount;
   box.videoResetGenerateEnd = videoResetGenerateEnd;
@@ -746,6 +756,8 @@ export function installProjectDetailPart3(box) {
   box.videoResetTextWorkflows = videoResetTextWorkflows;
   box.videoResetEditWorkflows = videoResetEditWorkflows;
   box.allResetFace = allResetFace;
+  box.allResetVideoMax = allResetVideoMax;
+  box.allResetDialogueExtra = allResetDialogueExtra;
   box.allResetOpen = allResetOpen;
   box.allResetCount = allResetCount;
   box.allResetGenerateEnd = allResetGenerateEnd;

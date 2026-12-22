@@ -17,7 +17,7 @@ const { characterTag, placeTag, normalizeScript } = require('../lib/rosterNames'
 const { briefLook, findCharacterAsset, mergeCharacter, mergeIdentities, identitiesOf } = require('../lib/assetProfile');
 const { uniquePrompt } = require('../lib/promptText');
 const { stripEmbeddedStyle } = require('../lib/framePrompt');
-const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
+const { promptCoveredMs, fitDurationSec, durationLimitsOf } = require('../lib/promptDuration');
 const { topicPatch } = require('../lib/topics');
 const { chapterParagraphs, matchExcerpt } = require('../lib/sourceExcerpt');
 const { listOrder, neighborWhere, neighborOrder } = require('../lib/shotList');
@@ -2934,7 +2934,7 @@ class ProjectService extends Service {
     (shots || []).forEach(shot => {
       const covered = promptCoveredMs(promptByShot.get(shot.id)?.positive_zh);
       const proposed = covered ? covered / 1000 : (Number(shot.duration_ms) > 0 ? Number(shot.duration_ms) / 1000 : 10);
-      const next = fitDurationSec(proposed, shot.dialogue, proposed) * 1000;
+      const next = fitDurationSec(proposed, shot.dialogue, proposed, durationLimitsOf(shot)) * 1000;
       if (!next || Number(shot.duration_ms) === next) return;
       pending.push(shot.update({ duration_ms: next }).then(() => {
         shot.duration_ms = next;
@@ -3088,7 +3088,7 @@ class ProjectService extends Service {
       const covered = promptCoveredMs(payload.positive_zh);
       if (covered) {
         const dialogue = payload.dialogue != null ? payload.dialogue : shot.dialogue;
-        durationMs = fitDurationSec(covered / 1000, dialogue, durationMs / 1000) * 1000;
+        durationMs = fitDurationSec(covered / 1000, dialogue, durationMs / 1000, durationLimitsOf(shot, payload)) * 1000;
       }
     }
     const nextShotSize = payload.shot_sizes != null || payload.shot_size != null

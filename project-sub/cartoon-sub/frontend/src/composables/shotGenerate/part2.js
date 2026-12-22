@@ -1,7 +1,7 @@
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
-import { fitDurationSec, promptCoveredMs } from '../../lib/promptDuration.js';
+import { durationLimitsOf, fitDurationSec, promptCoveredMs } from '../../lib/promptDuration.js';
 import { composedProjectStyle } from '../../utils/visualStyles.js';
 import { sceneSubmitText, assetSubmitText } from '../../lib/sceneSpace.js';
 
@@ -285,7 +285,7 @@ export function installShotGeneratePart2(box) {
     const proposed = covered
       ? covered / 1000
       : (Number(found.duration_ms) > 0 ? Number(found.duration_ms) / 1000 : 10);
-    durationSec.value = fitDurationSec(proposed, found.dialogue, proposed);
+    durationSec.value = fitDurationSec(proposed, found.dialogue, proposed, durationLimitsOf(found));
     const chapter = found.import || (detail.imports || []).find(item => String(item.id) === String(found.import_id));
     chapterTitle.value = chapter?.chapter_title || '未关联快照';
     fillStage(chapter?.script_data || {}, found.stage_notes);

@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const Service = require('egg').Service;
 const { invokeSkill, recordPromptMemory } = require('../lib/agentProxy');
 const { clientAbort, stopError } = require('../lib/clientAbort');
@@ -16,7 +18,7 @@ const { normalizeOmissions, uncoveredParagraphs, skipExcuse } = require('../lib/
 const { settleScript } = require('../lib/scriptGate');
 const { normalizeScript, placeTag, sceneHeading } = require('../lib/rosterNames');
 const { uniquePrompt } = require('../lib/promptText');
-const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
+const { promptCoveredMs, fitDurationSec, durationLimitsOf } = require('../lib/promptDuration');
 const { topicsOf, TOPIC_OPTIONS } = require('../lib/topics');
 const { assetFactText, namedAssets, identitiesOf, withIdentityLine } = require('../lib/assetProfile');
 const { assetPromptText, matchSceneAssets } = require('../lib/sceneSpace');
@@ -25,7 +27,18 @@ const { chapterParagraphs, resolveExcerpt, matchExcerpt } = require('../lib/sour
 const { begin, current, finish, notePace, noteChain } = require('../lib/activeRuns');
 const { neighborWhere, neighborOrder, compareShots } = require('../lib/shotList');
 const { openRun, closeRun, noteStep } = require('../lib/executionTrace');
-const { sexualAct, sexualActText, hasActionChange, adultsConfirmed } = require('../../../../../../agent-management-master/plugins/_shared/actionLibrary');
+function loadActionLibrary() {
+  const candidates = [
+    process.env.ACTION_LIBRARY_DIR,
+    path.resolve(__dirname, '../../../../../../agent-management-master/plugins/_shared/actionLibrary'),
+    '/opt/actionLibrary',
+  ].filter(Boolean);
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'index.js'))) return require(dir);
+  }
+  throw new Error('动作库没有挂载');
+}
+const { sexualAct, sexualActText, hasActionChange, adultsConfirmed } = loadActionLibrary();
 
 function outputOf(result) {
   return result?.output || {};
@@ -292,7 +305,9 @@ function styleWithoutBody(styleCtx) {
 const PROMPT_FORM_FIELDS = [
   { key: 'description', label: '涵盖内容', hint: '这一镜要拍的剧情。提示词按这段来写。', rows: 4 },
   { key: 'dialogue', label: '对白', hint: '这一镜里要说的原句。', rows: 3 },
-  { key: 'duration_sec', label: '时长', hint: '秒。动作按 5 到 15 秒，对白可以补到 20 秒。', rows: 1 },
+  { key: 'duration_sec', label: '时长', hint: '秒。生成时按下面的视频时长上限和对白延时收。', rows: 1 },
+  { key: 'video_max_sec', label: '视频时长上限', hint: '动作时长的上限，可选 5、10、15、20 秒。没有对白时，镜头收在 5 秒到这个上限。默认 15 秒。', rows: 1, kind: 'select', options: [ '5', '10', '15', '20' ] },
+  { key: 'dialogue_extra_sec', label: '允许对白最长延时', hint: '有对白且说不完时，可以在视频时长上限上再补这么多秒。可选 0、5、10 秒。默认 5 秒；视频时长上限 15 秒时，总时长最多 20 秒。', rows: 1, kind: 'select', options: [ '0', '5', '10' ] },
   { key: 'shot_sizes', label: '景别', hint: '这一镜会用到的景别，多个用顿号分开。', rows: 1 },
   { key: 'camera_moves', label: '运镜', hint: '这一镜的运镜，按先后写，多个用顿号分开。', rows: 1 },
   { key: 'source_excerpt', label: '原文', hint: '这一镜对应的章节原文。', rows: 4 },
@@ -746,7 +761,8 @@ class DraftService extends Service {
   }
 
   /** 按已有剧本拆镜头大纲并落库；与镜头页共用同一批 Shot */
-  async insertOutlineShots({ projectPk, importPk, chapter, script, shots, episode, order }) {
+  async insertOutlineShots({ projectPk, importPk, chapter, script, shots, episode, order, limits }) {
+    const caps = durationLimitsOf(limits);
     const episodeRow = episode || await this.ctx.service.project.ensureEpisode(projectPk);
     let next = order;
     if (!Number.isFinite(next)) {
@@ -771,6 +787,8 @@ class DraftService extends Service {
         description: item.coverage,
         dialogue: item.dialogue,
         duration_ms: item.duration_sec * 1000,
+        video_max_sec: caps.video_max_sec,
+        dialogue_extra_sec: caps.dialogue_extra_sec,
         scene_index: Number.isInteger(Number(item.scene_index)) && Number(item.scene_index) > 0 ? Number(item.scene_index) : null,
         scene_label: sceneTitle(script, item),
         source_excerpt: resolveExcerpt(scriptBody(script, chapter.body), {
@@ -788,11 +806,16 @@ class DraftService extends Service {
         const dropCode = /shot_code/i.test(message);
         const dropScene = /scene_index/i.test(message);
         const dropList = /list_order/i.test(message);
-        if (!dropWardrobe && !dropCode && !dropScene && !dropList) throw err;
+        const dropDuration = /video_max_sec|dialogue_extra_sec/i.test(message);
+        if (!dropWardrobe && !dropCode && !dropScene && !dropList && !dropDuration) throw err;
         if (dropWardrobe) delete fields.wardrobe_state;
         if (dropCode) delete fields.shot_code;
         if (dropScene) delete fields.scene_index;
         if (dropList) delete fields.list_order;
+        if (dropDuration) {
+          delete fields.video_max_sec;
+          delete fields.dialogue_extra_sec;
+        }
         this.ctx.logger.warn('[cartoon] shot create retry: %s', message);
         row = await this.ctx.model.Shot.create(fields);
       }
@@ -849,6 +872,7 @@ class DraftService extends Service {
     const importPk = Number(chapter.id);
     const projectPk = Number(project.id);
     const replace = payload.replace === true || payload.replace === 1 || payload.replace === '1' || payload.replace === 'true';
+    const limits = durationLimitsOf(payload);
     const existing = await this.ctx.model.Shot.findAll({
       where: { project_id: projectPk, import_id: importPk },
     });
@@ -900,6 +924,8 @@ class DraftService extends Service {
         min_shots: beat,
         asset_facts: await this.shotFactText(project.id, sceneText),
         prev_shot: previous,
+        video_max_sec: limits.video_max_sec,
+        dialogue_extra_sec: limits.dialogue_extra_sec,
       };
       let boardResult;
       try {
@@ -919,7 +945,7 @@ class DraftService extends Service {
       const takeShots = output => (Array.isArray(output?.shots) ? output.shots : []).map(item => ({
         scene_index: sceneIndex,
         coverage: String(item.description || item.coverage || item.summary || '').trim(),
-        duration_sec: fitDurationSec(item.duration_sec, item.dialogue, 10),
+        duration_sec: fitDurationSec(item.duration_sec, item.dialogue, 10, limits),
         shot_size: serializeShotSizes(item.shot_sizes != null ? item.shot_sizes : item.shot_size),
         camera_move: serializeCameraMoves(item.camera_moves != null ? item.camera_moves : item.camera_move),
         dialogue: String(item.dialogue || '').trim(),
@@ -984,6 +1010,7 @@ class DraftService extends Service {
         shots: sceneShots,
         episode,
         order,
+        limits,
       });
       episode = inserted.episode;
       order = inserted.order;
@@ -1060,10 +1087,12 @@ class DraftService extends Service {
       finish(this.app, claim.row, Object.assign(new Error('需要镜头涵盖的剧本内容'), { status: 400 }));
       this.ctx.throw(400, '需要镜头涵盖的剧本内容');
     }
+    const limits = durationLimitsOf(existing, payload);
     const durationSec = fitDurationSec(
       payload.duration_sec != null ? payload.duration_sec : (existing.duration_ms ? existing.duration_ms / 1000 : 10),
       payload.dialogue != null ? payload.dialogue : existing.dialogue,
       10,
+      limits,
     );
     const styleCtx = await this.styleContext(project, chapter);
     const seedSizes = normalizeShotSizes(
@@ -1136,6 +1165,8 @@ class DraftService extends Service {
             asset_facts: seedFacts,
             ...styleWithoutBody(styleCtx),
             ...productionInput(project),
+            video_max_sec: limits.video_max_sec,
+            dialogue_extra_sec: limits.dialogue_extra_sec,
           },
         });
       } catch (err) {
@@ -1161,6 +1192,7 @@ class DraftService extends Service {
         Math.max(Number(expanded?.duration_sec) || 0, durationSec),
         expanded?.dialogue || seedShot.dialogue,
         durationSec,
+        limits,
       ),
       shot_size: serializeShotSizes(expandedSizes),
       shot_sizes: expandedSizes,
@@ -1206,6 +1238,8 @@ class DraftService extends Service {
       ...styleWithoutBody(styleCtx),
       body: '',
       ...productionInput(project),
+      video_max_sec: limits.video_max_sec,
+      dialogue_extra_sec: limits.dialogue_extra_sec,
     };
     const partTitle = {
       positive: '视频提示词',
@@ -1461,16 +1495,25 @@ class DraftService extends Service {
       shot_size: shot.shot_size,
       camera_move: shot.camera_move,
       dialogue: shot.dialogue,
-      duration_ms: fitDurationSec((coveredMs || shot.duration_sec * 1000) / 1000, shot.dialogue, shot.duration_sec) * 1000,
+      duration_ms: fitDurationSec((coveredMs || shot.duration_sec * 1000) / 1000, shot.dialogue, shot.duration_sec, limits) * 1000,
+      video_max_sec: limits.video_max_sec,
+      dialogue_extra_sec: limits.dialogue_extra_sec,
       overridden_fields: overrides,
     };
     if (shot.wardrobe_state) shotPatch.wardrobe_state = shot.wardrobe_state;
     try {
       await existing.update(shotPatch);
     } catch (err) {
-      if (!shotPatch.wardrobe_state || !/wardrobe_state/i.test(String(err.message || ''))) throw err;
-      delete shotPatch.wardrobe_state;
-      await existing.update(shotPatch);
+      const message = String(err.message || '');
+      if (/video_max_sec|dialogue_extra_sec/i.test(message)) {
+        delete shotPatch.video_max_sec;
+        delete shotPatch.dialogue_extra_sec;
+        await existing.update(shotPatch);
+      } else {
+        if (!shotPatch.wardrobe_state || !/wardrobe_state/i.test(message)) throw err;
+        delete shotPatch.wardrobe_state;
+        await existing.update(shotPatch);
+      }
     }
     const wrote = [
       promptFields.positive_zh && '视频提示词',
@@ -1611,6 +1654,8 @@ class DraftService extends Service {
       description: String(shot.description || '').trim(),
       dialogue: String(shot.dialogue || '').trim(),
       duration_sec: shot.duration_ms ? String(Math.round(shot.duration_ms / 1000)) : '',
+      video_max_sec: String(durationLimitsOf(shot).video_max_sec),
+      dialogue_extra_sec: String(durationLimitsOf(shot).dialogue_extra_sec),
       shot_sizes: serializeShotSizes(normalizeShotSizes(shot.shot_size)),
       camera_moves: serializeCameraMoves(normalizeCameraMoves(shot.camera_move)),
       source_excerpt: excerpt,
@@ -1695,7 +1740,8 @@ class DraftService extends Service {
     if (!coverage) this.ctx.throw(400, '需要镜头涵盖的剧本内容');
     const sizes = normalizeShotSizes(map.shot_sizes);
     const moves = normalizeCameraMoves(map.camera_moves);
-    const durationSec = fitDurationSec(map.duration_sec, map.dialogue, 10);
+    const limits = durationLimitsOf(loaded.shot, map);
+    const durationSec = fitDurationSec(map.duration_sec, map.dialogue, 10, limits);
     const shot = {
       description: coverage,
       duration_sec: durationSec,
@@ -1741,6 +1787,8 @@ class DraftService extends Service {
       content_type: String(map.content_type || loaded.project.content_type || '').trim(),
       av_mode: avFromField(map.av_mode),
       topics,
+      video_max_sec: limits.video_max_sec,
+      dialogue_extra_sec: limits.dialogue_extra_sec,
     };
     const parts = part === 'all' ? [ 'positive', 'frame_start', 'frame_end' ] : [ part ];
     const prompts = { ...loaded.prompts };
@@ -1861,16 +1909,25 @@ class DraftService extends Service {
       shot_size: shot.shot_size,
       camera_move: shot.camera_move,
       duration_ms: durationSec * 1000,
+      video_max_sec: limits.video_max_sec,
+      dialogue_extra_sec: limits.dialogue_extra_sec,
       source_excerpt: shot.source_excerpt,
     };
     if (shot.wardrobe_state) shotPatch.wardrobe_state = shot.wardrobe_state;
     try {
       await loaded.shot.update(shotPatch);
     } catch (err) {
-      if (!shotPatch.wardrobe_state || !/wardrobe_state|source_excerpt/i.test(String(err.message || ''))) throw err;
-      delete shotPatch.wardrobe_state;
-      delete shotPatch.source_excerpt;
-      await loaded.shot.update(shotPatch);
+      const message = String(err.message || '');
+      if (/video_max_sec|dialogue_extra_sec/i.test(message)) {
+        delete shotPatch.video_max_sec;
+        delete shotPatch.dialogue_extra_sec;
+        await loaded.shot.update(shotPatch);
+      } else {
+        if (!shotPatch.wardrobe_state || !/wardrobe_state|source_excerpt/i.test(message)) throw err;
+        delete shotPatch.wardrobe_state;
+        delete shotPatch.source_excerpt;
+        await loaded.shot.update(shotPatch);
+      }
     }
     const scored = readScoreText(replies.filter(Boolean).join('\n'));
     return {

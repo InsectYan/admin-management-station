@@ -33,6 +33,8 @@ module.exports = app => {
     video_count: { type: INTEGER, allowNull: false, defaultValue: 1 },
     generate_end: { type: BOOLEAN, allowNull: false, defaultValue: true },
     face_refine: { type: BOOLEAN, allowNull: false, defaultValue: false },
+    video_max_sec: { type: INTEGER, allowNull: false, defaultValue: 15 },
+    dialogue_extra_sec: { type: INTEGER, allowNull: false, defaultValue: 5 },
     fail_count: { type: INTEGER, allowNull: false, defaultValue: 0 },
     temp_refmod_id: { type: INTEGER, allowNull: true },
     llm_profile: { type: STRING(80), allowNull: false, defaultValue: '' },

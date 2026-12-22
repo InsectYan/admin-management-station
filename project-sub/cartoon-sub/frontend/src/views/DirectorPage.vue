@@ -248,7 +248,7 @@ import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { DArrowLeft, DArrowRight, QuestionFilled } from '@element-plus/icons-vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
-import { fitDurationSec, promptCoveredMs } from '../lib/promptDuration.js';
+import { durationLimitsOf, fitDurationSec, promptCoveredMs } from '../lib/promptDuration.js';
 import DirectorPicturePick from '../components/director/DirectorPicturePick.vue';
 import { isSceneMasterNote } from '../lib/sceneMaster.js';
 import DirectorOutputList from '../components/director/DirectorOutputList.vue';
@@ -394,7 +394,7 @@ function shotSeconds(shot) {
   const stored = Number(shot.duration_ms) > 0 ? Number(shot.duration_ms) / 1000 : 0;
   const proposed = covered || stored;
   if (!proposed) return 0;
-  return fitDurationSec(proposed, shot.dialogue, proposed);
+  return fitDurationSec(proposed, shot.dialogue, proposed, durationLimitsOf(shot));
 }
 function frameUrl(segment, which) {
   const stored = which === 'end' ? segment.end_path : segment.start_path;

@@ -190,6 +190,18 @@ const api = inject('cartoonProjectDetail');
           </template>
           <el-switch v-model="api.batchFace" />
         </el-form-item>
+        <template v-if="api.batchMode !== 'video'">
+          <el-form-item label="视频时长上限">
+            <el-select v-model="api.batchVideoMax" style="width: 100%">
+              <el-option v-for="item in api.videoMaxOptions" :key="`batch-max-${item}`" :label="`${item} 秒`" :value="item" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="允许对白最长延时">
+            <el-select v-model="api.batchDialogueExtra" style="width: 100%">
+              <el-option v-for="item in api.dialogueExtraOptions" :key="`batch-extra-${item}`" :label="`${item} 秒`" :value="item" />
+            </el-select>
+          </el-form-item>
+        </template>
       </el-form>
       <template #footer>
         <el-button @click="api.batchOpen = false">取消</el-button>
@@ -272,6 +284,16 @@ const api = inject('cartoonProjectDetail');
             <span class="form-field-label">脸部修复<FormTip :text="TIP_FACE" /></span>
           </template>
           <el-switch v-model="api.allResetFace" />
+        </el-form-item>
+        <el-form-item label="视频时长上限">
+          <el-select v-model="api.allResetVideoMax" style="width: 100%">
+            <el-option v-for="item in api.videoMaxOptions" :key="`all-max-${item}`" :label="`${item} 秒`" :value="item" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="允许对白最长延时">
+          <el-select v-model="api.allResetDialogueExtra" style="width: 100%">
+            <el-option v-for="item in api.dialogueExtraOptions" :key="`all-extra-${item}`" :label="`${item} 秒`" :value="item" />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -381,6 +403,16 @@ const api = inject('cartoonProjectDetail');
             <span class="form-field-label">脸部修复<FormTip :text="TIP_FACE" /></span>
           </template>
           <el-switch v-model="api.fullAutoFace" />
+        </el-form-item>
+        <el-form-item label="视频时长上限">
+          <el-select v-model="api.fullAutoVideoMax" style="width: 100%">
+            <el-option v-for="item in api.videoMaxOptions" :key="`full-max-${item}`" :label="`${item} 秒`" :value="item" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="允许对白最长延时">
+          <el-select v-model="api.fullAutoDialogueExtra" style="width: 100%">
+            <el-option v-for="item in api.dialogueExtraOptions" :key="`full-extra-${item}`" :label="`${item} 秒`" :value="item" />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>

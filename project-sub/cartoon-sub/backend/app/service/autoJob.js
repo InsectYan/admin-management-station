@@ -1,7 +1,7 @@
 'use strict';
 
 const Service = require('egg').Service;
-const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
+const { promptCoveredMs, fitDurationSec, durationLimitsOf } = require('../lib/promptDuration');
 const { compareShots } = require('../lib/shotList');
 
 const OPEN = [ 'pending', 'running' ];
@@ -160,7 +160,7 @@ class AutoJobService extends Service {
         duration_sec: (() => {
           const covered = promptCoveredMs(positive);
           const proposed = covered ? covered / 1000 : (shot.duration_ms ? shot.duration_ms / 1000 : 10);
-          return fitDurationSec(proposed, shot.dialogue, proposed);
+          return fitDurationSec(proposed, shot.dialogue, proposed, durationLimitsOf(shot));
         })(),
         seed: this.takeSeed(job),
       },

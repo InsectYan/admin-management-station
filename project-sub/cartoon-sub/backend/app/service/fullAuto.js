@@ -24,7 +24,7 @@ const {
   withIdentityLine,
 } = require('../lib/assetProfile');
 const { settleScript } = require('../lib/scriptGate');
-const { promptCoveredMs, fitDurationSec } = require('../lib/promptDuration');
+const { promptCoveredMs, fitDurationSec, durationLimitsOf, durationColumns } = require('../lib/promptDuration');
 const { topicsOf } = require('../lib/topics');
 const { mentionedAssetIds } = require('../lib/shotAssets');
 
@@ -617,6 +617,7 @@ class FullAutoService extends Service {
       video_count: videoCount(payload.video_count),
       generate_end: generateEnd,
       face_refine: payload.face_refine === true || payload.face_refine === 1 || payload.face_refine === '1' || payload.face_refine === 'true',
+      ...durationColumns(payload),
       ...this.llmColumns(),
     });
     const runId = run.id;
@@ -790,6 +791,7 @@ class FullAutoService extends Service {
       frame_height: videoSize.height,
       fresh: false,
       face_refine: steps.includes('video') && (payload.face_refine === true || payload.face_refine === 1 || payload.face_refine === '1' || payload.face_refine === 'true'),
+      ...durationColumns(payload),
       scope,
       run_kind: scope,
       ...this.llmColumns(),
@@ -1585,7 +1587,10 @@ class FullAutoService extends Service {
       await this.pushLog(run, 'storyboard', `已有 ${count} 条分镜`);
       return;
     }
-    await this.ctx.service.draft.suggestShotOutline(run.project_id, run.import_id, { replace: true });
+    await this.ctx.service.draft.suggestShotOutline(run.project_id, run.import_id, {
+      replace: true,
+      ...durationColumns(run),
+    });
     const saved = await this.ctx.model.Shot.count({
       where: { project_id: run.project_id, import_id: run.import_id },
     });
@@ -1643,6 +1648,7 @@ class FullAutoService extends Service {
     await this.ctx.service.draft.expandShot(run.project_id, run.import_id, {
       shot_id: shot.id,
       from_video: options.from_video === true,
+      ...durationColumns(durationLimitsOf(shot, run)),
     });
     const saved = await this.ctx.model.Prompt.findOne({ where: { shot_id: shot.id } });
     if (this.promptReady(saved)) {
@@ -1919,7 +1925,7 @@ class FullAutoService extends Service {
         duration_sec: (() => {
           const covered = promptCoveredMs(videoText);
           const proposed = covered ? covered / 1000 : (shot.duration_ms ? shot.duration_ms / 1000 : 10);
-          return fitDurationSec(proposed, shot.dialogue, proposed);
+          return fitDurationSec(proposed, shot.dialogue, proposed, durationLimitsOf(shot, run));
         })(),
         seed: this.takeSeed(run),
         width: this.isSnapshotRun(run) ? run.frame_width : undefined,
