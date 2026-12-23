@@ -41,7 +41,7 @@ const api = inject('cartoonProjectDetail');
           <h3 class="cartoon-module__title">已有快照</h3>
           <div class="cartoon-page-extra">
             <el-button-group>
-              <el-button type="primary" :disabled="api.snapshotBatchLive" @click="api.openSnapshotBatch('generate')">批量生成</el-button>
+              <el-button type="primary" :disabled="!canMake()" @click="api.openSnapshotBatch('generate')">批量生成</el-button>
               <el-button type="primary" :disabled="api.snapshotVideoLive" @click="api.openSnapshotBatch('video')">批量视频</el-button>
             </el-button-group>
             <el-button type="danger" plain :disabled="!canMake() || !api.liveImports.length" @click="api.openSnapshotDelete">批量删除</el-button>

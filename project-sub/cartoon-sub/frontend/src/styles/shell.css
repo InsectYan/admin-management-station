@@ -463,3 +463,45 @@
   justify-content: flex-end;
   gap: 8px;
 }
+.el-dialog.cartoon-asset-adjust-dialog {
+  max-height: 70%;
+  display: flex;
+  flex-direction: column;
+}
+.el-dialog.cartoon-asset-adjust-dialog .el-dialog__header,
+.el-dialog.cartoon-asset-adjust-dialog .el-dialog__footer {
+  flex: none;
+}
+.el-dialog.cartoon-asset-adjust-dialog .el-dialog__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.cartoon-asset-adjust {
+  padding: 12px 0;
+  border-top: 1px solid #e4efe8;
+}
+.cartoon-asset-adjust:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.cartoon-asset-adjust__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cartoon-asset-adjust .cartoon-refmod-pick__row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+.cartoon-asset-adjust .cartoon-refmod-pick__row img {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 6px;
+}

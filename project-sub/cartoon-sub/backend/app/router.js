@@ -85,6 +85,8 @@ module.exports = app => {
   router.get('/api/projects/:id/voice-lines', controller.project.voiceLines);
   router.get('/api/projects/:id/imports/:importId/shots', controller.project.listImportShots);
   router.get('/api/projects/:id/imports/:importId/shot-index', controller.project.shotIndex);
+  router.get('/api/projects/:id/imports/:importId/asset-adjust', controller.project.assetAdjustPreview);
+  router.post('/api/projects/:id/imports/:importId/asset-adjust', controller.project.applyAssetAdjust);
   router.get('/api/projects/:id/shots/:shotId', controller.project.showShot);
   router.post('/api/projects/:id/imports/batch-delete', controller.project.removeImports);
   router.delete('/api/projects/:id/imports/:importId', controller.project.removeImport);

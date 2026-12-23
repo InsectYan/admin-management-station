@@ -18,6 +18,7 @@ const { poseReferenceLine, prependProjectStyle, referenceUseLine, withReferenceU
 const { composeProjectStyle } = require('../lib/cartoonMeta');
 const { neighborWhere, neighborOrder } = require('../lib/shotList');
 const { applyVideoFace } = require('../lib/videoFace');
+const { isLocalProfile } = require('../lib/localGate');
 const {
   takesImageGallery,
   isPlainTextVideo,
@@ -1310,35 +1311,42 @@ class GenerateService extends Service {
   async submit(task, graph, workflowId, signal) {
     if (await this.stopped(task, signal)) return task.reload();
     const chain = this.ctx.state?.localChain || {};
-    const briefName = parseBrief(task.generation_brief)?.workflow_name || '';
+    const brief = parseBrief(task.generation_brief) || {};
+    const briefName = brief.workflow_name || '';
+    const localModel = isLocalProfile(brief.model_profile || task.model_profile || 'comfy-local');
     let ticket = null;
-    try {
-      ticket = await this.ctx.service.localQueue.acquire({
-        projectId: task.project_id,
-        chainId: chain.chainId || `shot:${task.shot_id || task.id}`,
-        chainLabel: chain.chainLabel || '单镜生成',
-        content: chain.content || this.comfyContent(task, briefName),
-        shotId: task.shot_id,
-        engine: 'comfy',
-        signal,
-      });
-    } catch (err) {
-      if (err?.stop) {
-        await task.update({ status: 'cancelled', error_message: '已停止' });
-        return task.reload();
+    if (localModel) {
+      try {
+        ticket = await this.ctx.service.localQueue.acquire({
+          projectId: task.project_id,
+          chainId: chain.chainId || `shot:${task.shot_id || task.id}`,
+          chainLabel: chain.chainLabel || '单镜生成',
+          content: chain.content || this.comfyContent(task, briefName),
+          shotId: task.shot_id,
+          engine: 'comfy',
+          signal,
+        });
+      } catch (err) {
+        if (err?.stop) {
+          await task.update({ status: 'cancelled', error_message: '已停止' });
+          return task.reload();
+        }
+        throw err;
       }
-      throw err;
     }
     const promptUrl = `${this.comfyBase()}/prompt`;
     this.ctx.logger.info('[cartoon] comfy POST %s', promptUrl);
     const submission = { prompt: submittedPrompt(graph) || graph, client_id: 'precheck-watch' };
     let submitted;
     try {
+      const signals = [ AbortSignal.timeout(20000) ];
+      if (ticket?.signal) signals.push(ticket.signal);
+      else if (signal) signals.push(signal);
       const res = await fetch(promptUrl, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(submission),
-        signal: AbortSignal.any([ AbortSignal.timeout(20000), ticket.signal ]),
+        signal: AbortSignal.any(signals),
       });
       submitted = await res.json();
       if (!res.ok || !submitted.prompt_id) {
@@ -1346,7 +1354,7 @@ class GenerateService extends Service {
         throw new Error(message);
       }
     } catch (err) {
-      this.ctx.service.localQueue.release(ticket);
+      if (ticket) this.ctx.service.localQueue.release(ticket);
       if (await this.stopped(task, signal)) return task.reload();
       await task.update({
         status: 'failed',
@@ -1359,11 +1367,13 @@ class GenerateService extends Service {
 
     if (await this.stopped(task, signal)) {
       await this.dropComfyPrompts([ submitted.prompt_id ]);
-      this.ctx.service.localQueue.release(ticket);
+      if (ticket) this.ctx.service.localQueue.release(ticket);
       return task.reload();
     }
-    ticket.onCancel = () => this.dropComfyPrompts([ submitted.prompt_id ]);
-    this.ctx.service.localQueue.attach(ticket, task.id);
+    if (ticket) {
+      ticket.onCancel = () => this.dropComfyPrompts([ submitted.prompt_id ]);
+      this.ctx.service.localQueue.attach(ticket, task.id);
+    }
     const runningBrief = parseBrief(task.generation_brief) || {};
     const sent = briefFromSnapshot(submission);
     if (sent.positive) runningBrief.positive = sent.positive;

@@ -165,6 +165,12 @@ export function installProjectDetailPart1(box) {
   const frameBoardLoading = ref(false);
   const frameBoardRunning = ref(false);
   const frameBoardConfirming = ref(false);
+  const assetAdjustOpen = ref(false);
+  const assetAdjustLoading = ref(false);
+  const assetAdjustSaving = ref(false);
+  const assetAdjustRows = ref([]);
+  const assetAdjustChoices = ref([]);
+  const assetAdjustPacks = ref({});
   const frameSideBusy = reactive({});
   box.frameBoardWatch = null;
   const frameSideWatches = new Map();
@@ -699,6 +705,7 @@ export function installProjectDetailPart1(box) {
   const batchVideoMax = ref(15);
   const batchDialogueExtra = ref(5);
   const batchStarting = ref(false);
+  const batchSegmentCount = ref(1);
   const promptFailOpen = ref(false);
   const promptFailRows = ref([]);
   const promptFailLoading = ref(false);
@@ -713,14 +720,27 @@ export function installProjectDetailPart1(box) {
   const snapshotBatchLive = computed(() => runningBatches.value.some(item => item.run_kind === 'snapshot-batch' || item.scope === 'snapshot-batch'));
   const snapshotVideoLive = computed(() => runningBatches.value.some(item => item.run_kind === 'snapshot-video' || item.scope === 'snapshot-video'));
   function batchRunMessage(kind) {
-    const row = runningBatches.value.find(item => item.run_kind === kind || item.scope === kind);
-    if (row?.message) return row.message;
+    const rows = runningBatches.value.filter(item => item.run_kind === kind || item.scope === kind);
+    if (rows.length > 1) {
+      const name = kind === 'snapshot-video' ? '批量视频' : '批量生成';
+      return `${name}进行中，共 ${rows.length} 段`;
+    }
+    if (rows[0]?.message) return rows[0].message;
     return kind === 'snapshot-video' ? '批量视频进行中' : '批量生成进行中';
   }
+  const projectTaskLive = computed(() => (
+    Boolean(props.pipelineRunning)
+    || snapshotBatchLive.value
+    || snapshotVideoLive.value
+    || liveRuns.value.length > 0
+    || autoRunning.value
+    || promptBatchLive.value
+  ));
   const batchImageWorkflows = computed(() => workflowChoices.value.filter(item => item.media === 'image' && !/反推|改图|图生图/.test(item.name || '')));
   const batchVideoWorkflows = computed(() => workflowChoices.value.filter(item => item.media === 'video'));
   const batchReady = computed(() => {
     if (!batchImportIds.value.length || !batchSteps.value.length || batchStarting.value) return false;
+    if (batchMode.value !== 'video' && !(Number.isInteger(Number(batchSegmentCount.value)) && Number(batchSegmentCount.value) >= 1)) return false;
     if (batchSteps.value.includes('assets') && (!batchAssetWorkflowId.value || !box.sizeReady(batchAssetWidth.value, batchAssetHeight.value))) return false;
     if (batchSteps.value.includes('video') && (!batchVideoWorkflowId.value || !box.sizeReady(batchVideoWidth.value, batchVideoHeight.value))) return false;
     return true;
@@ -806,6 +826,12 @@ export function installProjectDetailPart1(box) {
   box.frameBoardLoading = frameBoardLoading;
   box.frameBoardRunning = frameBoardRunning;
   box.frameBoardConfirming = frameBoardConfirming;
+  box.assetAdjustOpen = assetAdjustOpen;
+  box.assetAdjustLoading = assetAdjustLoading;
+  box.assetAdjustSaving = assetAdjustSaving;
+  box.assetAdjustRows = assetAdjustRows;
+  box.assetAdjustChoices = assetAdjustChoices;
+  box.assetAdjustPacks = assetAdjustPacks;
   box.frameSideBusy = frameSideBusy;
   box.frameSideWatches = frameSideWatches;
   box.generateShotId = generateShotId;
@@ -936,6 +962,8 @@ export function installProjectDetailPart1(box) {
   box.batchVideoMax = batchVideoMax;
   box.batchDialogueExtra = batchDialogueExtra;
   box.batchStarting = batchStarting;
+  box.batchSegmentCount = batchSegmentCount;
+  box.projectTaskLive = projectTaskLive;
   box.promptFailOpen = promptFailOpen;
   box.promptFailRows = promptFailRows;
   box.promptFailLoading = promptFailLoading;

@@ -40,6 +40,26 @@ class ProjectController extends Controller {
     }
   }
 
+  async assetAdjustPreview() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.assetAdjustPreview(this.ctx.params.id, this.ctx.params.importId));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async applyAssetAdjust() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.applyAssetAdjust(
+        this.ctx.params.id,
+        this.ctx.params.importId,
+        this.ctx.request.body || {},
+      ));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
   async showShot() {
     try {
       ok(this.ctx, await this.ctx.service.project.showShot(this.ctx.params.id, this.ctx.params.shotId));

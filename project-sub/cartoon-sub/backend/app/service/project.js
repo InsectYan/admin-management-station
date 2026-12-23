@@ -13,6 +13,18 @@ const { sameBody, keepsProductionText, withOverride } = require('../lib/rebasePl
 const { reportAudit } = require('../lib/reportAudit');
 const { videoTemplateDraft, templateGaps } = require('../lib/videoTemplates');
 const { auditShot, mentionedAssetIds, shotText } = require('../lib/shotAssets');
+const {
+  VISUAL_KINDS: ADJUST_KINDS,
+  uniqueIds,
+  parseFiles,
+  mappingOf,
+  filesOf,
+  remapIds,
+  remapPicks,
+  sceneAssetId,
+  scriptSceneIds,
+  defaultFiles,
+} = require('../lib/assetAdjust');
 const { characterTag, placeTag, normalizeScript } = require('../lib/rosterNames');
 const { briefLook, findCharacterAsset, mergeCharacter, mergeIdentities, identitiesOf } = require('../lib/assetProfile');
 const { uniquePrompt } = require('../lib/promptText');
@@ -2169,6 +2181,180 @@ class ProjectService extends Service {
     return { marks: marks.filter(item => item.state === 'have'), asset_ids: assetIds };
   }
 
+  async assetAdjustPreview(projectId, importId) {
+    const chapter = await this.importForShots(projectId, importId);
+    const shots = await this.ctx.model.Shot.findAll({
+      where: this.shotWhere(projectId, importId),
+      order: listOrder(),
+    });
+    const assets = await this.ctx.model.Asset.findAll({
+      where: { project_id: projectId },
+      order: [[ 'id', 'ASC' ]],
+    });
+    const visual = assets.filter(asset => !asset.disabled && ADJUST_KINDS.includes(asset.kind));
+    const byId = new Map(visual.map(asset => [ Number(asset.id), asset ]));
+    const shotIds = shots.map(shot => shot.id);
+    const bindings = shotIds.length
+      ? await this.ctx.model.ShotBinding.findAll({ where: { project_id: projectId, shot_id: shotIds } })
+      : [];
+    const script = this.scriptOf(chapter);
+    const used = new Set();
+    const storedFiles = new Map();
+    bindings.forEach(row => {
+      const id = Number(row.asset_id);
+      if (!byId.has(id)) return;
+      used.add(id);
+      const files = parseFiles(row.refmod_files);
+      if (!files) return;
+      const bag = storedFiles.get(id) || new Set();
+      files.forEach(name => bag.add(name));
+      storedFiles.set(id, bag);
+    });
+    shots.forEach(shot => {
+      const form = cleanFrameForm(shot.frame_form) || {};
+      [ 'start_assets', 'end_assets' ].forEach(key => {
+        uniqueIds(form[key]).forEach(id => {
+          if (byId.has(id)) used.add(id);
+        });
+      });
+      [ 'start_refmods', 'end_refmods' ].forEach(key => {
+        Object.entries(form[key] || {}).forEach(([ rawId, names ]) => {
+          const id = Number(rawId);
+          if (!byId.has(id) || !Array.isArray(names)) return;
+          used.add(id);
+          const bag = storedFiles.get(id) || new Set();
+          names.forEach(name => bag.add(name));
+          storedFiles.set(id, bag);
+        });
+      });
+      const sceneId = sceneAssetId(shot, script, visual);
+      if (sceneId) used.add(sceneId);
+    });
+    scriptSceneIds(script, visual).forEach(id => used.add(id));
+    await this.ctx.service.refmod.ensureMasterGalleries(projectId, visual);
+    const packs = {};
+    for (const asset of visual) {
+      const files = await this.ctx.service.refmod.filesForAsset(projectId, asset.id);
+      const packRow = await this.ctx.model.Refmod.findOne({
+        where: { project_id: projectId, asset_id: asset.id },
+      });
+      packs[asset.id] = {
+        pack_id: packRow?.id || 0,
+        images: files.map(file => ({ name: file.filename, note: file.note || '' })),
+        notes: Object.fromEntries(files.map(file => [ file.filename, file.note || '' ])),
+      };
+    }
+    const rows = [ ...used ].map(id => byId.get(id)).filter(Boolean).map(asset => {
+      const pack = packs[asset.id] || { images: [], notes: {} };
+      const stored = storedFiles.get(Number(asset.id));
+      const files = stored && stored.size
+        ? pack.images.map(item => item.name).filter(name => stored.has(name))
+        : defaultFiles(asset, { images: pack.images.map(item => item.name), notes: pack.notes });
+      return {
+        id: asset.id,
+        name: asset.name,
+        kind: asset.kind,
+        files,
+      };
+    });
+    return {
+      assets: rows,
+      choices: visual.map(asset => ({ id: asset.id, name: asset.name, kind: asset.kind })),
+      packs,
+    };
+  }
+
+  async applyAssetAdjust(projectId, importId, payload = {}) {
+    const chapter = await this.importForShots(projectId, importId);
+    const items = Array.isArray(payload.items) ? payload.items : [];
+    if (!items.length) this.ctx.throw(400, '没有可调整的资产');
+    const shots = await this.ctx.model.Shot.findAll({
+      where: this.shotWhere(projectId, importId),
+      order: listOrder(),
+    });
+    if (!shots.length) this.ctx.throw(400, '这一章还没有镜头');
+    const assets = await this.ctx.model.Asset.findAll({ where: { project_id: projectId } });
+    const allowed = new Set(assets
+      .filter(asset => !asset.disabled && ADJUST_KINDS.includes(asset.kind))
+      .map(asset => Number(asset.id)));
+    const mapping = mappingOf(items);
+    const filesByTarget = filesOf(items);
+    mapping.forEach((to, from) => {
+      if (!allowed.has(from) || !allowed.has(to)) this.ctx.throw(400, '关联资产不在本项目里');
+    });
+    filesByTarget.forEach((_, id) => {
+      if (!allowed.has(id)) this.ctx.throw(400, '关联资产不在本项目里');
+    });
+    const visual = assets.filter(asset => allowed.has(Number(asset.id)));
+    const script = this.scriptOf(chapter);
+    const shotIds = shots.map(shot => shot.id);
+    const bindings = await this.ctx.model.ShotBinding.findAll({
+      where: { project_id: projectId, shot_id: shotIds },
+    });
+    const boundByShot = new Map();
+    bindings.forEach(row => {
+      const list = boundByShot.get(Number(row.shot_id)) || [];
+      list.push(row);
+      boundByShot.set(Number(row.shot_id), list);
+    });
+    let shotCount = 0;
+    for (const shot of shots) {
+      const current = boundByShot.get(Number(shot.id)) || [];
+      const fromIds = current.map(row => Number(row.asset_id));
+      const oldPicks = {};
+      current.forEach(row => {
+        const files = parseFiles(row.refmod_files);
+        if (files) oldPicks[row.asset_id] = files;
+      });
+      let nextIds = remapIds(fromIds, mapping);
+      const sceneId = sceneAssetId(shot, script, visual);
+      const mappedScene = sceneId ? (mapping.has(sceneId) ? mapping.get(sceneId) : sceneId) : 0;
+      if (mappedScene && allowed.has(mappedScene) && !nextIds.includes(mappedScene)) nextIds = nextIds.concat(mappedScene);
+      const nextPicks = remapPicks(oldPicks, mapping, filesByTarget, nextIds);
+      await this.ctx.model.ShotBinding.destroy({ where: { project_id: projectId, shot_id: shot.id } });
+      if (nextIds.length) {
+        await this.ctx.model.ShotBinding.bulkCreate(nextIds.map(assetId => ({
+          project_id: Number(projectId),
+          shot_id: shot.id,
+          asset_id: assetId,
+          reason: '关联资产调整',
+          refmod_files: Array.isArray(nextPicks[assetId]) ? JSON.stringify(nextPicks[assetId]) : null,
+        })));
+      }
+      const form = cleanFrameForm(shot.frame_form) || {
+        width: 0,
+        height: 0,
+        start_assets: [],
+        end_assets: [],
+        start_refmods: {},
+        end_refmods: {},
+      };
+      const startBase = form.start_assets.length ? form.start_assets : fromIds;
+      const endBase = form.end_assets.length ? form.end_assets : fromIds;
+      let startIds = remapIds(startBase, mapping);
+      let endIds = remapIds(endBase, mapping);
+      if (mappedScene && allowed.has(mappedScene)) {
+        if (!startIds.includes(mappedScene)) startIds = startIds.concat(mappedScene);
+        if (!endIds.includes(mappedScene)) endIds = endIds.concat(mappedScene);
+      }
+      const nextForm = {
+        ...form,
+        start_assets: startIds,
+        end_assets: endIds,
+        start_refmods: remapPicks(form.start_refmods, mapping, filesByTarget, startIds),
+        end_refmods: remapPicks(form.end_refmods, mapping, filesByTarget, endIds),
+      };
+      const fields = new Set(Array.isArray(shot.overridden_fields) ? shot.overridden_fields : []);
+      fields.add('assets');
+      await shot.update({
+        frame_form: nextForm,
+        overridden_fields: [ ...fields ],
+      });
+      shotCount += 1;
+    }
+    return { shot_count: shotCount };
+  }
+
   async bindMatchedAssets(projectId, shotId, text) {
     const source = String(text || '');
     const assets = await this.ctx.model.Asset.findAll({
@@ -2494,7 +2680,7 @@ class ProjectService extends Service {
     if (!Number.isFinite(width)) width = 0;
     if (!Number.isFinite(height)) height = 0;
     const sized = width > 0 || height > 0;
-    if (sized && ![ width, height ].every(value => Number.isInteger(value) && value >= 64 && value <= 8192)) {
+    if (sized && ![ width, height ].every(value => Number.isInteger(value) && value > 0)) {
       this.ctx.throw(400, '宽高不对');
     }
     const ids = [ ...new Set((body.shot_ids || []).map(id => Number(id)).filter(id => id > 0)) ];

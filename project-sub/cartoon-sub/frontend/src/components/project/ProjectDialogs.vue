@@ -76,21 +76,57 @@ const api = inject('cartoonProjectDetail');
             </el-option-group>
           </el-select>
         </el-form-item>
-        <el-form-item :label="api.frameBoardH3 ? '分辨率' : '宽高'">
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">{{ api.frameBoardH3 ? '分辨率' : '宽高' }}<FormTip :text="api.frameBoardH3 ? '按这条工作流给出的分辨率选择。' : '这里不限制宽高。提交时会按 32 对齐。不填则沿用工作流默认宽高。'" /></span>
+          </template>
           <el-select v-if="api.frameBoardH3" v-model="api.frameBoardSizeChoice" filterable style="width: 100%">
             <el-option v-for="item in api.frameBoardSizeOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
           <div v-else class="cartoon-full-size">
             <span>宽</span>
-            <el-input-number v-model="api.frameBoardWidth" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+            <el-input-number v-model="api.frameBoardWidth" :min="1" :step="1" :precision="0" controls-position="right" />
             <span>高</span>
-            <el-input-number v-model="api.frameBoardHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+            <el-input-number v-model="api.frameBoardHeight" :min="1" :step="1" :precision="0" controls-position="right" />
           </div>
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="api.frameBoardOpen = false">取消</el-button>
         <el-button type="primary" :disabled="!api.frameBoardSides.length || !api.frameBoardWorkflowId" :loading="api.frameBoardRunning" @click="api.runFrameBoard">生成</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-model="api.assetAdjustOpen" class="cartoon-asset-adjust-dialog" title="关联资产调整" width="720px" append-to-body :close-on-click-modal="false">
+      <p class="form-callout">列出这一章镜头已经关联的资产，重复的只出现一次。每个资产可以换成别的资产，并勾选要用的图集。确认后会按镜头替换生视频和首尾帧的关联资产，勾选状态保持一致。两个资产换成同一个时只留一份。剧本里出现的场景会补进对应镜头，避免漏绑。</p>
+      <div v-loading="api.assetAdjustLoading">
+        <el-empty v-if="!api.assetAdjustLoading && !api.assetAdjustRows.length" description="这一章还没有关联资产" />
+        <div v-for="row in api.assetAdjustRows" :key="row.from_id" class="cartoon-asset-adjust">
+          <div class="cartoon-asset-adjust__head">
+            <span>{{ api.kindLabel(row.kind) }}「{{ row.name }}」</span>
+            <el-select :model-value="row.to_id" filterable style="width: 280px" @change="value => api.changeAdjustTarget(row, value)">
+              <el-option-group v-for="kind in [ 'character', 'scene', 'prop' ]" :key="`${row.from_id}-${kind}`" :label="api.kindLabel(kind)">
+                <el-option
+                  v-for="item in api.assetAdjustChoices.filter(choice => choice.kind === kind)"
+                  :key="`${row.from_id}-${item.id}`"
+                  :label="item.name"
+                  :value="item.id"
+                />
+              </el-option-group>
+            </el-select>
+          </div>
+          <p v-if="!api.adjustImages(row).length" class="form-callout">这个资产还没有图集。</p>
+          <div v-else class="cartoon-refmod-pick">
+            <label v-for="image in api.adjustImages(row)" :key="`${row.from_id}-${image.name}`" class="cartoon-refmod-pick__row">
+              <el-checkbox :model-value="image.checked" @change="checked => api.toggleAdjustFile(row, image.name, checked)" />
+              <img :src="image.url" alt="" />
+              <span>{{ image.note || '参考图' }}</span>
+            </label>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="api.assetAdjustOpen = false">取消</el-button>
+        <el-button type="primary" :disabled="!canMake() || !api.assetAdjustRows.length" :loading="api.assetAdjustSaving" @click="api.confirmAssetAdjust">确认</el-button>
       </template>
     </el-dialog>
     <el-drawer v-model="api.generateOpen" :title="api.shotDrawerTitle" size="640px" append-to-body>
@@ -147,7 +183,7 @@ const api = inject('cartoonProjectDetail');
       </template>
     </el-dialog>
     <el-dialog v-model="api.batchOpen" :title="api.batchMode === 'video' ? '批量视频' : '批量生成'" width="640px" append-to-body :close-on-click-modal="false">
-      <p class="form-callout">按所选快照一轮一轮做。一个快照里勾选的步骤全部结束，才开始下一个快照。</p>
+      <p class="form-callout">{{ api.batchMode === 'video' ? '按所选快照一轮一轮做。一个快照里勾选的步骤全部结束，才开始下一个快照。' : '分段数量为 1 时，一个任务按所选快照顺序做完。大于 1 时，把所选快照拆成对应段数，确认后同时执行。每一段里仍是一个快照做完再进入下一个。' }}</p>
       <el-form label-position="top">
         <el-form-item label="快照">
           <el-select v-model="api.batchImportIds" multiple filterable collapse-tags collapse-tags-tooltip placeholder="选择快照" style="width: 100%">
@@ -156,6 +192,12 @@ const api = inject('cartoonProjectDetail');
             </template>
             <el-option v-for="item in api.liveImports" :key="item.id" :label="item.chapter_title || '未命名章节'" :value="item.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item v-if="api.batchMode !== 'video'">
+          <template #label>
+            <span class="form-field-label">任务分段数量<FormTip text="整数，默认 1。填 1 时只开一个全流程任务。大于 1 时，按这个数字把所选快照拆成同样多的段，确认后同时执行这些任务。" /></span>
+          </template>
+          <el-input-number v-model="api.batchSegmentCount" :min="1" :max="Math.max(1, api.batchImportIds.length || 1)" :step="1" :precision="0" controls-position="right" />
         </el-form-item>
         <el-form-item label="功能">
           <el-checkbox-group v-model="api.batchSteps" class="cartoon-batch-steps">

@@ -224,6 +224,9 @@ const api = inject('cartoonProjectDetail');
               @current-change="api.changeBoardPage"
               @size-change="api.changeBoardSize"
             />
+            <div v-if="api.selectedBoard" class="cartoon-entry-actions" style="margin-top: 12px">
+              <el-button type="primary" plain :disabled="!canMake() || !api.boardShotTotal" @click="api.openAssetAdjust">关联资产调整</el-button>
+            </div>
         </div>
       </div>
       </el-tab-pane>

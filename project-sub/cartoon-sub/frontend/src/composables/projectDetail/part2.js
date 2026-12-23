@@ -5,7 +5,7 @@ import { isLocalType, supportsAv, TOPIC_OPTIONS, topicsOfProject } from '../../l
 import { createPulseGate } from '../../lib/dataPulse.js';
 
 export function installProjectDetailPart2(box) {
-  const { batchAssetWorkflowId, batchVideoWorkflowId, workflowChoices, batchAssetWidth, batchAssetHeight, batchVideoWidth, batchVideoHeight, snapshotDeleteIds, snapshotDeleteOpen, snapshotDeleting, projectKey, selectedImportKey, batchMode, batchStepOptions, batchSteps, step, batchOpen, batchReady, batchStarting, batchImportIds, steps, batchFace, batchVideoMax, batchDialogueExtra, selectedBoard, lastPromptSummary, promptFailRows, promptFailLoading, promptFailOpen, scriptPage, boardPage, boardShots, boardPageSize, boardPageRows, boardShotTotal, boardShotLoading, framePageRows, framePage, framePageSize, frameTotal, framePaneLoading, recordPaneLoading, shotTab, scriptSnapshot, scriptShotRows, scriptShotTotal, scriptShotCoverage, scriptShotLoading, scriptPageSize, shotTotals, boardItems, shotDrawerMode, shotDrawerSurface, shotDrawerTab, generateShotId, generateOpen, frameSideBusy, frameSideWatches, frameBoardConfirming, frameBoardWidth, frameBoardHeight, frameBoardSides, frameBoardOpen, frameBoardWorkflows, frameBoardWorkflowId, frameBoardLoading, frameBoardRunning, shotSwitchingId, detail, body, embedded, router, shot, projectForm, chapters, novelBrief, novelLoading, packageDesk, packageVersion, chapterId, liveSliceLog, scriptBoardItems, scriptSnapshotLoading, props } = box;
+  const { batchAssetWorkflowId, batchVideoWorkflowId, workflowChoices, batchAssetWidth, batchAssetHeight, batchVideoWidth, batchVideoHeight, snapshotDeleteIds, snapshotDeleteOpen, snapshotDeleting, projectKey, selectedImportKey, batchMode, batchStepOptions, batchSteps, step, batchOpen, batchReady, batchStarting, batchImportIds, batchSegmentCount, projectTaskLive, steps, batchFace, batchVideoMax, batchDialogueExtra, selectedBoard, lastPromptSummary, promptFailRows, promptFailLoading, promptFailOpen, scriptPage, boardPage, boardShots, boardPageSize, boardPageRows, boardShotTotal, boardShotLoading, framePageRows, framePage, framePageSize, frameTotal, framePaneLoading, recordPaneLoading, shotTab, scriptSnapshot, scriptShotRows, scriptShotTotal, scriptShotCoverage, scriptShotLoading, scriptPageSize, shotTotals, boardItems, shotDrawerMode, shotDrawerSurface, shotDrawerTab, generateShotId, generateOpen, frameSideBusy, frameSideWatches, frameBoardConfirming, frameBoardWidth, frameBoardHeight, frameBoardSides, frameBoardOpen, frameBoardWorkflows, frameBoardWorkflowId, frameBoardLoading, frameBoardRunning, shotSwitchingId, detail, body, embedded, router, shot, projectForm, chapters, novelBrief, novelLoading, packageDesk, packageVersion, chapterId, liveSliceLog, scriptBoardItems, scriptSnapshotLoading, props } = box;
   function snapSize(value, fallback) {
     const n = Number(value);
     if (!Number.isFinite(n) || n < 64) return fallback;
@@ -54,6 +54,7 @@ export function installProjectDetailPart2(box) {
     batchSteps.value = batchSteps.value.filter(step => allowed.has(step));
     batchVideoMax.value = 15;
     batchDialogueExtra.value = 5;
+    batchSegmentCount.value = 1;
     batchOpen.value = true;
     if (workflowChoices.value.length) return;
     try {
@@ -75,15 +76,23 @@ export function installProjectDetailPart2(box) {
         return;
       }
     }
+    if (projectTaskLive.value) {
+      try {
+        await ElMessageBox.confirm('当前项目已有任务在执行。继续开始会再开新任务。本地模型仍排队，线上模型会直接执行。是否继续？', '已有任务', { type: 'warning', confirmButtonText: '继续开始', cancelButtonText: '取消' });
+      } catch {
+        return;
+      }
+    }
     batchStarting.value = true;
     try {
-      await request(`/projects/${projectKey()}/snapshot-batch`, {
+      const started = await request(`/projects/${projectKey()}/snapshot-batch`, {
         method: 'post',
         data: {
           import_ids: batchImportIds.value,
           steps: batchSteps.value,
           mode: batchMode.value === 'video' ? 'video' : 'generate',
           reset: reset === true,
+          segment_count: batchMode.value === 'video' ? 1 : Number(batchSegmentCount.value) || 1,
           asset_workflow_id: batchAssetWorkflowId.value,
           asset_width: batchAssetWidth.value,
           asset_height: batchAssetHeight.value,
@@ -97,7 +106,9 @@ export function installProjectDetailPart2(box) {
       });
       batchOpen.value = false;
       const name = batchMode.value === 'video' ? '批量视频' : '批量生成';
-      ElMessage.success(reset ? `${name}重置已开始，一个快照做完再进入下一个` : `${name}已开始，一个快照做完再进入下一个`);
+      const segments = Number(started?.started) || 1;
+      if (segments > 1) ElMessage.success(reset ? `${name}重置已同时开始 ${segments} 段` : `${name}已同时开始 ${segments} 段`);
+      else ElMessage.success(reset ? `${name}重置已开始，一个快照做完再进入下一个` : `${name}已开始，一个快照做完再进入下一个`);
     } catch (err) {
       ElMessage.error(err.message || '没有开始');
     } finally {
@@ -585,9 +596,9 @@ export function installProjectDetailPart2(box) {
     const width = Number(frameBoardWidth.value);
     const height = Number(frameBoardHeight.value);
     const h3Size = box.frameBoardH3.value && box.frameBoardSizeOptions.value.some(item => item.width === width && item.height === height);
-    const sizeOk = h3Size || [ width, height ].every(value => Number.isInteger(value) && value >= 64 && value <= 2048 && value % 32 === 0);
+    const sizeOk = h3Size || ((!width && !height) || [ width, height ].every(value => Number.isInteger(value) && value > 0));
     if (!sizeOk) {
-      ElMessage.warning(box.frameBoardH3.value ? '请选择分辨率' : '宽高需要是 64 到 2048 之间的 32 倍数');
+      ElMessage.warning(box.frameBoardH3.value ? '请选择分辨率' : '请填写宽和高');
       return;
     }
     const shots = boardShots.value.filter(row => row && !row.disabled);

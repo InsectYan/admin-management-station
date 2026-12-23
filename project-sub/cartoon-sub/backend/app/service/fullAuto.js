@@ -95,6 +95,21 @@ function takeFreshSeed(bag) {
   return seed;
 }
 
+function splitImportSegments(list, parts) {
+  const rows = Array.isArray(list) ? list : [];
+  const n = Math.max(1, Math.min(rows.length || 1, Math.floor(Number(parts) || 1)));
+  const segments = [];
+  let offset = 0;
+  for (let i = 0; i < n; i += 1) {
+    const remain = rows.length - offset;
+    const slots = n - i;
+    const take = Math.ceil(remain / slots);
+    segments.push(rows.slice(offset, offset + take));
+    offset += take;
+  }
+  return segments.filter(seg => seg.length);
+}
+
 function parseJson(raw, fallback) {
   try {
     const data = JSON.parse(raw || '');
@@ -782,45 +797,74 @@ class FullAutoService extends Service {
       videoSize = imageSize(payload.video_width, payload.video_height);
       frameWorkflow = assetWorkflow || await this.defaultImageWorkflow();
     }
-    const first = list[0];
-    const live = await this.ctx.model.FullRun.findOne({
-      where: { project_id: project.id, status: 'running', scope },
-    });
-    if (live) this.ctx.throw(409, videoOnly ? '已有批量视频在执行' : '已有批量生成在执行');
+    if (videoOnly) {
+      const live = await this.ctx.model.FullRun.findOne({
+        where: { project_id: project.id, status: 'running', scope },
+      });
+      if (live) this.ctx.throw(409, '已有批量视频在执行');
+    }
     const reset = payload.reset === true || payload.reset === 1 || payload.reset === '1' || payload.reset === 'true';
-    const plan = { import_ids: list.map(row => row.id), steps, cursor: 0, issues: [], reset };
-    const run = await this.ctx.model.FullRun.create({
-      project_id: project.id,
-      import_id: first.id,
-      chapter_title: first.chapter_title || '未命名章节',
-      status: 'running',
-      current_node: steps[0],
-      message: `准备${batchName}，共 ${list.length} 个快照`,
-      nodes: JSON.stringify({ _plan: plan }),
-      log: '[]',
-      asset_workflow_id: assetWorkflow?.id || 0,
-      frame_workflow_id: frameWorkflow?.id || 0,
-      video_workflow_id: videoWorkflow?.id || 0,
-      asset_workflow_name: assetWorkflow?.name || '',
-      frame_workflow_name: frameWorkflow?.name || '',
-      video_workflow_name: videoWorkflow?.name || '',
-      asset_width: assetSize.width,
-      asset_height: assetSize.height,
-      frame_width: videoSize.width,
-      frame_height: videoSize.height,
-      fresh: false,
-      face_refine: steps.includes('video') && (payload.face_refine === true || payload.face_refine === 1 || payload.face_refine === '1' || payload.face_refine === 'true'),
-      ...durationColumns(payload),
-      scope,
-      run_kind: scope,
-      ...this.llmColumns(),
-    });
-    const runId = run.id;
-    setImmediate(() => {
-      this.app.createAnonymousContext().service.fullAuto.walk(runId)
-        .catch(err => this.app.logger.error('[cartoon] %s中断 %s', batchName, err));
-    });
-    return this.summary(run);
+    let segmentCount = 1;
+    if (!videoOnly && payload.segment_count != null && payload.segment_count !== '') {
+      const rawSegments = Number(payload.segment_count);
+      if (!Number.isInteger(rawSegments) || rawSegments < 1) this.ctx.throw(400, '任务分段数量需要是大于等于 1 的整数');
+      segmentCount = Math.min(list.length, rawSegments);
+    }
+    const segments = splitImportSegments(list, segmentCount);
+    const faceRefine = steps.includes('video') && (payload.face_refine === true || payload.face_refine === 1 || payload.face_refine === '1' || payload.face_refine === 'true');
+    const runs = [];
+    for (let index = 0; index < segments.length; index += 1) {
+      const chunk = segments[index];
+      const first = chunk[0];
+      const plan = {
+        import_ids: chunk.map(row => row.id),
+        steps,
+        cursor: 0,
+        issues: [],
+        reset,
+        segment_index: index + 1,
+        segment_count: segments.length,
+      };
+      const segmentLabel = segments.length > 1 ? `第 ${index + 1}/${segments.length} 段，` : '';
+      const run = await this.ctx.model.FullRun.create({
+        project_id: project.id,
+        import_id: first.id,
+        chapter_title: first.chapter_title || '未命名章节',
+        status: 'running',
+        current_node: steps[0],
+        message: `准备${batchName}，${segmentLabel}共 ${chunk.length} 个快照`,
+        nodes: JSON.stringify({ _plan: plan }),
+        log: '[]',
+        asset_workflow_id: assetWorkflow?.id || 0,
+        frame_workflow_id: frameWorkflow?.id || 0,
+        video_workflow_id: videoWorkflow?.id || 0,
+        asset_workflow_name: assetWorkflow?.name || '',
+        frame_workflow_name: frameWorkflow?.name || '',
+        video_workflow_name: videoWorkflow?.name || '',
+        asset_width: assetSize.width,
+        asset_height: assetSize.height,
+        frame_width: videoSize.width,
+        frame_height: videoSize.height,
+        fresh: false,
+        face_refine: faceRefine,
+        ...durationColumns(payload),
+        scope,
+        run_kind: scope,
+        ...this.llmColumns(),
+      });
+      const runId = run.id;
+      setImmediate(() => {
+        this.app.createAnonymousContext().service.fullAuto.walk(runId)
+          .catch(err => this.app.logger.error('[cartoon] %s中断 %s', batchName, err));
+      });
+      runs.push(run);
+    }
+    const firstSummary = this.summary(runs[0]);
+    return {
+      ...firstSummary,
+      started: runs.length,
+      runs: runs.map(row => this.summary(row)),
+    };
   }
 
   async stepProfiles(run) {

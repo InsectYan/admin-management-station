@@ -3,7 +3,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
 
 export function installProjectDetailPart5(box) {
-  const { directorPick, selectedBoard, route, router, resetShotForm, shotCreateOpen, shot, projectKey, load, shotDrawerMode, shotDrawerSurface, generateShotId, generateOpen, step, liveRuns, runMark, noteJobSources, applyAutoJob, takeJobPulse, refreshForPulse, allStops, autoRecords, jobRecords, finishedVideoBucket, continuingBatch, autoVideo, autoRunning, promptBatchLive, promptStops, region, novels, meta, loadChapters, projectForm, loadNovelBrief, stopFrameBoardWatch, frameSideWatches, stopBoardSideWatch, props } = box;
+  const { directorPick, selectedBoard, route, router, resetShotForm, shotCreateOpen, shot, projectKey, load, shotDrawerMode, shotDrawerSurface, generateShotId, generateOpen, step, liveRuns, runMark, noteJobSources, applyAutoJob, takeJobPulse, refreshForPulse, allStops, autoRecords, jobRecords, finishedVideoBucket, continuingBatch, autoVideo, autoRunning, promptBatchLive, promptStops, region, novels, meta, loadChapters, projectForm, loadNovelBrief, stopFrameBoardWatch, frameSideWatches, stopBoardSideWatch, props, assetAdjustOpen, assetAdjustLoading, assetAdjustSaving, assetAdjustRows, assetAdjustChoices, assetAdjustPacks, loadShotTab } = box;
   function onDirectorPick(rows) {
     directorPick.value = rows || [];
   }
@@ -186,6 +186,117 @@ export function installProjectDetailPart5(box) {
     stopFrameBoardWatch();
     for (const shotId of frameSideWatches.keys()) stopBoardSideWatch(shotId);
   });
+  function kindLabel(kind) {
+    return { character: '人物', scene: '场景', prop: '道具' }[kind] || '资产';
+  }
+  function defaultAdjustFiles(kind, pack) {
+    const names = (pack?.images || []).map(item => item.name);
+    if (kind !== 'scene') return names.slice();
+    const notes = pack?.notes || {};
+    const masters = names.filter(name => String(notes[name] || '').includes('场景参考图'));
+    if (masters.length) return masters;
+    return names.length ? [ names[0] ] : [];
+  }
+  function adjustPack(assetId) {
+    return assetAdjustPacks.value[assetId] || assetAdjustPacks.value[String(assetId)] || { pack_id: 0, images: [], notes: {} };
+  }
+  function adjustFileUrl(assetId, name) {
+    const pack = adjustPack(assetId);
+    if (!pack.pack_id) return '';
+    return `${resolveApiBase()}/projects/${projectKey()}/refmods/${pack.pack_id}/files/${encodeURIComponent(name)}`;
+  }
+  function adjustImages(row) {
+    const pack = adjustPack(row.to_id);
+    const picked = new Set(row.files || []);
+    return (pack.images || []).map(image => ({
+      ...image,
+      url: adjustFileUrl(row.to_id, image.name),
+      checked: picked.has(image.name),
+    }));
+  }
+  function changeAdjustTarget(row, toId) {
+    const nextId = Number(toId) || row.from_id;
+    const choice = assetAdjustChoices.value.find(item => Number(item.id) === nextId);
+    row.to_id = nextId;
+    row.to_kind = choice?.kind || row.kind;
+    row.to_name = choice?.name || row.name;
+    row.files = defaultAdjustFiles(row.to_kind, adjustPack(nextId));
+  }
+  function toggleAdjustFile(row, name, checked) {
+    const next = new Set(row.files || []);
+    if (checked) next.add(name);
+    else next.delete(name);
+    const pack = adjustPack(row.to_id);
+    row.files = (pack.images || []).map(item => item.name).filter(item => next.has(item));
+  }
+  function adjustImportId() {
+    const current = selectedBoard.value;
+    if (!current) return '';
+    return current.importId == null ? '0' : String(current.importId);
+  }
+  async function openAssetAdjust() {
+    const importId = adjustImportId();
+    if (!importId) {
+      ElMessage.warning('先选择一条章节快照');
+      return;
+    }
+    assetAdjustOpen.value = true;
+    assetAdjustLoading.value = true;
+    try {
+      const data = await request(`/projects/${projectKey()}/imports/${importId}/asset-adjust`);
+      assetAdjustChoices.value = Array.isArray(data?.choices) ? data.choices : [];
+      assetAdjustPacks.value = data?.packs && typeof data.packs === 'object' ? data.packs : {};
+      assetAdjustRows.value = (Array.isArray(data?.assets) ? data.assets : []).map(item => ({
+        from_id: item.id,
+        to_id: item.id,
+        name: item.name,
+        kind: item.kind,
+        to_name: item.name,
+        to_kind: item.kind,
+        files: Array.isArray(item.files) ? item.files.slice() : [],
+      }));
+    } catch (err) {
+      assetAdjustOpen.value = false;
+      ElMessage.error(err.message || '关联资产没有读到');
+    } finally {
+      assetAdjustLoading.value = false;
+    }
+  }
+  async function confirmAssetAdjust() {
+    const importId = adjustImportId();
+    if (!importId) return;
+    if (!assetAdjustRows.value.length) {
+      ElMessage.warning('这一章还没有关联资产');
+      return;
+    }
+    assetAdjustSaving.value = true;
+    try {
+      const saved = await request(`/projects/${projectKey()}/imports/${importId}/asset-adjust`, {
+        method: 'post',
+        data: {
+          items: assetAdjustRows.value.map(row => ({
+            from_id: row.from_id,
+            to_id: row.to_id,
+            files: row.files || [],
+          })),
+        },
+      });
+      assetAdjustOpen.value = false;
+      ElMessage.success(`已调整 ${saved?.shot_count || 0} 条镜头的关联资产`);
+      await load();
+      if (typeof loadShotTab === 'function') await loadShotTab();
+    } catch (err) {
+      ElMessage.error(err.message || '没有调整关联资产');
+    } finally {
+      assetAdjustSaving.value = false;
+    }
+  }
+  box.kindLabel = box.kindLabel || kindLabel;
+  box.adjustImages = adjustImages;
+  box.changeAdjustTarget = changeAdjustTarget;
+  box.toggleAdjustFile = toggleAdjustFile;
+  box.openAssetAdjust = openAssetAdjust;
+  box.confirmAssetAdjust = confirmAssetAdjust;
   box.onDirectorPick = onDirectorPick;
   box.openDirector = openDirector;
   box.openShotCreate = openShotCreate;
