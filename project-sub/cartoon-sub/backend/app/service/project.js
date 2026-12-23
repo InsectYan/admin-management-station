@@ -88,8 +88,8 @@ function cleanFrameForm(raw) {
   const width = Math.round(Number(raw.width));
   const height = Math.round(Number(raw.height));
   return {
-    width: Number.isInteger(width) && width >= 0 && width <= 8192 ? width : 0,
-    height: Number.isInteger(height) && height >= 0 && height <= 8192 ? height : 0,
+    width: Number.isInteger(width) && width >= 0 ? width : 0,
+    height: Number.isInteger(height) && height >= 0 ? height : 0,
     start_assets: ids(raw.start_assets),
     end_assets: ids(raw.end_assets),
     start_refmods: picks(raw.start_refmods),

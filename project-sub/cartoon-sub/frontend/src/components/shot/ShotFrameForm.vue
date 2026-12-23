@@ -44,9 +44,9 @@ const api = inject('cartoonShotForm');
             </el-select>
             <div v-else class="cartoon-full-size">
               <span>宽</span>
-              <el-input-number v-model="api.frameWidth" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+              <el-input-number v-model="api.frameWidth" :min="64" :step="32" :precision="0" controls-position="right" />
               <span>高</span>
-              <el-input-number v-model="api.frameHeight" :min="64" :max="2048" :step="32" :precision="0" controls-position="right" />
+              <el-input-number v-model="api.frameHeight" :min="64" :step="32" :precision="0" controls-position="right" />
             </div>
           </el-form-item>
           <el-form-item>

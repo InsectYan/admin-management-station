@@ -214,9 +214,9 @@ export function installShotGeneratePart3(box) {
     const width = Number(frameWidth.value);
     const height = Number(frameHeight.value);
     const h3Size = frameH3.value && frameSizeOptions.value.some(item => item.width === width && item.height === height);
-    const sizeOk = h3Size || [ width, height ].every(value => Number.isInteger(value) && value >= 64 && value <= 2048 && value % 32 === 0);
+    const sizeOk = h3Size || [ width, height ].every(value => Number.isInteger(value) && value >= 64 && value % 32 === 0);
     if (!sizeOk) {
-      ElMessage.warning(frameH3.value ? '请选择分辨率' : '宽高需要是 64 到 2048 之间的 32 倍数');
+      ElMessage.warning(frameH3.value ? '请选择分辨率' : '宽高需要是不小于 64 的 32 倍数');
       return;
     }
     const nextSeed = frameSeedField.value?.takeSeed?.() ?? frameSeed.value;

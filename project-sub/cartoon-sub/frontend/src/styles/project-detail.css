@@ -20,7 +20,7 @@
 .cartoon-frame-board-pane {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -30,12 +30,21 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  flex: none;
 }
 .cartoon-frame-board-bar .cartoon-module__hint { margin: 0; }
 .cartoon-frame-board {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  align-content: start;
+}
+.cartoon-frame-board-pane > .cartoon-pager {
+  margin-top: auto;
+  flex: none;
 }
 .cartoon-frame-card {
   min-width: 0;
@@ -68,18 +77,33 @@
 .cartoon-frame-card__file,
 .cartoon-frame-card__upload {
   width: 100%;
-  height: 120px;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  box-sizing: border-box;
 }
 .cartoon-frame-card__shot .el-image {
+  display: block;
   border-radius: 6px;
   background: #e7f3eb;
 }
-.cartoon-frame-card__file.el-upload-list--picture-card { display: block; }
+.cartoon-frame-card__shot .el-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cartoon-frame-card__file.el-upload-list--picture-card {
+  display: block;
+  box-sizing: border-box;
+  min-height: 0;
+  line-height: 0;
+  overflow: hidden;
+}
 .cartoon-frame-card__file .el-upload-list__item {
   width: 100%;
-  height: 120px;
+  height: 100%;
   margin: 0;
   border-radius: 6px;
+  box-sizing: border-box;
 }
 .cartoon-frame-card__file .el-upload-list__item-thumbnail {
   width: 100%;
@@ -90,11 +114,12 @@
 .cartoon-frame-card__upload { display: block; }
 .cartoon-frame-card__upload .el-upload--picture-card {
   width: 100%;
-  height: 120px;
+  height: 100%;
   border-radius: 6px;
 }
 .cartoon-frame-card__empty {
-  height: 120px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -127,6 +152,7 @@
 .cartoon-shot-page .el-tabs__content {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
 }
 .cartoon-shot-page .el-tab-pane {
   height: 100%;
