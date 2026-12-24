@@ -178,6 +178,7 @@ module.exports = app => {
   router.get('/api/generate-inputs', controller.project.generateInputs);
   router.get('/api/projects/:id/runs', controller.project.runs);
   router.get('/api/local-queue', controller.project.localQueue);
+  router.get('/api/task-status', controller.project.taskStatus);
   router.get('/api/live-work', controller.project.liveWork);
   router.get('/api/live-work/detail', controller.project.liveWorkDetail);
   router.post('/api/live-work/stop', controller.project.stopLiveWork);

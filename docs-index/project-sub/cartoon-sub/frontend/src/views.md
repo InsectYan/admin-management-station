@@ -24,8 +24,8 @@ AI 视频路由页面：项目、工作台、技能、流水线、产物和审�
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/CaptionPage.vue`
 - **角色**：页面
 - **作用**：反推提示词和字幕页。
-- **规模**：约 507 行
-- **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/components/VideoWithRate.vue`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`
+- **规模**：约 530 行
+- **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`、`project-sub/cartoon-sub/frontend/src/components/VideoWithRate.vue`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/router/index.js`
 
 ### `DirectorPage.vue`
@@ -33,8 +33,8 @@ AI 视频路由页面：项目、工作台、技能、流水线、产物和审�
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/DirectorPage.vue`
 - **角色**：页面
 - **作用**：导演台，按资产参考图生成片段。
-- **规模**：约 1007 行
-- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/promptDuration.js`、`project-sub/cartoon-sub/frontend/src/components/director/DirectorPicturePick.vue`、`project-sub/cartoon-sub/frontend/src/lib/sceneMaster.js`、`project-sub/cartoon-sub/frontend/src/components/director/DirectorOutputList.vue`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`
+- **规模**：约 1023 行
+- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/promptDuration.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`、`project-sub/cartoon-sub/frontend/src/components/director/DirectorPicturePick.vue`、`project-sub/cartoon-sub/frontend/src/lib/sceneMaster.js`、`project-sub/cartoon-sub/frontend/src/components/director/DirectorOutputList.vue`、`project-sub/cartoon-sub/frontend/src/components/common/FormTip.vue`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
 
 ### `EnumDetailPage.vue`
@@ -59,9 +59,9 @@ AI 视频路由页面：项目、工作台、技能、流水线、产物和审�
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/FullAutoPage.vue`
 - **角色**：页面
-- **作用**：全自动执行进度和流水线。
+- **作用**：全自动执行进度和流水线。进度先看任务状态，序号或完成数变化后再读这一次执行。
 - **规模**：约 591 行
-- **引用了**：`project-sub/cartoon-sub/frontend/src/components/pipeline/PipelineFlowGraph.vue`、`project-sub/cartoon-sub/frontend/src/lib/pager.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
+- **引用了**：`project-sub/cartoon-sub/frontend/src/components/pipeline/PipelineFlowGraph.vue`、`project-sub/cartoon-sub/frontend/src/lib/pager.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
 
 ### `LibraryPage.vue`
@@ -122,9 +122,9 @@ AI 视频路由页面：项目、工作台、技能、流水线、产物和审�
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/ProjectEditPage.vue`
 - **角色**：页面
-- **作用**：项目剪辑页。
+- **作用**：项目剪辑页。导出进度先看任务状态，任务结束后再读导出结果。
 - **规模**：约 411 行
-- **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/components/edit/PreviewStage.vue`、`project-sub/cartoon-sub/frontend/src/components/edit/TimelineBoard.vue`、`project-sub/cartoon-sub/frontend/src/components/edit/ClipInspector.vue`、`project-sub/cartoon-sub/frontend/src/stores/editTimeline.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
+- **引用了**：`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/components/edit/PreviewStage.vue`、`project-sub/cartoon-sub/frontend/src/components/edit/TimelineBoard.vue`、`project-sub/cartoon-sub/frontend/src/components/edit/ClipInspector.vue`、`project-sub/cartoon-sub/frontend/src/stores/editTimeline.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/WorkbenchPage.vue`
 
 ### `ProjectListPage.vue`
@@ -176,9 +176,9 @@ AI 视频路由页面：项目、工作台、技能、流水线、产物和审�
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/views/ShotOutputsPage.vue`
 - **角色**：页面
-- **作用**：单镜产物、提示词轨迹和继续生成。
-- **规模**：约 1121 行
-- **引用了**：`project-sub/cartoon-sub/frontend/src/components/MediaFileList.vue`、`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/components/PromptTracePanel.vue`、`project-sub/cartoon-sub/frontend/src/components/PromptDraftForm.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/taskKind.js`
+- **作用**：单镜产物、提示词轨迹和继续生成。生成进度和提示词字速先看任务状态。
+- **规模**：约 1145 行
+- **引用了**：`project-sub/cartoon-sub/frontend/src/components/MediaFileList.vue`、`project-sub/cartoon-sub/frontend/src/components/PageShell.vue`、`project-sub/cartoon-sub/frontend/src/components/PromptTracePanel.vue`、`project-sub/cartoon-sub/frontend/src/components/PromptDraftForm.vue`、`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/taskKind.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/workbench/PreviewPane.vue`
 
 ### `SkillPromptsPage.vue`

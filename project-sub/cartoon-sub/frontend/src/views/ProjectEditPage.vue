@@ -109,6 +109,7 @@ import ClipInspector from '../components/edit/ClipInspector.vue';
 import { useEditTimelineStore } from '../stores/editTimeline.js';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
+import { watchTaskStatus } from '../lib/taskStatus.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -210,7 +211,8 @@ function openFinal(row) {
   router.replace({ query: { node: 'preview', final: String(row.id) } });
 }
 function stopPoll() {
-  if (pollTimer) clearInterval(pollTimer);
+  if (typeof pollTimer === 'function') pollTimer();
+  else if (pollTimer) clearInterval(pollTimer);
   pollTimer = null;
 }
 function takePayload(payload) {
@@ -320,20 +322,32 @@ async function startExport() {
   try {
     job.value = await request(`/projects/${projectId.value}/edit/export`, { method: 'post' });
     stopPoll();
-    pollTimer = setInterval(async () => {
-      job.value = await request(`/edit-jobs/${job.value.id}`);
-      if (![ 'queued', 'running' ].includes(job.value.status)) {
-        stopPoll();
-        exporting.value = false;
-        if (job.value.status === 'success') {
-          ElMessage.success('成片已导出');
-          composeTab.value = 'exported';
-          await reload();
-        } else {
-          ElMessage.error(job.value.error_message || '导出失败');
-        }
+    let seen = false;
+    let misses = 0;
+    pollTimer = watchTaskStatus(async running => {
+      const live = (running || []).find(item => item.kind === 'edit' && Number(item.job_id) === Number(job.value?.id));
+      if (live) {
+        seen = true;
+        misses = 0;
+        job.value = { ...job.value, status: live.status, progress: live.done };
+        return;
       }
-    }, 2000);
+      if (!seen) {
+        misses += 1;
+        if (misses < 2) return;
+      }
+      job.value = await request(`/edit-jobs/${job.value.id}`);
+      if ([ 'queued', 'running' ].includes(job.value.status)) return;
+      stopPoll();
+      exporting.value = false;
+      if (job.value.status === 'success') {
+        ElMessage.success('成片已导出');
+        composeTab.value = 'exported';
+        await reload();
+      } else {
+        ElMessage.error(job.value.error_message || '导出失败');
+      }
+    });
   } catch (err) {
     exporting.value = false;
     ElMessage.error(err.message);

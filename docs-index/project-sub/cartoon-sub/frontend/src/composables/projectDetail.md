@@ -34,10 +34,10 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/part2.js`
 - **角色**：组合式函数
-- **作用**：快照、分镜表、打开生成抽屉和数据刷新。
-- **规模**：约 923 行
+- **作用**：快照、分镜表、打开生成抽屉和数据刷新。首尾帧和拆镜过程在任务状态变化后再拉当前页。
+- **规模**：约 964 行
 - **导出**：`installProjectDetailPart2`
-- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`、`project-sub/cartoon-sub/frontend/src/lib/dataPulse.js`
+- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`、`project-sub/cartoon-sub/frontend/src/lib/dataPulse.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/index.js`
 
 ### `part3.js`
@@ -64,10 +64,10 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/part5.js`
 - **角色**：组合式函数
-- **作用**：项目详情剩余操作和对话框状态。
-- **规模**：约 198 行
+- **作用**：项目详情剩余操作和对话框状态。进镜头页时如果首尾帧还在生成，会重新订阅任务状态。运行标记也先看任务状态，自动任务序号变化时再读当前任务。
+- **规模**：约 337 行
 - **导出**：`installProjectDetailPart5`
-- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
+- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/index.js`
 
 ## 修改本目录时

@@ -330,6 +330,7 @@ import { useRegionLoad } from '../lib/useRegionLoad.js';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
 import { taskKindLabel } from '../lib/taskKind.js';
+import { claimRunsOf, watchTaskStatus } from '../lib/taskStatus.js';
 
 const props = defineProps({
   reloadToken: { type: String, default: '' },
@@ -561,18 +562,12 @@ const promptDialogPace = computed(() => {
   return speed > 0 ? `${speed} 字/秒` : '正在生成';
 });
 let promptPaceTimer = null;
-async function syncPromptPace() {
-  const id = projectId.value;
-  if (!id) return;
-  try {
-    const data = await request(`/projects/${id}/runs`);
-    promptDialogRuns.value = data?.runs || [];
-  } catch {
-    promptDialogRuns.value = [];
-  }
+function applyPromptPace(running) {
+  promptDialogRuns.value = claimRunsOf(running, projectId.value);
 }
 function stopPromptPace() {
-  if (promptPaceTimer) clearInterval(promptPaceTimer);
+  if (typeof promptPaceTimer === 'function') promptPaceTimer();
+  else if (promptPaceTimer) clearInterval(promptPaceTimer);
   promptPaceTimer = null;
   promptDialogRuns.value = [];
 }
@@ -589,8 +584,7 @@ const dialogEmpty = computed(() => {
 watch(promptDialogOpen, (open) => {
   stopPromptPace();
   if (!open) return;
-  syncPromptPace();
-  promptPaceTimer = setInterval(syncPromptPace, 1000);
+  promptPaceTimer = watchTaskStatus(applyPromptPace);
 });
 function openPromptDialog(task) {
   promptDialogTask.value = task;
@@ -863,8 +857,40 @@ function openEdit() {
   router.push(`/projects/${projectId.value}/edit`);
 }
 function stopPoll() {
-  if (pollTimer) clearInterval(pollTimer);
+  if (typeof pollTimer === 'function') pollTimer();
+  else if (pollTimer) clearInterval(pollTimer);
   pollTimer = null;
+}
+async function syncActiveProgress(running) {
+  const active = tasks.value.filter(item => busy(item));
+  if (!active.length) {
+    stopPoll();
+    return;
+  }
+  let finished = false;
+  for (const task of active) {
+    const live = (running || []).find(item => item.kind === 'task' && Number(item.task_id) === Number(task.id));
+    const index = tasks.value.findIndex(item => Number(item.id) === Number(task.id));
+    if (live && index >= 0) {
+      tasks.value[index] = {
+        ...tasks.value[index],
+        status: live.status,
+        phase: live.phase,
+        node: live.node,
+        queue_ahead: live.queue_ahead,
+        progress_value: live.progress_value,
+        progress_max: live.progress_max,
+        progress_percent: live.progress_percent,
+      };
+    } else if (!live) {
+      finished = true;
+    }
+  }
+  if (finished) await load();
+}
+function armOutputsPoll() {
+  if (pollTimer) return;
+  pollTimer = watchTaskStatus(running => { syncActiveProgress(running).catch(() => {}); });
 }
 const { loading, run } = useRegionLoad({ immediate: true });
 async function load() {
@@ -893,7 +919,7 @@ async function load() {
       document.querySelector(`[data-record="${record}"]`)?.scrollIntoView({ block: 'center' });
     }
     const active = tasks.value.some(item => [ 'queued', 'running', 'saving' ].includes(item.status));
-    if (active && !pollTimer) pollTimer = setInterval(load, 3000);
+    if (active) armOutputsPoll();
     if (!active) stopPoll();
   };
   if (first) await run(pull);

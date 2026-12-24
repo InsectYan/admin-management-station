@@ -3,6 +3,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { isLocalType, supportsAv, TOPIC_OPTIONS, topicsOfProject } from '../../lib/contentTypes.js';
 import { createPulseGate } from '../../lib/dataPulse.js';
+import { frameWorkOf, peekTaskStatus, projectWork, watchTaskStatus, workStamp } from '../../lib/taskStatus.js';
 
 export function installProjectDetailPart2(box) {
   const { batchAssetWorkflowId, batchVideoWorkflowId, workflowChoices, batchAssetWidth, batchAssetHeight, batchVideoWidth, batchVideoHeight, snapshotDeleteIds, snapshotDeleteOpen, snapshotDeleting, projectKey, selectedImportKey, batchMode, batchStepOptions, batchSteps, step, batchOpen, batchReady, batchStarting, batchImportIds, batchSegmentCount, projectTaskLive, steps, batchFace, batchVideoMax, batchDialogueExtra, selectedBoard, lastPromptSummary, promptFailRows, promptFailLoading, promptFailOpen, scriptPage, boardPage, boardShots, boardPageSize, boardPageRows, boardShotTotal, boardShotLoading, framePageRows, framePage, framePageSize, frameTotal, framePaneLoading, recordPaneLoading, shotTab, scriptSnapshot, scriptShotRows, scriptShotTotal, scriptShotCoverage, scriptShotLoading, scriptPageSize, shotTotals, boardItems, shotDrawerMode, shotDrawerSurface, shotDrawerTab, generateShotId, generateOpen, frameSideBusy, frameSideWatches, frameBoardConfirming, frameBoardWidth, frameBoardHeight, frameBoardSides, frameBoardOpen, frameBoardWorkflows, frameBoardWorkflowId, frameBoardLoading, frameBoardRunning, shotSwitchingId, detail, body, embedded, router, shot, projectForm, chapters, novelBrief, novelLoading, packageDesk, packageVersion, chapterId, liveSliceLog, scriptBoardItems, scriptSnapshotLoading, props } = box;
@@ -214,7 +215,7 @@ export function installProjectDetailPart2(box) {
       if (serial === box.boardFetchSerial) boardShotLoading.value = false;
     }
   }
-  async function loadFramePage(page) {
+  async function loadFramePage(page, silent = false) {
     const importId = boardImportId();
     const serial = ++box.boardFetchSerial;
     if (!importId || !projectKey()) {
@@ -223,7 +224,7 @@ export function installProjectDetailPart2(box) {
       framePaneLoading.value = false;
       return;
     }
-    framePaneLoading.value = true;
+    if (!silent) framePaneLoading.value = true;
     try {
       const data = await request(`/projects/${projectKey()}/imports/${importId}/shots`, {
         params: { page: page || framePage.value || 1, pageSize: framePageSize.value, view: 'frames' },
@@ -255,8 +256,10 @@ export function installProjectDetailPart2(box) {
     if (step.value !== 4) return;
     ensureBoard();
     await loadBoardIndex();
-    if (shotTab.value === 'frames') await loadFramePage(framePage.value);
-    else if (shotTab.value === 'log') await loadRecordPane();
+    if (shotTab.value === 'frames') {
+      await loadFramePage(framePage.value);
+      resumeFrameWatch();
+    } else if (shotTab.value === 'log') await loadRecordPane();
     else await loadBoardPage(boardPage.value);
   }
   function changeBoardPage(page) {
@@ -448,33 +451,11 @@ export function installProjectDetailPart2(box) {
   function sideBusy(row, side) {
     return frameSideBusy[`${row?.id}:${side}`] === true;
   }
-  function stopBoardSideWatch(shotId) {
-    const timer = frameSideWatches.get(String(shotId));
-    if (!timer) return;
-    clearInterval(timer);
-    frameSideWatches.delete(String(shotId));
+  function stopBoardSideWatch() {
+    stopFrameWatch();
   }
-  function watchBoardShot(shotId) {
-    stopBoardSideWatch(shotId);
-    const started = Date.now();
-    let seen = false;
-    const tick = async () => {
-      let live = false;
-      try {
-        const data = await request('/live-work');
-        live = (data?.items || []).some(item => (
-          String(item.project_id) === String(projectKey())
-          && item.category === 'image'
-          && (item.shot_ids || []).some(id => String(id) === String(shotId))
-        ));
-      } catch {
-        live = true;
-      }
-      if (live) seen = true;
-      await refreshLiveShots().catch(() => {});
-      if ((seen && !live) || Date.now() - started > 20 * 60 * 1000) stopBoardSideWatch(shotId);
-    };
-    frameSideWatches.set(String(shotId), setInterval(() => { tick().catch(() => {}); }, 3000));
+  function watchBoardShot() {
+    startFrameWatch(true);
   }
   async function generateBoardSide(row, side) {
     if (!row?.id || sideBusy(row, side)) return;
@@ -486,7 +467,7 @@ export function installProjectDetailPart2(box) {
         data: { side },
       });
       ElMessage.success(side === 'end' ? '已开始生成尾帧' : '已开始生成首帧');
-      watchBoardShot(row.id);
+      watchBoardShot();
     } catch (err) {
       ElMessage.error(err.message || '没有开始');
     } finally {
@@ -561,27 +542,67 @@ export function installProjectDetailPart2(box) {
     }
   }
   function stopFrameBoardWatch() {
-    if (!box.frameBoardWatch) return;
-    clearInterval(box.frameBoardWatch);
-    box.frameBoardWatch = null;
+    stopFrameWatch();
   }
   function watchFrameBoard() {
-    stopFrameBoardWatch();
-    const tick = async () => {
-      let live = true;
-      try {
-        const data = await request('/live-work');
-        live = (data?.items || []).some(item => (
-          String(item.project_id) === String(projectKey())
-          && (item.stop?.targets || []).some(row => row.kind === 'frame-board')
-        ));
-      } catch {
-        live = true;
+    startFrameWatch(true);
+  }
+  function stopFrameWatch() {
+    if (typeof box.frameStatusStop === 'function') box.frameStatusStop();
+    box.frameStatusStop = null;
+    box.frameStatusStamp = '';
+    box.frameStatusSeen = false;
+    box.frameStatusExpect = false;
+    box.frameStatusMisses = 0;
+    box.frameStatusKeys = [];
+    box.frameStatusDone = 0;
+  }
+  function applyFrameStatus(running) {
+    const mine = frameWorkOf(running, projectKey());
+    const keys = mine.map(item => item.key);
+    const board = mine.find(item => item.kind === 'frame-board');
+    const done = Number(board?.done) || 0;
+    if (mine.length) {
+      box.frameStatusSeen = true;
+      box.frameStatusMisses = 0;
+    }
+    const prevKeys = Array.isArray(box.frameStatusKeys) ? box.frameStatusKeys : [];
+    const disappeared = prevKeys.some(key => !keys.includes(key));
+    const doneUp = done > (Number(box.frameStatusDone) || 0);
+    let finished = false;
+    if (!mine.length && (box.frameStatusSeen || box.frameStatusExpect)) {
+      if (!box.frameStatusSeen && box.frameStatusExpect) {
+        box.frameStatusMisses = (Number(box.frameStatusMisses) || 0) + 1;
+        if (box.frameStatusMisses < 2) return;
       }
-      await refreshLiveShots().catch(() => {});
-      if (!live) stopFrameBoardWatch();
-    };
-    box.frameBoardWatch = setInterval(() => { tick().catch(() => {}); }, 3000);
+      finished = true;
+    }
+    box.frameStatusKeys = keys;
+    box.frameStatusDone = done;
+    box.frameStatusStamp = workStamp(mine);
+    if ((disappeared || doneUp || finished) && step.value === 4 && shotTab.value === 'frames') {
+      loadFramePage(framePage.value, true).catch(() => {});
+    }
+    if (finished) stopFrameWatch();
+  }
+  function startFrameWatch(expectLive) {
+    box.frameStatusExpect = Boolean(expectLive) || box.frameStatusExpect;
+    if (box.frameStatusStop) return;
+    box.frameStatusStamp = '';
+    box.frameStatusSeen = false;
+    box.frameStatusMisses = 0;
+    box.frameStatusKeys = [];
+    box.frameStatusDone = 0;
+    box.frameStatusStop = watchTaskStatus(applyFrameStatus);
+  }
+  async function resumeFrameWatch() {
+    if (!projectKey() || step.value !== 4) return;
+    try {
+      const running = await peekTaskStatus(projectKey());
+      if (frameWorkOf(running, projectKey()).length) startFrameWatch(false);
+    } catch {
+      // 进页时问不到就等下一次生成再盯
+    }
   }
   async function runFrameBoard() {
     if (frameBoardRunning.value) return;
@@ -783,11 +804,18 @@ export function installProjectDetailPart2(box) {
     liveSliceLog.value = Array.isArray(row?.log) ? row.log : [];
   }
   function watchLiveShots(noteId) {
-    const timer = setInterval(() => {
+    let last = '';
+    return watchTaskStatus(running => {
+      const mine = projectWork(running, projectKey()).filter(item => (
+        (item.kind === 'claim' && (item.work === 'outline' || item.work === 'script'))
+        || (item.kind === 'note' && (!noteId || Number(item.run_id) === Number(noteId)))
+      ));
+      const stamp = workStamp(mine);
+      if (stamp === last) return;
+      last = stamp;
       refreshLiveShots().catch(() => {});
       if (noteId) pullSliceLog(noteId).catch(() => {});
-    }, 2500);
-    return () => clearInterval(timer);
+    });
   }
   const takeRunPulse = createPulseGate();
   const takeJobPulse = createPulseGate();
@@ -902,6 +930,8 @@ export function installProjectDetailPart2(box) {
   box.openFrameBoard = openFrameBoard;
   box.stopFrameBoardWatch = stopFrameBoardWatch;
   box.watchFrameBoard = watchFrameBoard;
+  box.stopFrameWatch = stopFrameWatch;
+  box.resumeFrameWatch = resumeFrameWatch;
   box.runFrameBoard = runFrameBoard;
   box.runnableShots = runnableShots;
   box.toggleShotEnabled = toggleShotEnabled;

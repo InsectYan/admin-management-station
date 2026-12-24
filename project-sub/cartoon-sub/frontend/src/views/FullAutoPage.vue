@@ -130,6 +130,7 @@ import { ElMessage } from 'element-plus';
 import PipelineFlowGraph from '../components/pipeline/PipelineFlowGraph.vue';
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES, PAGER_LAYOUT } from '../lib/pager.js';
 import { request } from '../services/apiConfig.js';
+import { watchTaskStatus, workStamp } from '../lib/taskStatus.js';
 
 const kindFilters = [
   { key: 'all', label: '全部' },
@@ -462,14 +463,23 @@ watch([ runId, jobId ], () => {
 });
 onMounted(() => {
   load().catch(() => {});
-  timer = setInterval(() => {
+  let lastFlowStamp = '';
+  timer = watchTaskStatus(running => {
+    const id = String(route.params.id || '');
+    const mine = (running || []).filter(item => (
+      String(item.project_id) === id && (item.kind === 'run' || item.kind === 'job')
+    ));
+    const stamp = workStamp(mine);
     const live = run.value?.status === 'running' || rows.value.some(item => item.status === 'running');
-    if (live) load(true).catch(() => {});
-  }, 3000);
+    if (stamp === lastFlowStamp && !(live && !mine.length)) return;
+    lastFlowStamp = stamp;
+    if (live || mine.length) load(true).catch(() => {});
+  });
   clock = setInterval(() => { nowTick.value = Date.now(); }, 1000);
 });
 onUnmounted(() => {
-  clearInterval(timer);
+  if (typeof timer === 'function') timer();
+  else if (timer) clearInterval(timer);
   clearInterval(clock);
 });
 </script>

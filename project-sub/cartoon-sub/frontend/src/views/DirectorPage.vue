@@ -248,6 +248,7 @@ import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { DArrowLeft, DArrowRight, QuestionFilled } from '@element-plus/icons-vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
+import { watchTaskStatus } from '../lib/taskStatus.js';
 import { durationLimitsOf, fitDurationSec, promptCoveredMs } from '../lib/promptDuration.js';
 import DirectorPicturePick from '../components/director/DirectorPicturePick.vue';
 import { isSceneMasterNote } from '../lib/sceneMaster.js';
@@ -829,23 +830,37 @@ async function removeCurrent() {
   }
 }
 function watchTake() {
-  if (pollTimer) clearInterval(pollTimer);
-  pollTimer = setInterval(async () => {
+  if (typeof pollTimer === 'function') pollTimer();
+  else if (pollTimer) clearInterval(pollTimer);
+  let seen = false;
+  let lastStatus = '';
+  let misses = 0;
+  pollTimer = watchTaskStatus(async running => {
     if (!form.id) return;
+    const takeLive = running.find(item => item.kind === 'director' && Number(item.take_id) === Number(form.id));
+    const taskLive = running.find(item => item.kind === 'task' && Number(item.take_id) === Number(form.id));
+    const status = takeLive?.status || taskLive?.status || '';
+    if (takeLive || taskLive) {
+      seen = true;
+      misses = 0;
+      if (status && status !== lastStatus) {
+        lastStatus = status;
+        await loadAll().catch(() => {});
+      }
+      return;
+    }
+    if (!seen) {
+      misses += 1;
+      if (misses < 2) return;
+    }
     try {
       await loadAll();
-      const current = takes.value.find(item => item.id === form.id);
-      if (!current) return;
-      const status = current.task?.status || current.status;
-      if (![ 'queued', 'running', 'saving' ].includes(status)) {
-        clearInterval(pollTimer);
-        pollTimer = 0;
-      }
     } catch {
-      clearInterval(pollTimer);
-      pollTimer = 0;
+      // 完成后再读一次列表，失败时停掉订阅
     }
-  }, 4000);
+    if (typeof pollTimer === 'function') pollTimer();
+    pollTimer = 0;
+  });
 }
 onMounted(async () => {
   try {
@@ -862,7 +877,8 @@ onMounted(async () => {
   }
 });
 onUnmounted(() => {
-  if (pollTimer) clearInterval(pollTimer);
+  if (typeof pollTimer === 'function') pollTimer();
+  else if (pollTimer) clearInterval(pollTimer);
 });
 </script>
 

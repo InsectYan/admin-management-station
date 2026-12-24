@@ -51,6 +51,7 @@ import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
+import { captionWorkOf, watchTaskStatus, workStamp } from '../lib/taskStatus.js';
 
 const props = defineProps({
   projectId: { type: [ String, Number ], required: true },
@@ -66,6 +67,7 @@ const current = ref(null);
 const saving = ref(false);
 const draft = reactive({ extra_prompt: '', result_prompt: '' });
 let timer = null;
+let captionStamp = '';
 const busy = ref(false);
 
 function fileUrl(card) {
@@ -102,13 +104,28 @@ async function load() {
   const data = await request(`/projects/${props.projectId}/captions`);
   apply(data);
 }
+function applyCaptionStatus(running) {
+  const mine = captionWorkOf(running, props.projectId);
+  const stamp = workStamp(mine);
+  const ids = new Set(mine.map(item => Number(item.card_id)));
+  const finished = cards.value.some(card => (card.status === 'queued' || card.status === 'running') && !ids.has(Number(card.id)));
+  if (finished || (!mine.length && job.value.active)) {
+    captionStamp = stamp;
+    load().catch(() => {});
+    return;
+  }
+  captionStamp = stamp;
+  if (!mine.length && !job.value.active) stop();
+}
 function follow() {
   if (timer) return;
-  timer = setInterval(() => { load().catch(() => {}); }, 1500);
+  captionStamp = '';
+  timer = watchTaskStatus(applyCaptionStatus);
 }
 function stop() {
-  if (timer) clearInterval(timer);
+  if (typeof timer === 'function') timer();
   timer = null;
+  captionStamp = '';
 }
 function open(card) {
   current.value = card;

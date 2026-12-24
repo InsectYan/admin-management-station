@@ -242,6 +242,15 @@
 - **被引用**：`project-sub/cartoon-sub/backend/app/controller/skillSuggest.js`
 - **对应控制器**：`project-sub/cartoon-sub/backend/app/controller/skillSuggest.js`
 
+### `taskStatus.js`
+
+- **路径**：`project-sub/cartoon-sub/backend/app/service/taskStatus.js`
+- **角色**：Service
+- **作用**：汇总正在执行的任务状态，带 Comfy 步数、完成计数、全自动序号、拆镜镜头数、字速和导出进度，给页面判断何时刷新数据。
+- **规模**：约 276 行
+- **引用了**：`project-sub/cartoon-sub/backend/app/lib/activeRuns.js`、`project-sub/cartoon-sub/backend/app/service/generate.js`
+- **被引用**：`project-sub/cartoon-sub/backend/app/controller/project.js`
+
 ### `trash.js`
 
 - **路径**：`project-sub/cartoon-sub/backend/app/service/trash.js`

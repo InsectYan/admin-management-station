@@ -2,6 +2,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { createPulseGate } from '../../lib/dataPulse.js';
+import { watchTaskStatus, workStamp } from '../../lib/taskStatus.js';
 
 export function installWorkbenchPart2(box) {
   const { editingAssetId, assetForm, projectKey, assetPayload, refmodEditor, assetDrawerOpen, assetSuggestions, voiceLoading, voiceRows, voiceFolders, voiceSkipped, audioLoading, audioRows, voiceMode, audioBusy, selectedVoice, voiceAudio, voicePicks, voiceSuggestions, requestAudio, reviewSuggestions, scriptImport, loadPipeline, assets, resetAssetForm, navTarget, node, route, router, previewImportId, finalDetail, finalMissing, bundle, episode, entryLoading, error, project, shots, loadVoiceLines, customNodes, finalQuery, launchShotId, pipeline, voiceQuery, voiceFolder, voicePage, nowTick } = box;
@@ -495,11 +496,18 @@ export function installWorkbenchPart2(box) {
       ElMessage.error(error.value);
     });
     loadPipeline();
-    box.pipelineTimer = setInterval(loadPipeline, 3000);
+    let lastPipeStamp = null;
+    box.pipelineTimer = watchTaskStatus(running => {
+      const stamp = workStamp(running);
+      if (lastPipeStamp === stamp) return;
+      lastPipeStamp = stamp;
+      loadPipeline();
+    });
     box.pipelineClock = setInterval(() => { nowTick.value = Date.now(); }, 1000);
   });
   onUnmounted(() => {
-    clearInterval(box.pipelineTimer);
+    if (typeof box.pipelineTimer === 'function') box.pipelineTimer();
+    else if (box.pipelineTimer) clearInterval(box.pipelineTimer);
     clearInterval(box.pipelineClock);
   });
   box.saveAsset = saveAsset;

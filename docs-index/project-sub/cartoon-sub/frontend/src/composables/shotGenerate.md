@@ -34,10 +34,10 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/part2.js`
 - **角色**：组合式函数
-- **作用**：拼提交提示词、场景外观和视频时长。
-- **规模**：约 590 行
+- **作用**：拼提交提示词、场景外观和视频时长。生成进度先看任务状态，任务结束后再读这一条任务。
+- **规模**：约 605 行
 - **导出**：`installShotGeneratePart2`
-- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/promptDuration.js`、`project-sub/cartoon-sub/frontend/src/utils/visualStyles.js`、`project-sub/cartoon-sub/frontend/src/lib/sceneSpace.js`
+- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/promptDuration.js`、`project-sub/cartoon-sub/frontend/src/utils/visualStyles.js`、`project-sub/cartoon-sub/frontend/src/lib/sceneSpace.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/index.js`
 
 ### `part3.js`

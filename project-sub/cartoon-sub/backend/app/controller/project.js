@@ -805,6 +805,14 @@ class ProjectController extends Controller {
     }
   }
 
+  async taskStatus() {
+    try {
+      ok(this.ctx, await this.ctx.service.taskStatus.list(this.ctx.query || {}));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
   async liveWork() {
     try {
       ok(this.ctx, await this.ctx.service.liveWork.list());

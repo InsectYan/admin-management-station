@@ -4,6 +4,7 @@ import { request, resolveApiBase } from '../../services/apiConfig.js';
 import { durationLimitsOf, fitDurationSec, promptCoveredMs } from '../../lib/promptDuration.js';
 import { composedProjectStyle } from '../../utils/visualStyles.js';
 import { sceneSubmitText, assetSubmitText } from '../../lib/sceneSpace.js';
+import { watchTaskStatus } from '../../lib/taskStatus.js';
 
 export function installShotGeneratePart2(box) {
   const { pickedNames, kindLabel, cardFact, pictureLock, shot, choices, imageFrame, inWorkbench, router, route, projectId, shotId, files, imageLists, slots, frameSrc, IMAGE_TYPES, runRegionLoad, sizeOptions, moveOptions, projectStyle, projectAssets, assetKey, assetIds, assetMarks, refmodPicks, promptText, frameStartText, frameEndText, frameAssetTouched, syncFrameAssets, negativeText, shotSizes, cameraMoves, durationSec, chapterTitle, fillStage, contracts, packs, videoWorkflowId, imageWorkflowId, media, workflowId, frameWorkflowId, frameWidth, frameHeight, projectKey, generating, readOnly, refmodFilesPayload, savingAssets, stagePayload, props, emit } = box;
@@ -135,7 +136,8 @@ export function installShotGeneratePart2(box) {
   }
   function stopPoll() {
     box.pollToken += 1;
-    if (box.pollTimer) clearInterval(box.pollTimer);
+    if (typeof box.pollTimer === 'function') box.pollTimer();
+    else if (box.pollTimer) clearInterval(box.pollTimer);
     box.pollTimer = null;
   }
   function resetFiles() {
@@ -379,8 +381,24 @@ export function installShotGeneratePart2(box) {
     jobMax.value = Number(task?.progress_max) || 0;
     jobNote.value = progressText(task);
     if (!id) return;
-    box.pollTimer = setInterval(async () => {
-      const ticket = ++box.pollToken;
+    const ticket = box.pollToken;
+    let seen = false;
+    let misses = 0;
+    box.pollTimer = watchTaskStatus(async running => {
+      if (ticket !== box.pollToken) return;
+      const live = (running || []).find(item => item.kind === 'task' && Number(item.task_id) === Number(taskId));
+      if (live) {
+        seen = true;
+        misses = 0;
+        jobPercent.value = jobPercentOf(live);
+        jobMax.value = Number(live.progress_max) || 0;
+        jobNote.value = progressText(live);
+        return;
+      }
+      if (!seen) {
+        misses += 1;
+        if (misses < 2) return;
+      }
       try {
         const latest = await request(`/tasks/${taskId}`);
         if (ticket !== box.pollToken) return;
@@ -414,7 +432,7 @@ export function installShotGeneratePart2(box) {
         publishRunning(false, taskId);
         if (!box.haltQuiet && !isStop(err)) ElMessage.error(err.message);
       }
-    }, 3000);
+    });
   }
   function frameOutputOf(task) {
     const output = (task?.outputs || []).find(item => item?.id && item.media_kind !== 'video');

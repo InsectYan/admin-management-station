@@ -113,6 +113,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import PageShell from '../components/PageShell.vue';
 import { request, resolveApiBase } from '../services/apiConfig.js';
 import { canMake } from '../lib/appAccess.js';
+import { captionWorkOf, watchTaskStatus, workStamp } from '../lib/taskStatus.js';
 import VideoWithRate from '../components/VideoWithRate.vue';
 import FormTip from '../components/common/FormTip.vue';
 
@@ -144,6 +145,7 @@ const job = ref({ active: false, waiting: false, percent: 0, note: '' });
 const queue = [];
 let pumping = false;
 let timer = null;
+let captionStamp = '';
 
 function workflowLabel(item) {
   return `${item.name} · ${item.media === 'video' ? '视频' : '图片'}`;
@@ -197,15 +199,40 @@ async function load(resetText) {
   const data = await request(`/projects/${projectId.value}/captions`);
   applyBoard(data, resetText);
 }
+function applyCaptionStatus(running) {
+  const mine = captionWorkOf(running, projectId.value);
+  const stamp = workStamp(mine);
+  const ids = new Set(mine.map(item => Number(item.card_id)));
+  cards.value.forEach(card => {
+    const live = mine.find(item => Number(item.card_id) === Number(card.id));
+    if (!live) return;
+    card.status = live.status;
+    card.progress_percent = live.progress_percent;
+    card.progress_value = live.done;
+    card.progress_max = live.total;
+  });
+  if (mine.length) {
+    const percent = Math.round(mine.reduce((sum, item) => sum + (Number(item.progress_percent) || 0), 0) / mine.length);
+    job.value = { ...job.value, active: true, percent };
+  }
+  const finished = cards.value.some(card => busy(card) && !ids.has(Number(card.id)));
+  if (finished || (!mine.length && job.value.active)) {
+    captionStamp = stamp;
+    load(false).catch(() => {});
+    return;
+  }
+  captionStamp = stamp;
+  if (!mine.length && !job.value.active) stop();
+}
 function follow() {
   if (timer) return;
-  timer = setInterval(() => {
-    load(false).catch(() => {});
-  }, 1500);
+  captionStamp = '';
+  timer = watchTaskStatus(applyCaptionStatus);
 }
 function stop() {
-  if (timer) clearInterval(timer);
+  if (typeof timer === 'function') timer();
   timer = null;
+  captionStamp = '';
 }
 function back() {
   router.push('/skills/prompts');

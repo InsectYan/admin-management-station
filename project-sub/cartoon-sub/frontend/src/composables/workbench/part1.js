@@ -2,6 +2,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
+import { watchTaskStatus, workStamp } from '../../lib/taskStatus.js';
 import { isLocalType } from '../../lib/contentTypes.js';
 import { DEFAULT_PAGE_SIZE } from '../../lib/pager.js';
 
@@ -366,8 +367,8 @@ export function installWorkbenchPart1(box) {
   }
   let liveDetailTimer = 0;
   function stopLiveDetailPoll() {
-    if (!liveDetailTimer) return;
-    clearInterval(liveDetailTimer);
+    if (typeof liveDetailTimer === 'function') liveDetailTimer();
+    else if (liveDetailTimer) clearInterval(liveDetailTimer);
     liveDetailTimer = 0;
   }
   function applyLiveDetail(item, data) {
@@ -396,15 +397,24 @@ export function installWorkbenchPart1(box) {
       const data = await request('/live-work/detail', { params: { key: item.key } });
       applyLiveDetail(item, data);
       if (String(item.key || '').startsWith('director:')) {
-        liveDetailTimer = setInterval(() => {
+        const takeId = String(item.key).slice('director:'.length);
+        let last = '';
+        liveDetailTimer = watchTaskStatus(running => {
           if (!liveDetailOpen.value) {
             stopLiveDetailPoll();
             return;
           }
+          const mine = (running || []).filter(row => (
+            (row.kind === 'director' && String(row.take_id) === takeId)
+            || (row.kind === 'task' && String(row.take_id) === takeId)
+          ));
+          const stamp = workStamp(mine);
+          if (stamp === last) return;
+          last = stamp;
           request('/live-work/detail', { params: { key: item.key } })
             .then(next => { if (liveDetailOpen.value) applyLiveDetail(item, next); })
             .catch(() => {});
-        }, 3000);
+        });
       }
     } catch (err) {
       liveDetailOpen.value = false;

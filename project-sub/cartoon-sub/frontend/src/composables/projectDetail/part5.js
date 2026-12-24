@@ -1,6 +1,7 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { request, resolveApiBase } from '../../services/apiConfig.js';
+import { claimRunsOf, peekTaskStatus, projectWork, watchTaskStatus } from '../../lib/taskStatus.js';
 
 export function installProjectDetailPart5(box) {
   const { directorPick, selectedBoard, route, router, resetShotForm, shotCreateOpen, shot, projectKey, load, shotDrawerMode, shotDrawerSurface, generateShotId, generateOpen, step, liveRuns, runMark, noteJobSources, applyAutoJob, takeJobPulse, refreshForPulse, allStops, autoRecords, jobRecords, finishedVideoBucket, continuingBatch, autoVideo, autoRunning, promptBatchLive, promptStops, region, novels, meta, loadChapters, projectForm, loadNovelBrief, stopFrameBoardWatch, frameSideWatches, stopBoardSideWatch, props, assetAdjustOpen, assetAdjustLoading, assetAdjustSaving, assetAdjustRows, assetAdjustChoices, assetAdjustPacks, loadShotTab } = box;
@@ -68,18 +69,22 @@ export function installProjectDetailPart5(box) {
   const serverPollKey = '__cartoonServerRunTimer';
   function stopServerPoll() {
     const previous = window[serverPollKey];
-    if (previous) clearInterval(previous);
+    if (typeof previous === 'function') previous();
+    else if (previous) clearInterval(previous);
     window[serverPollKey] = null;
-    if (box.serverRunTimer) clearInterval(box.serverRunTimer);
+    if (typeof box.serverRunStop === 'function') box.serverRunStop();
+    box.serverRunStop = null;
+    if (box.serverRunTimer && typeof box.serverRunTimer !== 'function') clearInterval(box.serverRunTimer);
     box.serverRunTimer = null;
   }
   function armServerPoll() {
-    if (!box.serverRunAlive || box.serverRunTimer) return;
+    if (!box.serverRunAlive || box.serverRunStop) return;
     stopServerPoll();
-    box.serverRunTimer = setInterval(() => { syncServerRuns(); }, 1000);
-    window[serverPollKey] = box.serverRunTimer;
+    box.serverRunStop = watchTaskStatus(running => { syncServerRuns(running); });
+    box.serverRunTimer = box.serverRunStop;
+    window[serverPollKey] = box.serverRunStop;
   }
-  async function syncServerRuns() {
+  async function syncServerRuns(snapshot) {
     if (!box.serverRunAlive) {
       stopServerPoll();
       return;
@@ -90,21 +95,45 @@ export function installProjectDetailPart5(box) {
     box.serverRunFlying = true;
     let busy = false;
     try {
-      const [ data, job ] = await Promise.all([
-        request(`/projects/${id}/runs`),
-        request(`/projects/${id}/auto-jobs/current`).catch(() => null),
-      ]);
-      liveRuns.value = data?.runs || [];
+      const running = Array.isArray(snapshot) ? snapshot : await peekTaskStatus(id);
+      const mine = projectWork(running, id);
+      liveRuns.value = claimRunsOf(running, id);
       const promptRuns = liveRuns.value.filter(item => item.kind === 'prompt');
-      const tasks = data?.tasks || [];
-      const jobRunning = job?.status === 'running';
+      const tasks = mine.filter(item => item.kind === 'task').map(item => ({
+        id: item.task_id,
+        shot_id: item.shot_id,
+        status: item.status,
+        kind: item.work === 'video' ? 'video' : 'image',
+      }));
+      const jobRow = mine.find(item => item.kind === 'job');
+      const jobRunning = Boolean(jobRow);
+      let job = box.serverJobCache || null;
+      if (jobRunning) {
+        const stamp = `${jobRow.job_id}:${jobRow.done}:${jobRow.total}:${jobRow.data_seq}`;
+        if (box.serverJobStamp !== stamp) {
+          job = await request(`/projects/${id}/auto-jobs/current`).catch(() => null);
+          box.serverJobCache = job;
+          box.serverJobStamp = stamp;
+        }
+        if (jobRow.data_seq) takeJobPulse(jobRow.data_seq, jobRow.data_kind, refreshForPulse);
+      } else if (box.serverJobWasRunning) {
+        job = await request(`/projects/${id}/auto-jobs/current`).catch(() => null);
+        box.serverJobCache = job;
+        box.serverJobStamp = '';
+      }
+      box.serverJobWasRunning = jobRunning;
       const tasksLive = tasks.length > 0;
       runMark.promptLive = promptRuns.length > 0;
       runMark.prompt.active = promptRuns.length;
       noteJobSources(job, jobRunning);
       if (jobRunning) {
-        applyAutoJob(job);
-        takeJobPulse(job?.data_seq, job?.data_kind, refreshForPulse);
+        if (job?.status === 'running') applyAutoJob(job);
+        else {
+          autoVideo.done = Number(jobRow.done) || 0;
+          autoVideo.total = Number(jobRow.total) || 0;
+          autoVideo.active = 1;
+          runMark.videoLive = true;
+        }
       } else if (!allStops.size) {
         if (job && (!autoRecords.value.length || String(autoRecords.value[0]?.id || '').startsWith('job-'))) {
           autoRecords.value = jobRecords(job);
@@ -178,6 +207,7 @@ export function installProjectDetailPart5(box) {
       loadNovelBrief(projectForm.source_novel_id),
     ]);
     await syncServerRuns();
+    box.resumeFrameWatch?.();
     });
   });
   onUnmounted(() => {

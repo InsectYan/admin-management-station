@@ -54,8 +54,8 @@
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/CaptionBoard.vue`
 - **角色**：前端组件
 - **作用**：字幕条目列表。
-- **规模**：约 237 行
-- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`
+- **规模**：约 250 行
+- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/appAccess.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`
 - **被引用**：无（或仅被框架按约定加载）
 
 ### `CartoonMarkdown.vue`

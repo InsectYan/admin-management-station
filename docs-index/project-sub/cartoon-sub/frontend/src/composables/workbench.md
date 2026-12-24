@@ -24,20 +24,20 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/workbench/part1.js`
 - **角色**：组合式函数
-- **作用**：工作台步骤、资产和分页状态。
-- **规模**：约 856 行
+- **作用**：工作台步骤、资产和分页状态。进行中任务详情在任务状态变化后再读。
+- **规模**：约 875 行
 - **导出**：`installWorkbenchPart1`
-- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`、`project-sub/cartoon-sub/frontend/src/lib/pager.js`
+- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`、`project-sub/cartoon-sub/frontend/src/lib/pager.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/composables/workbench/index.js`
 
 ### `part2.js`
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/workbench/part2.js`
 - **角色**：组合式函数
-- **作用**：工作台预览、任务刷新和步骤切换。
-- **规模**：约 560 行
+- **作用**：工作台预览、任务刷新和步骤切换。进行中面板先看任务状态，状态变化后再拉展示数据。
+- **规模**：约 568 行
 - **导出**：`installWorkbenchPart2`
-- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/dataPulse.js`
+- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/dataPulse.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/composables/workbench/index.js`
 
 ## 修改本目录时

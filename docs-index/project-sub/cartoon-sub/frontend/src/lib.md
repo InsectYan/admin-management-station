@@ -180,6 +180,16 @@
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/main.js`
 
+### `taskStatus.js`
+
+- **路径**：`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`
+- **角色**：源文件
+- **作用**：订阅 `GET /api/task-status`。有页面在等任务时才轮询，状态变化或任务完成后再通知页面刷新。
+- **规模**：约 95 行
+- **导出**：`peekTaskStatus`、`watchTaskStatus`、`projectWork`、`frameWorkOf`、`captionWorkOf`、`claimRunsOf`、`workStamp`
+- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
+- **被引用**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/part2.js`、`project-sub/cartoon-sub/frontend/src/composables/projectDetail/part5.js`、`project-sub/cartoon-sub/frontend/src/composables/workbench/part1.js`、`project-sub/cartoon-sub/frontend/src/composables/workbench/part2.js`、`project-sub/cartoon-sub/frontend/src/composables/shotGenerate/part2.js`、`project-sub/cartoon-sub/frontend/src/views/CaptionPage.vue`、`project-sub/cartoon-sub/frontend/src/views/DirectorPage.vue`、`project-sub/cartoon-sub/frontend/src/views/FullAutoPage.vue`、`project-sub/cartoon-sub/frontend/src/views/ProjectEditPage.vue`、`project-sub/cartoon-sub/frontend/src/views/ShotOutputsPage.vue`、`project-sub/cartoon-sub/frontend/src/components/CaptionBoard.vue`
+
 ### `taskKind.js`
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/lib/taskKind.js`

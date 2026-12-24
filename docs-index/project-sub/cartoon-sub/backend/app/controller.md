@@ -134,8 +134,8 @@ HTTP 控制器：校验入参并调用对应服务。
 - **路径**：`project-sub/cartoon-sub/backend/app/controller/project.js`
 - **角色**：Controller
 - **作用**：项目、导入、分镜、资产、出图、任务、产物、实时队列。
-- **规模**：约 900 行
-- **引用了**：`project-sub/cartoon-sub/backend/app/lib/videoTemplates.js`、`project-sub/cartoon-sub/backend/app/lib/activeRuns.js`、`project-sub/cartoon-sub/backend/app/lib/httpError.js`、`project-sub/cartoon-sub/backend/app/lib/cartoonMeta.js`、`project-sub/cartoon-sub/backend/app/lib/clientAbort.js`、`project-sub/cartoon-sub/backend/app/service/project.js`、`project-sub/cartoon-sub/backend/app/service/draft.js`、`project-sub/cartoon-sub/backend/app/service/capture.js`、`project-sub/cartoon-sub/backend/app/service/generate.js`、`project-sub/cartoon-sub/backend/app/service/autoJob.js`、`project-sub/cartoon-sub/backend/app/service/localQueue.js`、`project-sub/cartoon-sub/backend/app/service/liveWork.js`、…共 15 项
+- **规模**：约 910 行
+- **引用了**：`project-sub/cartoon-sub/backend/app/lib/videoTemplates.js`、`project-sub/cartoon-sub/backend/app/lib/activeRuns.js`、`project-sub/cartoon-sub/backend/app/lib/httpError.js`、`project-sub/cartoon-sub/backend/app/lib/cartoonMeta.js`、`project-sub/cartoon-sub/backend/app/lib/clientAbort.js`、`project-sub/cartoon-sub/backend/app/service/project.js`、`project-sub/cartoon-sub/backend/app/service/draft.js`、`project-sub/cartoon-sub/backend/app/service/capture.js`、`project-sub/cartoon-sub/backend/app/service/generate.js`、`project-sub/cartoon-sub/backend/app/service/autoJob.js`、`project-sub/cartoon-sub/backend/app/service/localQueue.js`、`project-sub/cartoon-sub/backend/app/service/liveWork.js`、`project-sub/cartoon-sub/backend/app/service/taskStatus.js`、…共 16 项
 - **被引用**：`project-sub/cartoon-sub/backend/app/router.js`
 - **对应服务**：`project-sub/cartoon-sub/backend/app/service/project.js`
 
