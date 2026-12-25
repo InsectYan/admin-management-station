@@ -34,6 +34,7 @@ const {
   noteHasViews,
 } = require('../lib/assetPrompt');
 const { topicsOf } = require('../lib/topics');
+const { denseColumns } = require('../lib/promptSkill');
 const { mentionedAssetIds } = require('../lib/shotAssets');
 
 const NODE_KEYS = [ 'script', 'profiles', 'assets', 'storyboard', 'prompts', 'workflow', 'video' ];
@@ -141,21 +142,21 @@ const SHEET_SET = {
       pathField: 'reference_path',
       extraPath: 'front_path',
       source: 'front',
-      tail: '纯白背景，只画这一个人的正面全身，从头到脚，服装完整。不要头部特写，不要三视图，不要侧面和背面，不要拼贴。',
+      tail: '纯浅灰影棚背景，只画这一个人的正面全身，从头到脚，服装完整。脸型、五官、妆容、发色、发型、服装、首饰、鞋袜按上面的细稿画。不要头部特写，不要三视图，不要侧面和背面，不要拼贴。',
     },
     {
       file: 'face.png',
       note: '【人脸、面部细节参考图】',
       pathField: '',
       source: 'face',
-      tail: '纯白背景，只画这一个人的正面头部特写，脸部占满画面，五官、瞳孔、嘴唇、皮肤和发型边缘清楚。不要全身，不要三视图，不要侧面和背面，不要拼贴。',
+      tail: '纯浅灰影棚背景，只画这一个人的正面头部到上胸特写，完整展示头顶发型、五官、妆容、耳饰和肩颈。脸部清楚，细节与正面图一致。不要全身，不要三视图，不要侧面和背面，不要拼贴。',
     },
     {
       file: 'views.png',
       note: '【三视图】',
       pathField: '',
       source: 'views',
-      tail: '纯白背景，同一张图里画出这一个人的正面、侧面、背面三视图，脸、发型、体态和服装一致。不要拼成故事画面。',
+      tail: '16:9 横图，纯浅灰影棚背景。画面左侧是同一人物的大幅正面面部特写，完整展示头顶发型、五官、妆容、耳饰、肩颈与上胸部。画面右侧依次并列正面全身、标准90°侧面全身、标准180°背面全身。四个视图必须是同一个人，脸型、五官、妆容、发色、发型、服装、首饰、鞋袜完全一致，左侧特写与右侧正面全身的脸一比一统一。侧面完整侧身，背面完全背对、不要回头、不要露出正脸。不要拼成故事画面。',
     },
   ],
   scene: [
@@ -171,6 +172,16 @@ const SHEET_SET = {
 
 function sheetVariants(kind) {
   return SHEET_SET[kind] || [];
+}
+
+function snap32(value) {
+  const n = Math.round(Number(value) / 32) * 32;
+  return Math.max(64, Math.min(2048, n));
+}
+
+function viewsSize(run) {
+  const width = snap32(Number(run.asset_width) || 1024);
+  return { width, height: snap32(width * 9 / 16) };
 }
 
 function adultAge(text) {
@@ -362,6 +373,7 @@ class FullAutoService extends Service {
       max_tokens: Number(run.max_tokens) || 0,
       data_kind: run.data_kind || '',
       data_seq: Number(run.data_seq) || 0,
+      ...denseColumns(run),
       created_at: run.created_at,
       updated_at: run.updated_at,
     };
@@ -651,6 +663,7 @@ class FullAutoService extends Service {
       video_count: videoCount(payload.video_count),
       generate_end: generateEnd,
       face_refine: payload.face_refine === true || payload.face_refine === 1 || payload.face_refine === '1' || payload.face_refine === 'true',
+      ...denseColumns(payload),
       ...durationColumns(payload),
       ...this.llmColumns(),
     });
@@ -847,6 +860,7 @@ class FullAutoService extends Service {
         frame_height: videoSize.height,
         fresh: false,
         face_refine: faceRefine,
+        ...denseColumns(steps.includes('prompts') ? payload : {}),
         ...durationColumns(payload),
         scope,
         run_kind: scope,
@@ -1591,7 +1605,7 @@ class FullAutoService extends Service {
       let prompt = `${base}\n${variant.tail}`;
       if (item.kind === 'scene') prompt = withNoPeople(prompt);
       if (avNude && variant.source !== 'face' && !prompt.includes('禁止非全裸')) prompt = `${prompt}\n${NUDE_LINE}`;
-      const bytes = await this.renderSheet(run, prompt);
+      const bytes = await this.renderSheet(run, prompt, variant.source === 'views' ? viewsSize(run) : null);
       rendered.push({ variant, bytes, prompt });
     }
     if (!asset) {
@@ -1669,7 +1683,7 @@ class FullAutoService extends Service {
     return { plantIndex, tailIndex: prevPrior + step };
   }
 
-  async renderSheet(run, prompt) {
+  async renderSheet(run, prompt, size) {
     if (!Number(run.asset_workflow_id)) throw new Error('还没有设定图，无法继续出图');
     const task = await this.ctx.model.Task.create({
       project_id: run.project_id,
@@ -1684,8 +1698,8 @@ class FullAutoService extends Service {
       workflowOverride: run.asset_workflow_id,
       seed: this.takeSeed(run),
       signal: this.signal(this.signalKey(run)),
-      width: run.asset_width,
-      height: run.asset_height,
+      width: size?.width || run.asset_width,
+      height: size?.height || run.asset_height,
     });
     saved = await this.awaitTask(run, saved);
     if (!saved || saved.status !== 'success') throw new Error(saved?.error_message || '设定图没有生成');
@@ -1761,6 +1775,7 @@ class FullAutoService extends Service {
     await this.ctx.service.draft.expandShot(run.project_id, run.import_id, {
       shot_id: shot.id,
       from_video: options.from_video === true,
+      ...denseColumns(run),
       ...durationColumns(durationLimitsOf(shot, run)),
     });
     const saved = await this.ctx.model.Prompt.findOne({ where: { shot_id: shot.id } });

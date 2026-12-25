@@ -87,6 +87,7 @@ module.exports = app => {
   router.get('/api/projects/:id/imports/:importId/shot-index', controller.project.shotIndex);
   router.get('/api/projects/:id/imports/:importId/asset-adjust', controller.project.assetAdjustPreview);
   router.post('/api/projects/:id/imports/:importId/asset-adjust', controller.project.applyAssetAdjust);
+  router.get('/api/projects/:id/shots', controller.project.listPreviewShots);
   router.get('/api/projects/:id/shots/:shotId', controller.project.showShot);
   router.post('/api/projects/:id/imports/batch-delete', controller.project.removeImports);
   router.delete('/api/projects/:id/imports/:importId', controller.project.removeImport);
@@ -200,6 +201,7 @@ module.exports = app => {
   router.post('/api/projects/:id/auto-jobs', controller.project.startAutoJob);
   router.get('/api/projects/:id/auto-jobs/current', controller.project.currentAutoJob);
   router.post('/api/projects/:id/shots/:shotId/generate', controller.project.generate);
+  router.post('/api/projects/:id/shots/:shotId/generate/stop', controller.project.stopShotGenerate);
   router.get('/api/media-tools', controller.edit.tools);
   router.get('/api/projects/:id/edit', controller.edit.show);
   router.put('/api/projects/:id/edit', controller.edit.save);

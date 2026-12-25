@@ -72,14 +72,29 @@
   overflow: hidden;
   align-items: stretch;
 }
+.cartoon-page-body > .cartoon-module.cartoon-script-page,
+.cartoon-page-body > .cartoon-module.cartoon-script-page:not(:has(.el-table)),
+.cartoon-page-body > .cartoon-module.cartoon-script-page:has(.el-table) {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+}
 .cartoon-page-body > .cartoon-module.cartoon-script-page > .cartoon-board {
-  flex: 1 1 auto;
-  min-height: 420px;
-  overflow: visible;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.cartoon-page-body > .cartoon-module.cartoon-script-page .cartoon-board__snaps {
+  min-height: 0;
+  overflow: auto;
 }
 .cartoon-page-body > .cartoon-module.cartoon-script-page .cartoon-board__main {
-  overflow: auto;
-  min-height: 360px;
+  overflow: hidden;
+  min-height: 0;
 }
 .cartoon-board__main {
   display: flex;

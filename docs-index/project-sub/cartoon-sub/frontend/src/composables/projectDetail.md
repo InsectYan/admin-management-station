@@ -24,8 +24,8 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/part1.js`
 - **角色**：组合式函数
-- **作用**：项目设定、内容类型、风格和场景覆盖。
-- **规模**：约 943 行
+- **作用**：项目设定、内容类型、风格和场景覆盖。批量生成记下视频高密度提示词和首尾帧高密度提示词开关。
+- **规模**：约 980 行
 - **导出**：`installProjectDetailPart1`
 - **引用了**：`project-sub/cartoon-sub/frontend/src/lib/useRegionLoad.js`、`project-sub/cartoon-sub/frontend/src/lib/autoRunMark.js`、`project-sub/cartoon-sub/frontend/src/utils/visualStyles.js`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`、`project-sub/cartoon-sub/frontend/src/utils/sceneCoverage.js`、`project-sub/cartoon-sub/frontend/src/lib/pager.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/index.js`
@@ -34,8 +34,8 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/part2.js`
 - **角色**：组合式函数
-- **作用**：快照、分镜表、打开生成抽屉和数据刷新。首尾帧和拆镜过程在任务状态变化后再拉当前页。
-- **规模**：约 964 行
+- **作用**：快照、分镜表、打开生成抽屉和数据刷新。首尾帧和拆镜过程在任务状态变化后再拉当前页。批量生成勾选提示词时可分别提交视频高密度提示词和首尾帧高密度提示词。
+- **规模**：约 967 行
 - **导出**：`installProjectDetailPart2`
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`、`project-sub/cartoon-sub/frontend/src/lib/dataPulse.js`、`project-sub/cartoon-sub/frontend/src/lib/taskStatus.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/index.js`
@@ -44,8 +44,8 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/part3.js`
 - **角色**：组合式函数
-- **作用**：项目详情里的全自动、首尾帧看板和工作流选择。能接参考图的生图工作流会显示参考图上限。
-- **规模**：约 762 行
+- **作用**：项目详情里的全自动、首尾帧看板和工作流选择。能接参考图的生图工作流会显示参考图上限。全流程和重置全自动可分别打开视频高密度提示词和首尾帧高密度提示词。
+- **规模**：约 778 行
 - **导出**：`installProjectDetailPart3`
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/utils/llmProfileSession.js`、`project-sub/cartoon-sub/frontend/src/lib/contentTypes.js`、`project-sub/cartoon-sub/frontend/src/lib/h3ImageSize.js`、`project-sub/cartoon-sub/frontend/src/lib/galleryRefs.js`、`project-sub/cartoon-sub/frontend/src/lib/promptDuration.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/index.js`
@@ -54,8 +54,8 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/part4.js`
 - **角色**：组合式函数
-- **作用**：提示词草稿、首尾帧文案和生成提交。
-- **规模**：约 718 行
+- **作用**：提示词草稿、首尾帧文案和生成提交。镜头页生成提示词和全自动执行会分别带上视频高密度提示词和首尾帧高密度提示词开关。
+- **规模**：约 765 行
 - **导出**：`installProjectDetailPart4`
 - **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/utils/llmProfileSession.js`、`project-sub/cartoon-sub/frontend/src/lib/framePrompt.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/composables/projectDetail/index.js`

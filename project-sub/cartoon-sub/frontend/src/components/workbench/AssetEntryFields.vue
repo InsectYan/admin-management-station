@@ -24,7 +24,7 @@ defineProps({
     </el-form-item>
     <el-form-item class="is-wide">
       <template #label>
-        <span class="form-field-label">{{ form.kind === 'scene' ? '母镜头提示词' : '描述' }}<FormTip v-if="[ 'character', 'scene', 'prop' ].includes(form.kind)" :text="form.kind === 'scene' ? '母镜头提示词按项目画风生成，只写这一空间的单张全景。同时会写出九宫格提示词和俯视图说明。场景提示词不能有人物相关描述，禁止人物出现。生图和生视频的场景外观按顺序四选一：先用这一镜选中的图集；没有图集时把母镜头参考图写入图集；再没有才用母镜头提示词；最后用场景设定。生成提示词时，母镜头提示词和九宫格提示词用来定机位和物品方位。俯视图片只存档。' : (form.kind === 'character' ? '描述是正面图生成需要的说明，可以有一行身份。名字仍是名称，章节里的称呼写在身份里。一致性备注是视角图提示词，包含面部特写和三视图。自动化勾选资产生图时，RefMod 最少要有面部特写和三视图这两张。' : '描述按项目画风生成，这段文字就是生图提示词。')" /></span>
+        <span class="form-field-label">{{ form.kind === 'scene' ? '母镜头提示词' : '描述' }}<FormTip v-if="[ 'character', 'scene', 'prop' ].includes(form.kind)" :text="form.kind === 'scene' ? '母镜头提示词按项目画风生成，只写这一空间的单张全景。同时会写出九宫格提示词和俯视图说明。场景提示词不能有人物相关描述，禁止人物出现。生图和生视频的场景外观按顺序四选一：先用这一镜选中的图集；没有图集时把母镜头参考图写入图集；再没有才用母镜头提示词；最后用场景设定。生成提示词时，母镜头提示词和九宫格提示词用来定机位和物品方位。俯视图片只存档。' : (form.kind === 'character' ? '描述是正面图生成需要的说明，可以有一行身份。名字仍是名称，章节里的称呼写在身份里。男女都按脸、头发、身材、服装、鞋袜和饰品写满。一致性备注是视角图提示词，包含面部特写和三视图。三视图是 16:9 设定图：左侧大幅面部特写，右侧正面、侧面、背面全身。自动化勾选资产生图时，RefMod 最少要有面部特写和三视图这两张。' : '描述按项目画风生成，这段文字就是生图提示词。')" /></span>
       </template>
       <el-input v-model="form.description" type="textarea" :rows="6" :placeholder="form.kind === 'scene' ? '这段文字就是母镜头生图提示词' : (form.kind === 'character' ? '这段文字就是正面图生图提示词' : '这段文字就是生图提示词')" />
     </el-form-item>
@@ -33,7 +33,7 @@ defineProps({
       <el-form-item v-if="showCharacterId" label="人物编号"><el-input v-model="form.character_id" /></el-form-item>
       <el-form-item class="is-wide">
         <template #label>
-          <span class="form-field-label">一致性备注<FormTip text="视角图的提示词。先写【面部特写】，再写【三视图】。有需要时可以根据三视图这一段生成三视图。自动化勾选资产生图时，RefMod 最少需要面部特写和三视图这两张。" /></span>
+          <span class="form-field-label">一致性备注<FormTip text="视角图的提示词。先写【面部特写】，再写【三视图】。三视图按 16:9 写：左侧大幅面部特写，右侧正面全身、标准90度侧面全身、标准180度背面全身。有需要时可以根据三视图这一段生成三视图。自动化勾选资产生图时，RefMod 最少需要面部特写和三视图这两张。" /></span>
         </template>
         <el-input v-model="form.consistency_note" type="textarea" :rows="6" placeholder="【面部特写】&#10;【三视图】" />
       </el-form-item>

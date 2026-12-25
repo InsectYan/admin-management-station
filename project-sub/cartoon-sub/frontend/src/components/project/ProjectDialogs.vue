@@ -1,7 +1,7 @@
 <script setup>
 import { inject } from 'vue';
 import { canMake } from '../../lib/appAccess.js';
-import { TIP_FACE, TIP_TAIL } from '../../lib/formTips.js';
+import { TIP_DENSE_FRAME, TIP_DENSE_VIDEO, TIP_FACE, TIP_TAIL } from '../../lib/formTips.js';
 import CartoonMarkdown from '../CartoonMarkdown.vue';
 import ShotGeneratePage from '../../views/ShotGeneratePage.vue';
 import RegionLoad from '../RegionLoad.vue';
@@ -232,6 +232,18 @@ const api = inject('cartoonProjectDetail');
           </template>
           <el-switch v-model="api.batchFace" />
         </el-form-item>
+        <el-form-item v-if="api.batchMode !== 'video' && api.batchSteps.includes('prompts')">
+          <template #label>
+            <span class="form-field-label">视频高密度提示词<FormTip :text="TIP_DENSE_VIDEO" /></span>
+          </template>
+          <el-switch v-model="api.batchDenseVideo" />
+        </el-form-item>
+        <el-form-item v-if="api.batchMode !== 'video' && api.batchSteps.includes('prompts')">
+          <template #label>
+            <span class="form-field-label">首尾帧高密度提示词<FormTip :text="TIP_DENSE_FRAME" /></span>
+          </template>
+          <el-switch v-model="api.batchDenseFrame" />
+        </el-form-item>
         <template v-if="api.batchMode !== 'video'">
           <el-form-item label="视频时长上限">
             <el-select v-model="api.batchVideoMax" style="width: 100%">
@@ -327,6 +339,18 @@ const api = inject('cartoonProjectDetail');
           </template>
           <el-switch v-model="api.allResetFace" />
         </el-form-item>
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">视频高密度提示词<FormTip :text="TIP_DENSE_VIDEO" /></span>
+          </template>
+          <el-switch v-model="api.allResetDenseVideo" />
+        </el-form-item>
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">首尾帧高密度提示词<FormTip :text="TIP_DENSE_FRAME" /></span>
+          </template>
+          <el-switch v-model="api.allResetDenseFrame" />
+        </el-form-item>
         <el-form-item label="视频时长上限">
           <el-select v-model="api.allResetVideoMax" style="width: 100%">
             <el-option v-for="item in api.videoMaxOptions" :key="`all-max-${item}`" :label="`${item} 秒`" :value="item" />
@@ -389,7 +413,7 @@ const api = inject('cartoonProjectDetail');
       </div>
     </el-dialog>
     <el-dialog v-model="api.fullAutoOpen" class="cartoon-dialog" title="全流程" width="560px" append-to-body :close-on-click-modal="false">
-      <p class="form-callout">这次会按顺序做到视频。人物出正面图，RefMod 最少写入面部特写和三视图。场景出一张母镜头全景，并写九宫格提示词和俯视图说明，画面里禁止人物出现。每个镜头用自己已经挂上的生视频工作流，这里不另选。</p>
+      <p class="form-callout">这次会按顺序做到视频。人物出正面图，RefMod 最少写入面部特写和三视图。三视图按 16:9 画：左侧大幅面部特写，右侧正面、侧面、背面全身。场景出一张母镜头全景，并写九宫格提示词和俯视图说明，画面里禁止人物出现。每个镜头用自己已经挂上的生视频工作流，这里不另选。</p>
       <el-form label-position="top">
         <el-form-item>
           <template #label>
@@ -446,6 +470,18 @@ const api = inject('cartoonProjectDetail');
           </template>
           <el-switch v-model="api.fullAutoFace" />
         </el-form-item>
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">视频高密度提示词<FormTip :text="TIP_DENSE_VIDEO" /></span>
+          </template>
+          <el-switch v-model="api.fullAutoDenseVideo" />
+        </el-form-item>
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">首尾帧高密度提示词<FormTip :text="TIP_DENSE_FRAME" /></span>
+          </template>
+          <el-switch v-model="api.fullAutoDenseFrame" />
+        </el-form-item>
         <el-form-item label="视频时长上限">
           <el-select v-model="api.fullAutoVideoMax" style="width: 100%">
             <el-option v-for="item in api.videoMaxOptions" :key="`full-max-${item}`" :label="`${item} 秒`" :value="item" />
@@ -460,6 +496,27 @@ const api = inject('cartoonProjectDetail');
       <template #footer>
         <el-button @click="api.fullAutoOpen = false">取消</el-button>
         <el-button type="primary" :loading="api.fullAutoStarting" :disabled="!api.fullAutoReady" @click="api.submitFullAuto">开始</el-button>
+      </template>
+    </el-dialog>
+    <el-dialog v-model="api.promptAutoOpen" class="cartoon-dialog" :title="api.promptAutoFresh ? (api.promptAutoMode === 'all' ? '重置全自动' : '重置分镜提示词') : (api.promptAutoMode === 'all' ? '全自动执行' : '生成分镜提示词')" width="480px" append-to-body :close-on-click-modal="false">
+      <p class="form-callout">{{ api.promptAutoFresh ? '会重写当前快照里每一条镜头的提示词，已经写好的也会覆盖。' : '只写当前快照里要跑的镜头。已经写全的提示词会跳过。' }}{{ api.promptAutoMode === 'all' ? '提示词写完后，再按每个镜头已经挂上的生视频工作流提交视频。' : '' }}</p>
+      <el-form label-position="top" @submit.prevent>
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">视频高密度提示词<FormTip :text="TIP_DENSE_VIDEO" /></span>
+          </template>
+          <el-switch v-model="api.promptAutoDenseVideo" />
+        </el-form-item>
+        <el-form-item>
+          <template #label>
+            <span class="form-field-label">首尾帧高密度提示词<FormTip :text="TIP_DENSE_FRAME" /></span>
+          </template>
+          <el-switch v-model="api.promptAutoDenseFrame" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="api.promptAutoOpen = false">取消</el-button>
+        <el-button type="primary" @click="api.confirmPromptAuto">{{ api.promptAutoFresh ? '重新生成' : '开始' }}</el-button>
       </template>
     </el-dialog>
     <el-dialog v-model="api.promptFormOpen" class="cartoon-dialog" title="生成分镜提示词" width="920px" append-to-body destroy-on-close>

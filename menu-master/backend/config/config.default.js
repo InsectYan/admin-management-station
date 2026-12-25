@@ -98,5 +98,15 @@ module.exports = appInfo => {
     timeout: Number(process.env.AGENT_PLATFORM_TIMEOUT || 15000),
   };
 
+  config.ollama = {
+    baseUrl: process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434',
+    timeout: Number(process.env.OLLAMA_TIMEOUT || 20000),
+  };
+
+  config.comfy = {
+    baseUrl: process.env.COMFYUI_BASE_URL || 'http://127.0.0.1:8188',
+    timeout: Number(process.env.COMFYUI_TIMEOUT || 8000),
+  };
+
   return config;
 };

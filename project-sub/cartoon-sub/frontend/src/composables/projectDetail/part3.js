@@ -459,6 +459,8 @@ export function installProjectDetailPart3(box) {
   const fullAutoVideoCount = ref(1);
   const fullAutoGenerateEnd = ref(true);
   const fullAutoFace = ref(true);
+  const fullAutoDenseVideo = ref(false);
+  const fullAutoDenseFrame = ref(false);
   const fullAutoVideoMax = ref(15);
   const fullAutoDialogueExtra = ref(5);
   const videoResetOpen = ref(false);
@@ -485,6 +487,8 @@ export function installProjectDetailPart3(box) {
   const videoResetTextWorkflows = computed(() => videoResetWorkflows.value.filter(row => !/图生图/.test(row.name || '')));
   const videoResetEditWorkflows = computed(() => videoResetWorkflows.value.filter(row => /图生图/.test(row.name || '')));
   const allResetFace = ref(true);
+  const allResetDenseVideo = ref(false);
+  const allResetDenseFrame = ref(false);
   const allResetVideoMax = ref(15);
   const allResetDialogueExtra = ref(5);
   const allResetOpen = ref(false);
@@ -523,6 +527,8 @@ export function installProjectDetailPart3(box) {
     fullAutoFresh.value = false;
     fullAutoVideoCount.value = 1;
     fullAutoGenerateEnd.value = true;
+    fullAutoDenseVideo.value = false;
+    fullAutoDenseFrame.value = false;
     fullAutoVideoMax.value = 15;
     fullAutoDialogueExtra.value = 5;
     fullAutoTarget.value = item;
@@ -561,6 +567,9 @@ export function installProjectDetailPart3(box) {
           video_count: fullAutoVideoCount.value,
           generate_end: fullAutoGenerateEnd.value,
           face_refine: fullAutoFace.value,
+          dense_video_prompt: fullAutoDenseVideo.value,
+          dense_frame_prompt: fullAutoDenseFrame.value,
+          dense_prompt: fullAutoDenseVideo.value || fullAutoDenseFrame.value,
           video_max_sec: fullAutoVideoMax.value,
           dialogue_extra_sec: fullAutoDialogueExtra.value,
         },
@@ -738,6 +747,8 @@ export function installProjectDetailPart3(box) {
   box.fullAutoVideoCount = fullAutoVideoCount;
   box.fullAutoGenerateEnd = fullAutoGenerateEnd;
   box.fullAutoFace = fullAutoFace;
+  box.fullAutoDenseVideo = fullAutoDenseVideo;
+  box.fullAutoDenseFrame = fullAutoDenseFrame;
   box.fullAutoVideoMax = fullAutoVideoMax;
   box.fullAutoDialogueExtra = fullAutoDialogueExtra;
   box.videoResetOpen = videoResetOpen;
@@ -756,6 +767,8 @@ export function installProjectDetailPart3(box) {
   box.videoResetTextWorkflows = videoResetTextWorkflows;
   box.videoResetEditWorkflows = videoResetEditWorkflows;
   box.allResetFace = allResetFace;
+  box.allResetDenseVideo = allResetDenseVideo;
+  box.allResetDenseFrame = allResetDenseFrame;
   box.allResetVideoMax = allResetVideoMax;
   box.allResetDialogueExtra = allResetDialogueExtra;
   box.allResetOpen = allResetOpen;

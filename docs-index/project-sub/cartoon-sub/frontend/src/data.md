@@ -14,8 +14,8 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/data/pipelineMap.json`
 - **角色**：源文件
-- **作用**：制作流水线节点说明。生成视频和首尾帧写明有图集时挂参考图。
-- **规模**：约 475 行
+- **作用**：制作流水线节点说明。人物设定图写面部特写和 16:9 三视图。提示词流程分别判断视频高密度提示词和首尾帧高密度提示词。有参考图时不重写脸、身材尺寸和常服。
+- **规模**：约 478 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/PromptTracePanel.vue`、`project-sub/cartoon-sub/frontend/src/views/PipelineMapPage.vue`
 

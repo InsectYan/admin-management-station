@@ -700,6 +700,8 @@ export function installProjectDetailPart1(box) {
   const batchVideoWidth = ref(1024);
   const batchVideoHeight = ref(1024);
   const batchFace = ref(true);
+  const batchDenseVideo = ref(false);
+  const batchDenseFrame = ref(false);
   const videoMaxOptions = [ 5, 10, 15, 20 ];
   const dialogueExtraOptions = [ 0, 5, 10 ];
   const batchVideoMax = ref(15);
@@ -957,6 +959,8 @@ export function installProjectDetailPart1(box) {
   box.batchVideoWidth = batchVideoWidth;
   box.batchVideoHeight = batchVideoHeight;
   box.batchFace = batchFace;
+  box.batchDenseVideo = batchDenseVideo;
+  box.batchDenseFrame = batchDenseFrame;
   box.videoMaxOptions = videoMaxOptions;
   box.dialogueExtraOptions = dialogueExtraOptions;
   box.batchVideoMax = batchVideoMax;

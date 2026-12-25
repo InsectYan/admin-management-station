@@ -273,6 +273,36 @@ function assetFactText(assets) {
   ].join('\n');
 }
 
+function lookBlock(asset) {
+  const name = String(asset?.name || '').trim();
+  if (!name || asset?.kind !== 'character' || asset.disabled) return '';
+  const bits = identityBits(asset.description);
+  const look = String(asset.description || '').trim().slice(0, 4000);
+  const costume = String(asset.costume_note || '').trim().slice(0, 800);
+  const lines = [ `人物「${name}」${bits ? ` ${bits}` : ''}` ];
+  if (look) lines.push(`外形：${look}`);
+  if (costume) lines.push(`服装备注：${costume}`);
+  return lines.join('\n');
+}
+
+function promptFactText(assets) {
+  const lines = [];
+  const seen = new Set();
+  (Array.isArray(assets) ? assets : []).forEach(item => {
+    const name = String(item?.name || '').trim();
+    if (!name || seen.has(name)) return;
+    const line = lookBlock(item);
+    if (!line) return;
+    seen.add(name);
+    lines.push(line);
+  });
+  if (!lines.length) return '';
+  return [
+    '人物卡。年龄、性别、定性以卡片为准。只使用本段实际出场的人。常规视频时间轴不写脸和常服。高密度视频时间轴、高密度首尾帧和常规首尾帧都写姿态和姿态导致的身体、衣料、头发变化。有参考图时禁止重写不变体征，尺寸和长相跟参考图。没有参考图时才按下面的外形细稿写可见外形，男女同一密度。不要写成另一套长相，也不要写成设定图排版。',
+    ...lines,
+  ].join('\n\n');
+}
+
 function namedAssets(assets, text) {
   const source = String(text || '');
   const cards = (Array.isArray(assets) ? assets : []).filter(item => String(item?.name || '').trim());
@@ -341,6 +371,7 @@ module.exports = {
   splitBody,
   rosterText,
   assetFactText,
+  promptFactText,
   namedAssets,
   pictureFactText,
   cardLine,

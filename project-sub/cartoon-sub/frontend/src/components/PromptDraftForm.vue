@@ -29,6 +29,16 @@
         <p class="prompt-draft__hint">这次额外要模型遵守的话。留空就按上面的入参写。不写入项目设定。</p>
         <el-input :id="fieldId('requirement')" v-model="requirement" type="textarea" :rows="3" resize="vertical" />
       </div>
+      <div class="prompt-draft__field">
+        <label :for="fieldId('dense-video')">视频高密度提示词</label>
+        <p class="prompt-draft__hint">{{ TIP_DENSE_VIDEO }}</p>
+        <el-switch :id="fieldId('dense-video')" v-model="denseVideoPrompt" />
+      </div>
+      <div class="prompt-draft__field">
+        <label :for="fieldId('dense-frame')">首尾帧高密度提示词</label>
+        <p class="prompt-draft__hint">{{ TIP_DENSE_FRAME }}</p>
+        <el-switch :id="fieldId('dense-frame')" v-model="denseFramePrompt" />
+      </div>
       <div v-if="showGenerate" class="prompt-draft__actions">
         <el-button type="primary" :loading="generating" :disabled="loading || confirming" @click="generate">生成提示词</el-button>
         <el-button type="primary" :loading="confirming" :disabled="loading || generating" @click="confirmCurrent">确认</el-button>
@@ -71,6 +81,7 @@
 import { computed, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { request } from '../services/apiConfig.js';
+import { TIP_DENSE_FRAME, TIP_DENSE_VIDEO } from '../lib/formTips.js';
 
 const props = defineProps({
   projectId: { type: [ String, Number ], required: true },
@@ -93,6 +104,8 @@ const PARTS = {
 
 const fields = ref([]);
 const requirement = ref('');
+const denseVideoPrompt = ref(false);
+const denseFramePrompt = ref(false);
 const prompts = ref({ positive_zh: '', frame_start_zh: '', frame_end_zh: '', negative_zh: '' });
 const score = ref(null);
 const scoreNote = ref('');
@@ -164,6 +177,8 @@ async function load() {
     if (token !== loadToken) return;
     fields.value = Array.isArray(data?.fields) ? data.fields.map(item => ({ ...item })) : [];
     requirement.value = '';
+    denseVideoPrompt.value = false;
+    denseFramePrompt.value = false;
     prompts.value = {
       positive_zh: data?.prompts?.positive_zh || '',
       frame_start_zh: data?.prompts?.frame_start_zh || '',
@@ -195,6 +210,9 @@ function payload(action) {
     prompts: { ...prompts.value },
     score: score.value,
     score_note: scoreNote.value,
+    dense_video_prompt: denseVideoPrompt.value === true,
+    dense_frame_prompt: denseFramePrompt.value === true,
+    dense_prompt: denseVideoPrompt.value === true || denseFramePrompt.value === true,
   };
 }
 

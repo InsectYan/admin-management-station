@@ -5,7 +5,7 @@ import { createPulseGate } from '../../lib/dataPulse.js';
 import { watchTaskStatus, workStamp } from '../../lib/taskStatus.js';
 
 export function installWorkbenchPart2(box) {
-  const { editingAssetId, assetForm, projectKey, assetPayload, refmodEditor, assetDrawerOpen, assetSuggestions, voiceLoading, voiceRows, voiceFolders, voiceSkipped, audioLoading, audioRows, voiceMode, audioBusy, selectedVoice, voiceAudio, voicePicks, voiceSuggestions, requestAudio, reviewSuggestions, scriptImport, loadPipeline, assets, resetAssetForm, navTarget, node, route, router, previewImportId, finalDetail, finalMissing, bundle, episode, entryLoading, error, project, shots, loadVoiceLines, customNodes, finalQuery, launchShotId, pipeline, voiceQuery, voiceFolder, voicePage, nowTick } = box;
+  const { editingAssetId, assetForm, projectKey, assetPayload, refmodEditor, assetDrawerOpen, assetSuggestions, voiceLoading, voiceRows, voiceFolders, voiceSkipped, audioLoading, audioRows, voiceMode, audioBusy, selectedVoice, voiceAudio, voicePicks, voiceSuggestions, requestAudio, reviewSuggestions, scriptImport, loadPipeline, assets, resetAssetForm, navTarget, node, route, router, previewImportId, previewPage, previewPageSize, previewRows, previewTotal, previewLoading, finalDetail, finalMissing, bundle, episode, entryLoading, error, project, shots, loadVoiceLines, customNodes, finalQuery, launchShotId, pipeline, voiceQuery, voiceFolder, voicePage, nowTick } = box;
   async function saveAssetRow(row) {
     const name = String(row?.name || '').trim();
     if (!row?.id || !name) {
@@ -309,12 +309,13 @@ export function installWorkbenchPart2(box) {
       ElMessage.error(err.message || '没有删除');
     }
   }
-  function selectNode(id) {
-    navTarget.value = `${id}:${Date.now()}`;
+  async function selectNode(id) {
     const query = { node: id };
     if (id === 'preview' && route.query.shot) query.shot = String(route.query.shot);
     if (id === 'preview' && route.query.take) query.take = String(route.query.take);
-    router.replace({ query });
+    if (id === 'preview') previewPage.value = 1;
+    await router.replace({ query });
+    navTarget.value = `${id}:${Date.now()}`;
   }
   function pickShot(row) {
     const query = { node: node.value, shot: String(row.id) };
@@ -350,6 +351,7 @@ export function installWorkbenchPart2(box) {
   const workflowText = ref('');
   const workflowTitle = computed(() => (workflowTaskId.value ? `提交给 ComfyUI 的工作流 · 记录 #${workflowTaskId.value}` : '提交给 ComfyUI 的工作流'));
   function workflowTasks(row) {
+    if (Array.isArray(row?.workflow_tasks) && row.workflow_tasks.length) return row.workflow_tasks;
     return (bundle.value?.tasks || []).filter(item => String(item.shot_id) === String(row?.id) && item.has_workflow);
   }
   async function openWorkflow(row) {
@@ -402,8 +404,9 @@ export function installWorkbenchPart2(box) {
       error.value = '项目编号丢了';
       return;
     }
-    const slimNode = ![ 'voice', 'preview', 'generate' ].includes(node.value);
-    const detail = await request(slimNode ? `/projects/${id}/board` : `/projects/${id}`);
+    const currentNode = node.value;
+    const fullDetail = [ 'voice', 'generate' ].includes(currentNode);
+    const detail = await request(fullDetail ? `/projects/${id}` : `/projects/${id}/board`);
     if (seq !== box.loadSeq) return;
     if (String(route.params.id || '') !== id) return;
     const episodes = detail.episodes || [];
@@ -419,7 +422,8 @@ export function installWorkbenchPart2(box) {
     project.value = detail.project;
     bundle.value = detail;
     episode.value = current || null;
-    shots.value = (detail.shots || []).filter(item => !item.deleted_at);
+    if (currentNode === 'preview') await loadPreviewShots();
+    else shots.value = (detail.shots || []).filter(item => !item.deleted_at);
     if (node.value === 'voice') await loadVoiceLines();
     try {
       const pipe = await request('/pipelines', { params: { content_type: detail.project.content_type } });
@@ -448,15 +452,55 @@ export function installWorkbenchPart2(box) {
       router.replace({ query: { node: 'assets' } });
     }
   }, { immediate: true });
+  box.previewFetchSerial = 0;
+  async function loadPreviewShots() {
+    const id = projectKey();
+    if (!id || node.value !== 'preview') return;
+    const serial = ++box.previewFetchSerial;
+    previewLoading.value = true;
+    try {
+      const params = {
+        page: previewPage.value || 1,
+        pageSize: previewPageSize.value || 20,
+      };
+      if (previewImportId.value) params.import_id = previewImportId.value;
+      const data = await request(`/projects/${id}/shots`, { params });
+      if (serial !== box.previewFetchSerial) return;
+      if (node.value !== 'preview') return;
+      const list = Array.isArray(data?.list) ? data.list : [];
+      previewRows.value = list;
+      previewTotal.value = Number(data?.total) || 0;
+      shots.value = list;
+      if (data?.page && Number(data.page) !== previewPage.value) previewPage.value = Number(data.page) || 1;
+    } catch (err) {
+      if (serial !== box.previewFetchSerial) return;
+      previewRows.value = [];
+      previewTotal.value = 0;
+      shots.value = [];
+      ElMessage.error(err.message || '预览镜头没有读到');
+    } finally {
+      if (serial === box.previewFetchSerial) previewLoading.value = false;
+    }
+  }
   box.refreshFlight = null;
+  box.refreshQueued = false;
   function refreshWorkbench() {
     if (!project.value) return Promise.resolve();
-    if (box.refreshFlight) return box.refreshFlight;
-    box.refreshFlight = load(false).finally(() => { box.refreshFlight = null; });
+    if (box.refreshFlight) {
+      box.refreshQueued = true;
+      return box.refreshFlight;
+    }
+    box.refreshFlight = load(false).finally(() => {
+      box.refreshFlight = null;
+      if (!box.refreshQueued) return;
+      box.refreshQueued = false;
+      refreshWorkbench();
+    });
     return box.refreshFlight;
   }
   watch(node, (value) => {
     persistNode(value);
+    if (value === 'preview') previewPage.value = 1;
     if (value === 'voice' && !voiceRows.value.length) loadVoiceLibrary();
     if (value === 'assets' && !voiceRows.value.length) loadVoiceLibrary(true);
     refreshWorkbench();
@@ -562,6 +606,7 @@ export function installWorkbenchPart2(box) {
   box.loadWorkflow = loadWorkflow;
   box.persistNode = persistNode;
   box.load = load;
+  box.loadPreviewShots = loadPreviewShots;
   box.refreshWorkbench = refreshWorkbench;
   box.takeWorkbenchPulse = takeWorkbenchPulse;
 }

@@ -9,12 +9,13 @@ const { outputRoot, resolveInside } = require('../lib/mediaPaths');
 const { bins, run } = require('../lib/mediaTools');
 const { reportAudit } = require('../lib/reportAudit');
 const { complianceCheck } = require('../lib/complianceCheck');
-const { begin, finish, cancelProject, noteChain } = require('../lib/activeRuns');
+const { begin, finish, cancelProject, cancelOne, noteChain } = require('../lib/activeRuns');
 const { usageSummary } = require('../lib/usageSummary');
 const { cardLine } = require('../lib/assetProfile');
 const { sceneSubmitText } = require('../lib/sceneSpace');
 const { promptCoveredMs, fitDurationSec, durationLimitsOf } = require('../lib/promptDuration');
 const { poseReferenceLine, prependProjectStyle, referenceUseLine, withReferenceUse } = require('../lib/framePrompt');
+const { withFreezeLock } = require('../lib/frameFreeze');
 const { composeProjectStyle } = require('../lib/cartoonMeta');
 const { neighborWhere, neighborOrder } = require('../lib/shotList');
 const { applyVideoFace } = require('../lib/videoFace');
@@ -520,6 +521,10 @@ class GenerateService extends Service {
     }
     const project = await this.ctx.model.Project.findByPk(projectId);
     if (!videoKind) positive = withReferenceUse(positive, referenceUseLine(frameEntries));
+    if (!videoKind) {
+      const videoPrompt = String(payload.positive_zh || storedPrompt?.positive_zh || '').trim();
+      positive = withFreezeLock(positive, videoPrompt, frameTarget);
+    }
     let poseId = '';
     let poseAngle = '';
     if (!videoKind && payload.pose_id && payload.pose_angle) {
@@ -1121,6 +1126,72 @@ class GenerateService extends Service {
       });
     }
     return { stopped };
+  }
+
+  async waitComfyQuiet(ms = 2500) {
+    const until = Date.now() + Math.max(0, Number(ms) || 0);
+    while (Date.now() < until) {
+      const queue = await this.comfyQueue();
+      if (!queue) return false;
+      const busy = (queue.queue_running || []).length + (queue.queue_pending || []).length;
+      if (!busy) return true;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+    const queue = await this.comfyQueue();
+    if (!queue) return false;
+    return !((queue.queue_running || []).length + (queue.queue_pending || []).length);
+  }
+
+  async cancelOpenTasks(tasks) {
+    const OPEN = [ 'pending', 'queued', 'running', 'saving' ];
+    const rows = Array.isArray(tasks) ? tasks : [];
+    if (!rows.length) return 0;
+    await this.dropComfyPrompts(rows.map(item => item.prompt_id));
+    let stopped = 0;
+    for (const task of rows) {
+      const [ count ] = await this.ctx.model.Task.update(
+        { status: 'cancelled', error_message: '已停止' },
+        { where: { id: task.id, status: OPEN } },
+      );
+      stopped += count;
+      this.ctx.service.localQueue.releaseTask(task.id);
+    }
+    return stopped;
+  }
+
+  async stopShot(projectId, shotId, payload = {}) {
+    const shot = await this.ctx.model.Shot.findByPk(shotId);
+    if (!shot || String(shot.project_id) !== String(projectId)) this.ctx.throw(404, '分镜不存在');
+    const OPEN = [ 'pending', 'queued', 'running', 'saving' ];
+    cancelOne(this.app, projectId, 'generate', shot.id);
+    const taskId = Number(payload.task_id) || 0;
+    const where = {
+      project_id: Number(projectId),
+      shot_id: shot.id,
+      status: OPEN,
+    };
+    let tasks = await this.ctx.model.Task.findAll({ where });
+    if (taskId && !tasks.some(item => Number(item.id) === taskId)) {
+      const extra = await this.ctx.model.Task.findOne({
+        where: { id: taskId, project_id: Number(projectId), status: OPEN },
+      });
+      if (extra) tasks = tasks.concat(extra);
+    }
+    let stopped = await this.cancelOpenTasks(tasks);
+    for (let i = 0; i < 4; i += 1) {
+      const leftover = await this.ctx.model.Task.findAll({ where });
+      if (!leftover.length) break;
+      stopped += await this.cancelOpenTasks(leftover);
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    const openLeft = await this.ctx.model.Task.count({ where: { status: OPEN } });
+    let memory = { comfy: 'skipped' };
+    if (!openLeft) {
+      await this.waitComfyQuiet(8000);
+      const stillOpen = await this.ctx.model.Task.count({ where: { status: OPEN } });
+      memory.comfy = stillOpen ? 'skipped' : await this.freeComfy();
+    }
+    return { stopped, memory };
   }
 
   ollamaBases() {

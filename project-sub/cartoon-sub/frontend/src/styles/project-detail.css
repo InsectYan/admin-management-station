@@ -234,7 +234,28 @@
 .cartoon-col-hint { display: inline-flex; align-items: center; gap: 4px; }
 .cartoon-col-hint .el-icon { color: #5c6b62; cursor: help; }
 .cartoon-missing { color: #c45656; margin-left: 8px; font-size: 12px; }
-.cartoon-script-tabs { flex: 1 1 auto; min-height: 280px; display: flex; flex-direction: column; }
+.cartoon-script-page {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 0;
+}
+.cartoon-script-page > .cartoon-board {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.cartoon-script-page .cartoon-board__snaps {
+  min-height: 0;
+  overflow: auto;
+}
+.cartoon-script-page .cartoon-board__main {
+  min-height: 0;
+  overflow: hidden;
+}
+.cartoon-script-tabs { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .cartoon-script-tabs .el-tabs__content {
   flex: 1 1 auto;
   min-height: 240px;

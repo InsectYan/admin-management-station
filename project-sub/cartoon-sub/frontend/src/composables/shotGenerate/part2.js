@@ -484,7 +484,7 @@ export function installShotGeneratePart2(box) {
       replacingFrame.value = false;
     }
   }
-  function haltJob() {
+  async function haltJob() {
     box.haltQuiet = true;
     box.generateAbort?.abort();
     stopPoll();
@@ -492,7 +492,19 @@ export function installShotGeneratePart2(box) {
     frameJobTarget.value = '';
     jobLive.value = false;
     jobNote.value = '已停止';
-    publishRunning(false, box.activeTaskId);
+    const taskId = box.activeTaskId;
+    publishRunning(false, taskId);
+    const id = projectKey();
+    const sid = shotId.value;
+    if (!id || !sid) return;
+    try {
+      await request(`/projects/${id}/shots/${sid}/generate/stop`, {
+        method: 'post',
+        data: taskId ? { task_id: taskId } : {},
+      });
+    } catch (err) {
+      if (!isStop(err)) ElMessage.error(err.message || '没有停止');
+    }
   }
   async function persistAssetLinks() {
     if (readOnly.value || !shotId.value || !projectId.value) return;

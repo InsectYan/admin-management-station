@@ -176,8 +176,8 @@ Sequelize 模型，映射 cartoon_db 表。
 
 - **路径**：`project-sub/cartoon-sub/backend/app/model/fullRun.js`
 - **角色**：Model
-- **作用**：Sequelize 模型，映射表 `cartoon_full_runs`（Egg 按文件名自动加载）。
-- **规模**：约 47 行
+- **作用**：Sequelize 模型，映射表 `cartoon_full_runs`（Egg 按文件名自动加载）。含视频高密度提示词和首尾帧高密度提示词开关。
+- **规模**：约 50 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/autoJob.js`、`project-sub/cartoon-sub/backend/app/service/draft.js`、`project-sub/cartoon-sub/backend/app/service/fullAuto.js`、`project-sub/cartoon-sub/backend/app/service/liveWork.js`、`project-sub/cartoon-sub/backend/app/service/project.js`
 

@@ -41,8 +41,8 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/assetProfile.js`
 - **角色**：后端工具库
-- **作用**：后端工具库，导出：PERSON_SLOTS、SCENE_SLOTS、formatCharacter、formatScene、parseDescription、mergeCharacter、mergeScene、identitiesOf、mergeIdentities、withIdentityLine 等。
-- **规模**：约 349 行
+- **作用**：人物和场景外形槽。写提示词时另导出 promptFactText。常规视频时间轴不写脸和常服。高密度稿和首尾帧有参考图时不重写不变体征；没有参考图时才按外形细稿写可见外形。
+- **规模**：约 379 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/lib/shotAssets.js`、`project-sub/cartoon-sub/backend/app/service/draft.js`、`project-sub/cartoon-sub/backend/app/service/fullAuto.js`、`project-sub/cartoon-sub/backend/app/service/generate.js`、`project-sub/cartoon-sub/backend/app/service/project.js`、`project-sub/cartoon-sub/backend/app/service/refmod.js`、`project-sub/cartoon-sub/backend/app/service/skillSuggest.js`
 
@@ -185,8 +185,8 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/lib/pipelineDefaults.js`
 - **角色**：后端工具库
-- **作用**：后端工具库，导出：MODEL_PROFILES、assertContentType、defaultNodes、customCatalog、agentSpec、agentError、present。
-- **规模**：约 200 行
+- **作用**：流水线默认节点。设定图产出写人物正面图、面部特写和 16:9 三视图。
+- **规模**：约 199 行
 - **引用了**：`project-sub/cartoon-sub/backend/app/lib/contentCatalog.js`
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/customNode.js`、`project-sub/cartoon-sub/backend/app/service/pipeline.js`、`project-sub/cartoon-sub/backend/app/service/skillSuggest.js`
 
@@ -207,6 +207,16 @@
 - **规模**：约 83 行
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：`project-sub/cartoon-sub/backend/app/service/autoJob.js`、`project-sub/cartoon-sub/backend/app/service/draft.js`、`project-sub/cartoon-sub/backend/app/service/fullAuto.js`、`project-sub/cartoon-sub/backend/app/service/generate.js`、`project-sub/cartoon-sub/backend/app/service/project.js`
+
+### `promptSkill.js`
+
+- **路径**：`project-sub/cartoon-sub/backend/app/lib/promptSkill.js`
+- **角色**：后端工具库
+- **作用**：按视频高密度和首尾帧高密度分别选择 `cartoon-prompt-skill` 或 `cartoon-dense-prompt-skill`。旧的 `dense_prompt` 在新字段缺失时仍表示两项都开。
+- **规模**：约 52 行
+- **导出**：`densePromptOn`、`denseVideoOn`、`denseFrameOn`、`promptSkillOf`、`denseColumns`
+- **引用了**：无（或仅被框架按约定加载）
+- **被引用**：`project-sub/cartoon-sub/backend/app/service/draft.js`、`project-sub/cartoon-sub/backend/app/service/fullAuto.js`
 
 ### `promptText.js`
 

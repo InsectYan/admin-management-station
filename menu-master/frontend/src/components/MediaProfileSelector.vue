@@ -135,7 +135,6 @@ watch(
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
-  border-bottom: 1px solid rgba(47, 138, 91, 0.14);
 }
 
 .media-profile-bar.collapsed {

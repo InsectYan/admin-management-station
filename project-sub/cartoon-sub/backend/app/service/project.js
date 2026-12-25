@@ -780,6 +780,81 @@ class ProjectService extends Service {
     return rows.map(row => row.toJSON());
   }
 
+  async listPreviewShots(projectId, query = {}) {
+    const project = await this.ctx.model.Project.findByPk(projectId);
+    if (!project || project.deleted_at) this.ctx.throw(404, '项目不存在');
+    await this.ensureShotCodes(projectId);
+    const pageSize = Math.min(100, Math.max(1, Math.round(Number(query.pageSize) || 20)));
+    const where = { project_id: projectId };
+    const importId = String(query.import_id || '').trim();
+    if (importId) where.import_id = importId;
+    const total = await this.ctx.model.Shot.count({ where });
+    const pages = Math.max(1, Math.ceil(total / pageSize) || 1);
+    const page = Math.min(pages, Math.max(1, Math.round(Number(query.page) || 1)));
+    const shots = total
+      ? await this.ctx.model.Shot.findAll({
+        where,
+        attributes: [ 'id', 'import_id', 'shot_code', 'description', 'shot_size', 'camera_move', 'list_order' ],
+        order: listOrder(),
+        limit: pageSize,
+        offset: (page - 1) * pageSize,
+      })
+      : [];
+    const shotIds = shots.map(item => item.id);
+    const imports = await this.ctx.model.Import.findAll({
+      where: { project_id: projectId },
+      attributes: [ 'id', 'chapter_title' ],
+    });
+    const importById = new Map(imports.map(item => [ String(item.id), item ]));
+    const tasks = shotIds.length
+      ? await this.ctx.model.Task.findAll({
+        where: { project_id: projectId, shot_id: shotIds },
+        attributes: [
+          'id',
+          'shot_id',
+          [ this.app.Sequelize.literal('(workflow_snapshot IS NOT NULL)'), 'has_workflow_snapshot' ],
+        ],
+        order: [[ 'id', 'DESC' ]],
+      })
+      : [];
+    const tasksByShot = new Map();
+    tasks.forEach(task => {
+      const json = task.toJSON();
+      const flagged = json.has_workflow_snapshot;
+      const hasWorkflow = flagged === true || flagged === 't' || flagged === 'true';
+      if (!hasWorkflow) return;
+      const key = String(json.shot_id);
+      const list = tasksByShot.get(key) || [];
+      list.push({ id: json.id, shot_id: json.shot_id, has_workflow: true });
+      tasksByShot.set(key, list);
+    });
+    return {
+      list: shots.map(shot => {
+        const json = shot.toJSON();
+        const sizes = normalizeShotSizes(json.shot_size);
+        const moves = normalizeCameraMoves(json.camera_move);
+        const chapter = importById.get(String(json.import_id || ''));
+        const workflowTasks = tasksByShot.get(String(json.id)) || [];
+        return {
+          id: json.id,
+          import_id: json.import_id,
+          shot_code: json.shot_code,
+          description: json.description,
+          shot_size: serializeShotSizes(sizes),
+          shot_sizes: sizes,
+          camera_move: serializeCameraMoves(moves),
+          camera_moves: moves,
+          chapter_title: chapter?.chapter_title || (json.import_id ? '未命名章节' : '未关联快照'),
+          has_workflow: workflowTasks.length > 0,
+          workflow_tasks: workflowTasks,
+        };
+      }),
+      total,
+      page,
+      pageSize,
+    };
+  }
+
   async showShot(projectId, shotId) {
     const shot = await this.ctx.model.Shot.findOne({ where: { id: shotId, project_id: projectId } });
     if (!shot) this.ctx.throw(404, '镜头不存在');

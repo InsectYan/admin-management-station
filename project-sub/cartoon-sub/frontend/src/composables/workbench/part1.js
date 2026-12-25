@@ -504,17 +504,10 @@ export function installWorkbenchPart1(box) {
   const finalDetail = ref(null);
   const finalMissing = ref(false);
   const finalFileUrl = computed(() => (finalQuery.value ? `${resolveApiBase()}/outputs/${finalQuery.value}/file` : ''));
-  const previewShots = computed(() => {
-    const imports = bundle.value?.imports || [];
-    const importId = previewImportId.value;
-    return shots.value.filter(item => !importId || String(item.import_id) === importId).map(item => {
-      const chapter = imports.find(row => String(row.id) === String(item.import_id));
-      return {
-        ...item,
-        chapter_title: chapter?.chapter_title || (item.import_id ? '未命名章节' : '未关联快照'),
-      };
-    });
-  });
+  const previewRows = ref([]);
+  const previewTotal = ref(0);
+  const previewLoading = ref(false);
+  const previewShots = computed(() => previewRows.value);
   const previewImportId = ref(String(route.query.import || ''));
   const previewImports = computed(() => (bundle.value?.imports || []).filter(item => !item.deleted_at));
   function previewImportLabel(item) {
@@ -530,15 +523,13 @@ export function installWorkbenchPart1(box) {
     if (previewImportId.value) query.import = previewImportId.value;
     else delete query.import;
     router.replace({ query });
+    box.loadPreviewShots?.();
   }
   const previewPage = ref(1);
   const previewPageSize = ref(DEFAULT_PAGE_SIZE);
-  const previewPageRows = computed(() => {
-    const size = previewPageSize.value;
-    return previewShots.value.slice((previewPage.value - 1) * size, previewPage.value * size);
-  });
-  watch(previewShots, (rows) => {
-    const max = Math.max(1, Math.ceil(rows.length / previewPageSize.value));
+  const previewPageRows = computed(() => previewRows.value);
+  watch(previewTotal, (total) => {
+    const max = Math.max(1, Math.ceil(total / previewPageSize.value) || 1);
     if (previewPage.value > max) previewPage.value = max;
   });
   function assetKind(kind) {
@@ -854,6 +845,9 @@ export function installWorkbenchPart1(box) {
   box.finalDetail = finalDetail;
   box.finalMissing = finalMissing;
   box.finalFileUrl = finalFileUrl;
+  box.previewRows = previewRows;
+  box.previewTotal = previewTotal;
+  box.previewLoading = previewLoading;
   box.previewShots = previewShots;
   box.previewImportId = previewImportId;
   box.previewImports = previewImports;

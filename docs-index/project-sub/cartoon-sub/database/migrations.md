@@ -442,6 +442,33 @@
 - **引用了**：无（或仅被框架按约定加载）
 - **被引用**：无（或仅被框架按约定加载）
 
+### `048_duration_limits.sql`
+
+- **路径**：`project-sub/cartoon-sub/database/migrations/048_duration_limits.sql`
+- **角色**：数据库迁移
+- **作用**：增量迁移 048_duration_limits.sql，由 schemaSync 在启动时按文件名排序执行。
+- **规模**：约 4 行
+- **引用了**：无（或仅被框架按约定加载）
+- **被引用**：无（或仅被框架按约定加载）
+
+### `049_full_run_dense_prompt.sql`
+
+- **路径**：`project-sub/cartoon-sub/database/migrations/049_full_run_dense_prompt.sql`
+- **角色**：数据库迁移
+- **作用**：给 `cartoon_full_runs` 增加高密度提示词开关。
+- **规模**：约 1 行
+- **引用了**：无（或仅被框架按约定加载）
+- **被引用**：无（或仅被框架按约定加载）
+
+### `050_full_run_dense_split.sql`
+
+- **路径**：`project-sub/cartoon-sub/database/migrations/050_full_run_dense_split.sql`
+- **角色**：数据库迁移
+- **作用**：给 `cartoon_full_runs` 增加视频高密度提示词和首尾帧高密度提示词两列。旧行若原来打开高密度，两项都补成打开。
+- **规模**：约 3 行
+- **引用了**：无（或仅被框架按约定加载）
+- **被引用**：无（或仅被框架按约定加载）
+
 ## 修改本目录时
 
 同步更新本索引：文件职责、引用关系、路由/表名。规则见 `.cursor/rules/docs-index-sync.mdc`。

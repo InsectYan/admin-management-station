@@ -70,6 +70,8 @@ const part = ref('video');
 const loading = ref(false);
 const traces = ref([]);
 const avMode = ref(false);
+const denseVideoOn = ref(false);
+const denseFrameOn = ref(false);
 const selectedId = ref('start');
 const pane = ref(null);
 const dialog = reactive({ open: false, title: '', text: '' });
@@ -78,6 +80,8 @@ const graphEdges = promptFlow.edges || [];
 const partOf = {
   start: 'video',
   expand: 'video',
+  dense_video: 'video',
+  dense_frame: 'frame_start',
   positive: 'video',
   negative: 'video',
   av: 'video',
@@ -99,7 +103,7 @@ const titleOf = {
   frame_end: '尾帧提示词',
   save: '写回镜头',
 };
-const stepOrder = [ 'expand', 'positive', 'negative', 'av', 'avskill', 'fitness', 'frame_start', 'frame_end', 'phrase', 'save', 'end' ];
+const stepOrder = [ 'expand', 'dense_video', 'positive', 'negative', 'av', 'avskill', 'fitness', 'dense_frame', 'frame_start', 'frame_end', 'phrase', 'save', 'end' ];
 
 function titlesFor(id) {
   if (id === 'avskill') return [ 'AV 收口', '封闭提示词' ];
@@ -135,6 +139,9 @@ const flow = computed(() => {
     if (hit) attached[id] = hit;
   });
   const later = [ 'avskill', 'fitness', 'frame_start', 'frame_end', 'save' ].some(id => status[id] !== 'wait');
+  status.dense_video = status.expand === 'ok' || status.positive !== 'wait' ? 'ok' : 'wait';
+  const frameReached = status.fitness === 'ok' || status.fitness === 'skip' || status.avskill === 'ok' || status.avskill === 'skip' || status.frame_start !== 'wait';
+  status.dense_frame = frameReached ? 'ok' : 'wait';
   const decisionReached = status.positive === 'ok' && (status.negative === 'ok' || status.negative === 'skip' || later);
   status.av = decisionReached ? 'ok' : 'wait';
   if (!attached.avskill && !avMode.value) status.avskill = decisionReached ? 'skip' : 'wait';
@@ -173,7 +180,7 @@ const graphNodes = computed(() => flow.value.map(node => ({
   status: node.status,
   subtitle: node.subtitle,
 })));
-const tabNodes = computed(() => flow.value.filter(node => node.part === part.value));
+const tabNodes = computed(() => flow.value.filter(node => node.part === part.value || (part.value === 'frame_end' && node.id === 'dense_frame')));
 
 function elapsedShort(node) {
   const ms = Number(node?.trace?.elapsed_ms);
@@ -212,6 +219,8 @@ function skillText(node) {
 function inputText(node) {
   if (node.trace?.input_text) return node.trace.input_text;
   if (node.id === 'start') return '点击生成提示词';
+  if (node.id === 'dense_video') return denseVideoOn.value ? '视频高密度提示词已打开' : '视频高密度提示词未打开';
+  if (node.id === 'dense_frame') return denseFrameOn.value ? '首尾帧高密度提示词已打开' : '首尾帧高密度提示词未打开';
   if (node.id === 'av') return avMode.value ? '项目已开启 AV' : '项目未开启 AV';
   if (node.id === 'phrase') return '写回前替换画面句子';
   if (node.id === 'end') return '写回镜头之后';
@@ -223,6 +232,8 @@ function outputText(node) {
   if (node.status === 'wait') return '还没执行到这一步';
   if (node.status === 'skip') return '这一步跳过';
   if (node.id === 'start') return '已从发起开始';
+  if (node.id === 'dense_video') return denseVideoOn.value ? '视频走高密度提示词技能' : '视频走原来的提示词技能';
+  if (node.id === 'dense_frame') return denseFrameOn.value ? '首尾帧走高密度提示词技能' : '首尾帧走原来的提示词技能';
   if (node.id === 'av') return avMode.value ? '走封闭提示词' : '不走封闭提示词';
   if (node.id === 'phrase') return '已按词语表替换';
   if (node.id === 'end') return '这条镜头的提示词已齐';
@@ -232,6 +243,8 @@ async function load() {
   if (!props.shotId) {
     traces.value = [];
     avMode.value = false;
+    denseVideoOn.value = false;
+    denseFrameOn.value = false;
     return;
   }
   loading.value = true;
@@ -239,11 +252,15 @@ async function load() {
     const data = await request(`/shots/${props.shotId}/prompt-traces`);
     traces.value = Array.isArray(data?.list) ? data.list : [];
     avMode.value = Boolean(data?.av_mode);
+    denseVideoOn.value = traces.value.some(item => item.skill === 'cartoon-dense-prompt-skill' && (item.title === '视频提示词' || item.title === '负向补调'));
+    denseFrameOn.value = traces.value.some(item => item.skill === 'cartoon-dense-prompt-skill' && (item.title === '首帧提示词' || item.title === '尾帧提示词'));
     const stuck = flow.value.find(node => node.status === 'error') || flow.value.find(node => node.id === 'start');
     selectedId.value = stuck?.id || 'start';
     if (stuck?.part) part.value = stuck.part;
   } catch (err) {
     traces.value = [];
+    denseVideoOn.value = false;
+    denseFrameOn.value = false;
   } finally {
     loading.value = false;
   }

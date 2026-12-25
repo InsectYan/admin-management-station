@@ -5,7 +5,12 @@ import { clearLlmPin, pinLlmSession } from '../../utils/llmProfileSession.js';
 import { framePromptText, hasPromptSet } from '../../lib/framePrompt.js';
 
 export function installProjectDetailPart4(box) {
-  const { lockJob, projectKey, draftingId, selectedImportKey, load, isStop, unlockJob, detail, outliningId, openFlowNote, finishFlowNote, watchLiveShots, fillProject, pullSliceLog, selectedScriptImport, promptFormShot, promptFormImportId, promptFormPart, promptFormOpen, stopError, ensureBoard, writeNote, pause, isMissingPositive, selectedBoard, ensureShotSizes, cameraMovesOf, shotDurationSeed, videoAutoSome, videoAutoIds, runnableShots, boardShots, videoAutoGenerateEnd, videoAutoFace, videoAutoAll, videoAutoOpen, autoVideo, runMark, autoRecords, shot, videoResetCount, videoResetGenerateEnd, videoResetFace, videoResetFrameId, videoResetOpen, videoResetWorkflows, videoResetLoading, allResetCount, allResetGenerateEnd, allResetFace, allResetVideoMax, allResetDialogueExtra, allResetOpen, promptStops, allStops, bumpStops, recordPage, autoPrompt, openRecord, rememberPromptRun, promptFailOpen, shotMoveImport, shotMoveId, shotMoveAfter, shotMoveOpen } = box;
+  const { lockJob, projectKey, draftingId, selectedImportKey, load, isStop, unlockJob, detail, outliningId, openFlowNote, finishFlowNote, watchLiveShots, fillProject, pullSliceLog, selectedScriptImport, promptFormShot, promptFormImportId, promptFormPart, promptFormOpen, stopError, ensureBoard, writeNote, pause, isMissingPositive, selectedBoard, ensureShotSizes, cameraMovesOf, shotDurationSeed, videoAutoSome, videoAutoIds, runnableShots, boardShots, videoAutoGenerateEnd, videoAutoFace, videoAutoAll, videoAutoOpen, autoVideo, runMark, autoRecords, shot, videoResetCount, videoResetGenerateEnd, videoResetFace, videoResetFrameId, videoResetOpen, videoResetWorkflows, videoResetLoading, allResetCount, allResetGenerateEnd, allResetFace, allResetDenseVideo, allResetDenseFrame, allResetVideoMax, allResetDialogueExtra, allResetOpen, promptStops, allStops, bumpStops, recordPage, autoPrompt, openRecord, rememberPromptRun, promptFailOpen, shotMoveImport, shotMoveId, shotMoveAfter, shotMoveOpen } = box;
+  const promptAutoOpen = ref(false);
+  const promptAutoMode = ref('prompt');
+  const promptAutoFresh = ref(false);
+  const promptAutoDenseVideo = ref(false);
+  const promptAutoDenseFrame = ref(false);
   async function generateScript(item) {
     const token = lockJob();
     if (!projectKey()) {
@@ -213,6 +218,9 @@ export function installProjectDetailPart4(box) {
           shot_size: sizes.join(','),
           camera_moves: moves,
           camera_move: moves.join(','),
+          dense_video_prompt: options.denseVideoPrompt === true,
+          dense_frame_prompt: options.denseFramePrompt === true,
+          dense_prompt: options.denseVideoPrompt === true || options.denseFramePrompt === true,
           ...promptDurationPayload(row, options),
         },
       });
@@ -436,6 +444,8 @@ export function installProjectDetailPart4(box) {
     allResetCount.value = 1;
     allResetGenerateEnd.value = true;
     allResetFace.value = true;
+    allResetDenseVideo.value = false;
+    allResetDenseFrame.value = false;
     allResetVideoMax.value = 15;
     allResetDialogueExtra.value = 5;
     allResetOpen.value = true;
@@ -458,6 +468,8 @@ export function installProjectDetailPart4(box) {
       videoCount: count,
       generateEnd: allResetGenerateEnd.value,
       faceRefine: allResetFace.value,
+      denseVideoPrompt: allResetDenseVideo.value,
+      denseFramePrompt: allResetDenseFrame.value,
       videoMax: allResetVideoMax.value,
       dialogueExtra: allResetDialogueExtra.value,
       quiet: true,
@@ -479,17 +491,39 @@ export function installProjectDetailPart4(box) {
     if (skipped) ElMessage.info(`已跳过 ${skipped} 条停用镜头`);
     await startServerVideo(shots.map(row => row.id), count, videoResetGenerateEnd.value, true, 'video', videoResetFace.value, videoResetFrameId.value);
   }
+  function openPromptAuto(mode, fresh = false) {
+    if (!boardShots.value.length) {
+      ElMessage.error('当前快照没有镜头');
+      return;
+    }
+    promptAutoMode.value = mode === 'all' ? 'all' : 'prompt';
+    promptAutoFresh.value = fresh === true;
+    promptAutoDenseVideo.value = false;
+    promptAutoDenseFrame.value = false;
+    promptAutoOpen.value = true;
+  }
+  async function confirmPromptAuto() {
+    const mode = promptAutoMode.value === 'all' ? 'all' : 'prompt';
+    const fresh = promptAutoFresh.value === true;
+    promptAutoOpen.value = false;
+    await runAuto(mode, null, fresh, {
+      denseVideoPrompt: promptAutoDenseVideo.value === true,
+      denseFramePrompt: promptAutoDenseFrame.value === true,
+    });
+  }
   async function resetAuto(mode) {
     const shots = boardShots.value;
     if (!shots.length) {
       ElMessage.error('当前快照没有镜头');
       return;
     }
-    const text = mode === 'prompt'
-      ? '重置会重写当前快照里每一条镜头的提示词，已经写好的也会覆盖。'
-      : (mode === 'video'
-        ? '重置会重新生成当前快照里每一条镜头的视频。'
-        : '重置会重写当前快照的全部提示词，并重新生成全部视频。');
+    if (mode === 'prompt') {
+      openPromptAuto('prompt', true);
+      return;
+    }
+    const text = mode === 'video'
+      ? '重置会重新生成当前快照里每一条镜头的视频。'
+      : '重置会重写当前快照的全部提示词，并重新生成全部视频。';
     try {
       await ElMessageBox.confirm(text, '重置', { type: 'warning', confirmButtonText: '重新生成', cancelButtonText: '取消' });
     } catch {
@@ -722,6 +756,13 @@ export function installProjectDetailPart4(box) {
   box.openAllReset = openAllReset;
   box.confirmAllReset = confirmAllReset;
   box.confirmVideoReset = confirmVideoReset;
+  box.promptAutoOpen = promptAutoOpen;
+  box.promptAutoMode = promptAutoMode;
+  box.promptAutoFresh = promptAutoFresh;
+  box.promptAutoDenseVideo = promptAutoDenseVideo;
+  box.promptAutoDenseFrame = promptAutoDenseFrame;
+  box.openPromptAuto = openPromptAuto;
+  box.confirmPromptAuto = confirmPromptAuto;
   box.resetAuto = resetAuto;
   box.runAuto = runAuto;
   box.resetShotForm = resetShotForm;

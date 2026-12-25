@@ -25,6 +25,7 @@
       :collapsed="collapsed"
       :menu-key="selectedKey"
     />
+    <OllamaUnloadButton :collapsed="collapsed" />
     <div v-if="loading" class="menu-status">
       <el-icon class="is-loading"><Loading /></el-icon>
       <span v-show="!collapsed">菜单加载中…</span>
@@ -95,6 +96,7 @@ import { clearSession, getCachedUser, isAdmin } from '../lib/amsAuth.js';
 import { logout } from '../services/authService.js';
 import LlmProfileSelector from './LlmProfileSelector.vue';
 import MediaProfileSelector from './MediaProfileSelector.vue';
+import OllamaUnloadButton from './OllamaUnloadButton.vue';
 import AppVineDecor from './AppVineDecor.vue';
 
 const props = defineProps({

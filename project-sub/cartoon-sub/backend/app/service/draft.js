@@ -20,7 +20,7 @@ const { normalizeScript, placeTag, sceneHeading } = require('../lib/rosterNames'
 const { uniquePrompt } = require('../lib/promptText');
 const { promptCoveredMs, fitDurationSec, durationLimitsOf } = require('../lib/promptDuration');
 const { topicsOf, TOPIC_OPTIONS } = require('../lib/topics');
-const { assetFactText, namedAssets, identitiesOf, withIdentityLine } = require('../lib/assetProfile');
+const { assetFactText, promptFactText, namedAssets, identitiesOf, withIdentityLine } = require('../lib/assetProfile');
 const {
   stripScenePeople,
   withNoPeople,
@@ -33,6 +33,8 @@ const { chapterParagraphs, resolveExcerpt, matchExcerpt } = require('../lib/sour
 const { begin, current, finish, notePace, noteChain } = require('../lib/activeRuns');
 const { neighborWhere, neighborOrder, compareShots } = require('../lib/shotList');
 const { openRun, closeRun, noteStep } = require('../lib/executionTrace');
+const { denseColumns, promptSkillOf } = require('../lib/promptSkill');
+const { frameAlignIssue } = require('../lib/frameFreeze');
 function loadActionLibrary() {
   const candidates = [
     process.env.ACTION_LIBRARY_DIR,
@@ -545,6 +547,35 @@ class DraftService extends Service {
 
   async shotFactText(projectId, text) {
     return assetFactText(namedAssets(await this.characterCards(projectId), text));
+  }
+
+  async shotLookText(projectId, text) {
+    return promptFactText(namedAssets(await this.characterCards(projectId), text));
+  }
+
+  async characterRefsOn(projectId, shot) {
+    const cards = await this.characterCards(projectId);
+    const text = [ shot?.description, shot?.dialogue, shot?.source_excerpt ].filter(Boolean).join('\n');
+    const hits = namedAssets(cards, text);
+    const seen = new Set(hits.map(item => item.id));
+    if (shot?.id) {
+      const bindings = await this.ctx.model.ShotBinding.findAll({
+        where: { project_id: projectId, shot_id: shot.id },
+      });
+      const bound = new Set(bindings.map(item => item.asset_id));
+      cards.forEach(asset => {
+        if (bound.has(asset.id) && !seen.has(asset.id)) {
+          seen.add(asset.id);
+          hits.push(asset);
+        }
+      });
+    }
+    if (!hits.length) return false;
+    await this.ctx.service.refmod.ensureMasterGalleries(projectId, hits);
+    const packs = await this.ctx.model.Refmod.findAll({
+      where: { project_id: projectId, asset_id: hits.map(item => item.id) },
+    });
+    return packs.some(row => this.ctx.service.refmod.present(row).images.length > 0);
   }
 
   async sceneSpaceForShot(projectId, shot) {
@@ -1236,16 +1267,21 @@ class DraftService extends Service {
       tracePacket(seedShot),
       shot.description,
     );
-    const shotFacts = await this.shotFactText(project.id, [ shot.description, shot.dialogue ].join('\n'));
+    const shotFacts = await this.shotLookText(project.id, [ shot.description, shot.dialogue ].join('\n'));
     shot.asset_facts = shotFacts;
+    const hasCharacterRefs = await this.characterRefsOn(project.id, { ...shot, id: existing.id });
+    shot.has_character_refs = hasCharacterRefs;
+    const density = denseColumns(payload);
     const promptPayload = {
       repair_note: String(payload.repair_note || '').trim(),
       asset_facts: shotFacts,
+      has_character_refs: hasCharacterRefs,
       ...styleWithoutBody(styleCtx),
       body: '',
       ...productionInput(project),
       video_max_sec: limits.video_max_sec,
       dialogue_extra_sec: limits.dialogue_extra_sec,
+      ...density,
     };
     const partTitle = {
       positive: '视频提示词',
@@ -1259,26 +1295,28 @@ class DraftService extends Service {
       frame_start: 'frame_start',
       frame_end: 'frame_end',
     };
-    const requestPart = async (part, current) => {
+    const requestPart = async (part, current, repairNote) => {
       ensureRunning();
       const input = tracePacket(current, { prompt_part: part, positive_zh: current.positive_zh });
       let result;
+      const skill = promptSkillOf(payload, part);
       try {
         this.traceTitle = partTitle[part] || part;
         result = await this.callSkill({
-      skill: 'cartoon-prompt-skill',
+      skill,
       action: 'draft',
           timeoutMs: skillTimeout(this.ctx),
           signal: stop.signal,
           payload: {
             ...promptPayload,
+            repair_note: String(repairNote || promptPayload.repair_note || '').trim(),
             prompt_part: part,
             shots: [ current ],
           },
         });
       } catch (err) {
         await this.rememberTrace(
-          existing, partName[part] || 'video', partTitle[part] || part, 'cartoon-prompt-skill',
+          existing, partName[part] || 'video', partTitle[part] || part, skill,
           input, err.message, 'error',
         );
         throw err;
@@ -1315,7 +1353,7 @@ class DraftService extends Service {
     if (!positive) {
       const message = video.reply ? `没有返回视频提示词。${video.reply.slice(0, 160)}` : '没有返回视频提示词';
       await this.rememberTrace(
-        existing, 'video', '视频提示词', 'cartoon-prompt-skill',
+        existing, 'video', '视频提示词', promptSkillOf(payload, 'positive'),
         tracePacket(shot, { prompt_part: 'positive' }),
         stuckText(message, video.raw_text),
         'error',
@@ -1326,7 +1364,7 @@ class DraftService extends Service {
       existing,
       'video',
       '视频提示词',
-      'cartoon-prompt-skill',
+      promptSkillOf(payload, 'positive'),
       tracePacket(shot, { prompt_part: 'positive' }),
       positive,
     );
@@ -1343,7 +1381,7 @@ class DraftService extends Service {
           existing,
           'video',
           '负向补调',
-          'cartoon-prompt-skill',
+          promptSkillOf(payload, 'negative'),
           tracePacket(shot, { prompt_part: 'negative' }),
           String(prompt.negative_zh || ''),
         );
@@ -1353,7 +1391,7 @@ class DraftService extends Service {
       }
     } else if (positive) {
       await this.rememberTrace(
-        existing, 'video', '负向补调', 'cartoon-prompt-skill',
+        existing, 'video', '负向补调', promptSkillOf(payload, 'negative'),
         tracePacket(shot, { prompt_part: 'negative' }),
         '负向已经够用，没有再调。',
         'skip',
@@ -1394,6 +1432,7 @@ class DraftService extends Service {
             av_mode: selectedTopics.includes('av'),
             fitness: selectedTopics.includes('fitness'),
             topics: selectedTopics,
+            ...density,
             shots: [{
               ...shot,
               positive_zh: picturePrompt(prompt.positive_zh),
@@ -1459,11 +1498,11 @@ class DraftService extends Service {
         return '';
       }
       const field = part === 'frame_start' ? 'frame_start_zh' : 'frame_end_zh';
-      const text = String(row[field] || '').trim();
+      let text = String(row[field] || '').trim();
       if (!text) {
         const message = row.reply ? `没有返回${title}。${row.reply.slice(0, 160)}` : `没有返回${title}`;
         await this.rememberTrace(
-          existing, partName[part], title, 'cartoon-prompt-skill',
+          existing, partName[part], title, promptSkillOf(payload, part),
           tracePacket(shot, { prompt_part: part, positive_zh: shot.positive_zh }),
           stuckText(message, row.raw_text),
           'error',
@@ -1471,11 +1510,25 @@ class DraftService extends Service {
         gaps.push(message);
         return '';
       }
+      const issue = frameAlignIssue(shot.positive_zh, text, part === 'frame_end' ? 'end' : 'start');
+      if (issue) {
+        try {
+          const again = await requestPart(part, shot, issue);
+          const repaired = String(again[field] || '').trim();
+          if (repaired) {
+            text = repaired;
+            row = again;
+          }
+        } catch (err) {
+          if (halted(err)) throw err;
+          this.ctx.logger.warn('[cartoon] %s定格补写失败 %s', title, err.message);
+        }
+      }
       await this.rememberTrace(
         existing,
         partName[part],
         title,
-        'cartoon-prompt-skill',
+        promptSkillOf(payload, part),
         tracePacket(shot, { prompt_part: part, positive_zh: shot.positive_zh }),
         text,
       );
@@ -1622,7 +1675,7 @@ class DraftService extends Service {
         finish(this.app, claim.row, null, result);
         return result;
       }
-      const generated = await this.generatePromptForm(loaded, fields, requirement, part, stop);
+      const generated = await this.generatePromptForm(loaded, fields, requirement, part, stop, payload);
       const recorded = await this.recordPromptSnapshot(loaded, {
         op: '生成',
         part,
@@ -1652,7 +1705,7 @@ class DraftService extends Service {
     if (!shot) this.ctx.throw(404, '镜头不存在');
     const style = await this.styleContext(project, chapter);
     const excerpt = await this.ensureShotExcerpt(shot, chapter);
-    const facts = await this.shotFactText(project.id, [ shot.description, shot.dialogue, excerpt ].filter(Boolean).join('\n'));
+    const facts = await this.shotLookText(project.id, [ shot.description, shot.dialogue, excerpt ].filter(Boolean).join('\n'));
     const prev = await this.previousShotContext(project.id, chapter.id, shot);
     const sceneSheetText = await this.sceneSheet(project.id, chapter.id, shot);
     const prompt = await this.ctx.model.Prompt.findOne({ where: { shot_id: shot.id } });
@@ -1740,7 +1793,7 @@ class DraftService extends Service {
     });
   }
 
-  async generatePromptForm(loaded, fields, requirement, part, stop) {
+  async generatePromptForm(loaded, fields, requirement, part, stop, payload = {}) {
     const map = fieldMap(fields);
     const coverage = String(map.description || '').trim();
     if (!coverage) this.ctx.throw(400, '需要镜头涵盖的剧本内容');
@@ -1761,7 +1814,8 @@ class DraftService extends Service {
       scene_sheet: String(map.scene_sheet || loaded.scene_sheet || '').trim(),
       scene_heading: String(loaded.scene_heading || '').trim(),
       wardrobe_state: String(map.wardrobe_state || '').trim(),
-      asset_facts: String(map.asset_facts || '').trim(),
+      asset_facts: await this.shotLookText(loaded.project.id, [ coverage, map.dialogue, map.source_excerpt ].filter(Boolean).join('\n'))
+        || String(map.asset_facts || '').trim(),
       positive_zh: loaded.prompts.positive_zh,
     };
     const sceneSpace = String(map.asset_refs || '').trim()
@@ -1783,10 +1837,14 @@ class DraftService extends Service {
       genre: String(map.genre || '').trim(),
       genre_subcategory: String(map.genre_subcategory || '').trim(),
     };
+    const hasCharacterRefs = await this.characterRefsOn(loaded.project.id, { ...shot, id: loaded.shot.id });
+    shot.has_character_refs = hasCharacterRefs;
+    const density = denseColumns(payload);
     const promptPayload = {
       requirement,
       standalone_note: '这是单独生成。提示词写完后，reply 只写一行：评分：N。理由：一句话。N 是 1 到 10 的整数，看提示词有没有对准入参、对白有没有漏、时长里能不能做完。',
       asset_facts: shot.asset_facts,
+      has_character_refs: hasCharacterRefs,
       ...style,
       body: '',
       ...productionInput(loaded.project),
@@ -1795,6 +1853,7 @@ class DraftService extends Service {
       topics,
       video_max_sec: limits.video_max_sec,
       dialogue_extra_sec: limits.dialogue_extra_sec,
+      ...density,
     };
     const parts = part === 'all' ? [ 'positive', 'frame_start', 'frame_end' ] : [ part ];
     const prompts = { ...loaded.prompts };
@@ -1802,15 +1861,20 @@ class DraftService extends Service {
     const replies = [];
     const gaps = [];
     const halted = err => err?.status === 499 || err?.message === '已停止' || stop.stopped();
-    const requestPart = async (name, current) => {
+    const requestPart = async (name, current, repairNote) => {
       if (stop.stopped()) throw stopError();
       this.traceTitle = { positive: '视频提示词', frame_start: '首帧提示词', frame_end: '尾帧提示词' }[name] || name;
       const result = await this.callSkill({
-        skill: 'cartoon-prompt-skill',
+        skill: promptSkillOf(payload, name),
         action: 'draft',
         timeoutMs: skillTimeout(this.ctx),
         signal: stop.signal,
-        payload: { ...promptPayload, prompt_part: name, shots: [ current ] },
+        payload: {
+          ...promptPayload,
+          repair_note: String(repairNote || promptPayload.repair_note || '').trim(),
+          prompt_part: name,
+          shots: [ current ],
+        },
       });
       const output = outputOf(result);
       const row = (output.prompts || [])[0] || {};
@@ -1859,6 +1923,7 @@ class DraftService extends Service {
                 av_mode: selected.includes('av'),
                 fitness: selected.includes('fitness'),
                 topics: selected,
+                ...density,
                 shots: [{
                   ...shot,
                   positive_zh: prompts.positive_zh,
@@ -1897,10 +1962,25 @@ class DraftService extends Service {
       }
       replies.push(row.reply);
       const field = name === 'frame_start' ? 'frame_start_zh' : 'frame_end_zh';
-      const text = String(row[field] || '').trim();
+      let text = String(row[field] || '').trim();
       if (!text) {
         gaps.push(row.reply ? `没有返回${name === 'frame_start' ? '首帧' : '尾帧'}提示词。${row.reply.slice(0, 160)}` : '没有返回提示词');
         continue;
+      }
+      const issue = frameAlignIssue(prompts.positive_zh, text, name === 'frame_end' ? 'end' : 'start');
+      if (issue) {
+        try {
+          const again = await requestPart(name, { ...shot, positive_zh: prompts.positive_zh }, issue);
+          const repaired = String(again[field] || '').trim();
+          if (repaired) {
+            text = repaired;
+            row = again;
+            replies.push(again.reply);
+          }
+        } catch (err) {
+          if (halted(err)) throw err;
+          this.ctx.logger.warn('[cartoon] 单独生成%s定格补写失败 %s', name === 'frame_end' ? '尾帧' : '首帧', err.message);
+        }
       }
       prompts[field] = picturePrompt(text) || text;
       written[field] = prompts[field];
@@ -2008,8 +2088,8 @@ class DraftService extends Service {
     const views = splitCharacterViews(output.consistency_note || '');
     const consistencyNote = kind === 'character'
       ? formatCharacterViews(
-        views.face || `${description}\n纯白背景，只画这一个人的正面头部特写，脸部占满画面，五官、瞳孔、嘴唇、皮肤和发型边缘清楚。不要全身，不要三视图，不要侧面和背面，不要拼贴。`,
-        views.views || `${description}\n纯白背景，同一张图里画出这一个人的正面、侧面、背面三视图，脸、发型、体态和服装与正面图一致。不要拼成故事画面。`,
+        views.face || `${description}\n纯浅灰影棚背景，只画这一个人的正面头部到上胸特写，完整展示头顶发型、五官、妆容、耳饰和肩颈。脸部清楚，细节与正面图一致。不要全身，不要三视图，不要侧面和背面，不要拼贴。`,
+        views.views || `${description}\n16:9 横图，纯浅灰影棚背景。画面左侧是同一人物的大幅正面面部特写，完整展示头顶发型、五官、妆容、耳饰、肩颈与上胸部。画面右侧依次并列正面全身、标准90°侧面全身、标准180°背面全身。四个视图必须是同一个人，脸型、五官、妆容、发色、发型、服装、首饰、鞋袜完全一致，左侧特写与右侧正面全身的脸一比一统一。侧面完整侧身，背面完全背对、不要回头、不要露出正脸。不要拼成故事画面。`,
       )
       : '';
     const gridCameraNote = kind === 'scene' ? stripScenePeople(output.grid_camera_note || '') : '';

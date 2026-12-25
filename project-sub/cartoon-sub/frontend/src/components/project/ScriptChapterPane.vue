@@ -36,7 +36,7 @@ const api = inject('cartoonProjectDetail');
             <span class="cartoon-board__snap-count">{{ item.count }} 镜</span>
           </div>
         </aside>
-        <div v-loading="scriptSnapshotLoading" class="cartoon-board__main">
+        <div v-loading="api.scriptSnapshotLoading" class="cartoon-board__main">
           <p v-if="!api.selectedImportKey" class="form-callout">先在左侧选择一条章节快照。</p>
           <p v-else-if="!api.scriptSnapshot" class="cartoon-module__hint">{{ api.scriptSnapshotLoading ? '正在读取这一章…' : '这一章没有读到。' }}</p>
           <template v-else>
@@ -139,7 +139,7 @@ const api = inject('cartoonProjectDetail');
                 </div>
                 <p class="form-callout">与「镜头」页同一批数据。按情节分场，一场里的连续动作可以拆成十几条镜头。同一场只有第一镜是新的首帧，后面的镜头用上一镜尾帧。场次列用来确认这些镜头属于第几场。</p>
                 <el-empty v-if="!api.scriptShotLoading && !api.scriptShotTotal" description="还没有分镜，请先点「拆分分镜」" />
-                <el-table v-else v-loading="scriptShotLoading" class="cartoon-shot-table" :data="api.scriptShotRows" style="margin-top: 8px" row-key="id">
+                <el-table v-else v-loading="api.scriptShotLoading" class="cartoon-shot-table" :data="api.scriptShotRows" style="margin-top: 8px" row-key="id">
               <el-table-column label="镜头ID" width="168" fixed="left">
                 <template #default="{ row }">
                   <span>{{ row.shot_code || row.id }}</span>

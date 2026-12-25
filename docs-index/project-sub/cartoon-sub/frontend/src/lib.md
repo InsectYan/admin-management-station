@@ -74,11 +74,11 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/lib/formTips.js`
 - **角色**：源文件
-- **作用**：修脸和尾帧开关的表单说明。
-- **规模**：约 4 行
-- **导出**：`TIP_FACE`、`TIP_TAIL`
+- **作用**：修脸、尾帧、视频高密度提示词和首尾帧高密度提示词开关的表单说明。
+- **规模**：约 7 行
+- **导出**：`TIP_FACE`、`TIP_TAIL`、`TIP_DENSE_VIDEO`、`TIP_DENSE_FRAME`
 - **引用了**：无（或仅被框架按约定加载）
-- **被引用**：`project-sub/cartoon-sub/frontend/src/components/project/ProjectDialogs.vue`、`project-sub/cartoon-sub/frontend/src/components/shot/ShotVideoText.vue`
+- **被引用**：`project-sub/cartoon-sub/frontend/src/components/PromptDraftForm.vue`、`project-sub/cartoon-sub/frontend/src/components/project/ProjectDialogs.vue`、`project-sub/cartoon-sub/frontend/src/components/shot/ShotVideoText.vue`
 
 ### `framePrompt.js`
 

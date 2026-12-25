@@ -63,7 +63,7 @@ function referenceUseLine(entries) {
     const names = scenes.map(item => `「${item.name}」`).join('、');
     const interior = scenes.every(item => /室|房|厅|卧|宅|殿|阁|厢/.test(item.name));
     const keep = interior ? '家具特征和细节比例' : '空间特征和细节比例';
-    parts.push(`以${pics}的场景${names}外观为背景参考，只保留场景${names}的${keep}`);
+    parts.push(`以${pics}的场景${names}外观为背景参考，只保留场景${names}的${keep}，机位远近按正文定格`);
   }
   if (!parts.length) return '';
   return `**${parts.join('；')}。不要复制三视图、不要出现多个视角、不要拼贴正面侧面背面、不要出现角色设定图排版。**`;

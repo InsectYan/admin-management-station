@@ -56,7 +56,7 @@ const api = inject('cartoonProjectDetail');
           <p v-if="!api.selectedBoard" class="form-callout">先在左侧选择一条章节快照。</p>
           <div v-if="api.selectedBoard" class="cartoon-entry-actions">
             <el-button-group>
-              <el-button @click="api.runAuto('prompt')">生成分镜提示词</el-button>
+              <el-button @click="api.openPromptAuto('prompt')">生成分镜提示词</el-button>
               <el-button :disabled="!api.selectedBoard?.importId" @click="api.openPromptFails()">查看失败原因</el-button>
               <el-button @click="api.resetAuto('prompt')">重置</el-button>
             </el-button-group>
@@ -65,7 +65,7 @@ const api = inject('cartoonProjectDetail');
               <el-button @click="api.openVideoReset">重置</el-button>
             </el-button-group>
             <el-button-group>
-              <el-button type="primary" plain @click="api.runAuto('all')">全自动执行</el-button>
+              <el-button type="primary" plain @click="api.openPromptAuto('all')">全自动执行</el-button>
               <el-button type="primary" plain @click="api.openAllReset">重置</el-button>
             </el-button-group>
             <el-button type="primary" plain :disabled="!api.selectedBoard" @click="api.openDirector">导演台</el-button>

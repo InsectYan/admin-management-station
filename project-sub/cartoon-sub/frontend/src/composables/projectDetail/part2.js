@@ -6,7 +6,7 @@ import { createPulseGate } from '../../lib/dataPulse.js';
 import { frameWorkOf, peekTaskStatus, projectWork, watchTaskStatus, workStamp } from '../../lib/taskStatus.js';
 
 export function installProjectDetailPart2(box) {
-  const { batchAssetWorkflowId, batchVideoWorkflowId, workflowChoices, batchAssetWidth, batchAssetHeight, batchVideoWidth, batchVideoHeight, snapshotDeleteIds, snapshotDeleteOpen, snapshotDeleting, projectKey, selectedImportKey, batchMode, batchStepOptions, batchSteps, step, batchOpen, batchReady, batchStarting, batchImportIds, batchSegmentCount, projectTaskLive, steps, batchFace, batchVideoMax, batchDialogueExtra, selectedBoard, lastPromptSummary, promptFailRows, promptFailLoading, promptFailOpen, scriptPage, boardPage, boardShots, boardPageSize, boardPageRows, boardShotTotal, boardShotLoading, framePageRows, framePage, framePageSize, frameTotal, framePaneLoading, recordPaneLoading, shotTab, scriptSnapshot, scriptShotRows, scriptShotTotal, scriptShotCoverage, scriptShotLoading, scriptPageSize, shotTotals, boardItems, shotDrawerMode, shotDrawerSurface, shotDrawerTab, generateShotId, generateOpen, frameSideBusy, frameSideWatches, frameBoardConfirming, frameBoardWidth, frameBoardHeight, frameBoardSides, frameBoardOpen, frameBoardWorkflows, frameBoardWorkflowId, frameBoardLoading, frameBoardRunning, shotSwitchingId, detail, body, embedded, router, shot, projectForm, chapters, novelBrief, novelLoading, packageDesk, packageVersion, chapterId, liveSliceLog, scriptBoardItems, scriptSnapshotLoading, props } = box;
+  const { batchAssetWorkflowId, batchVideoWorkflowId, workflowChoices, batchAssetWidth, batchAssetHeight, batchVideoWidth, batchVideoHeight, snapshotDeleteIds, snapshotDeleteOpen, snapshotDeleting, projectKey, selectedImportKey, batchMode, batchStepOptions, batchSteps, step, batchOpen, batchReady, batchStarting, batchImportIds, batchSegmentCount, projectTaskLive, steps, batchFace, batchDenseVideo, batchDenseFrame, batchVideoMax, batchDialogueExtra, selectedBoard, lastPromptSummary, promptFailRows, promptFailLoading, promptFailOpen, scriptPage, boardPage, boardShots, boardPageSize, boardPageRows, boardShotTotal, boardShotLoading, framePageRows, framePage, framePageSize, frameTotal, framePaneLoading, recordPaneLoading, shotTab, scriptSnapshot, scriptShotRows, scriptShotTotal, scriptShotCoverage, scriptShotLoading, scriptPageSize, shotTotals, boardItems, shotDrawerMode, shotDrawerSurface, shotDrawerTab, generateShotId, generateOpen, frameSideBusy, frameSideWatches, frameBoardConfirming, frameBoardWidth, frameBoardHeight, frameBoardSides, frameBoardOpen, frameBoardWorkflows, frameBoardWorkflowId, frameBoardLoading, frameBoardRunning, shotSwitchingId, detail, body, embedded, router, shot, projectForm, chapters, novelBrief, novelLoading, packageDesk, packageVersion, chapterId, liveSliceLog, scriptBoardItems, scriptSnapshotLoading, props } = box;
   function snapSize(value, fallback) {
     const n = Number(value);
     if (!Number.isFinite(n) || n < 64) return fallback;
@@ -55,6 +55,8 @@ export function installProjectDetailPart2(box) {
     batchSteps.value = batchSteps.value.filter(step => allowed.has(step));
     batchVideoMax.value = 15;
     batchDialogueExtra.value = 5;
+    batchDenseVideo.value = false;
+    batchDenseFrame.value = false;
     batchSegmentCount.value = 1;
     batchOpen.value = true;
     if (workflowChoices.value.length) return;
@@ -101,6 +103,9 @@ export function installProjectDetailPart2(box) {
           video_width: batchVideoWidth.value,
           video_height: batchVideoHeight.value,
           face_refine: batchSteps.value.includes('video') ? batchFace.value : false,
+          dense_video_prompt: batchSteps.value.includes('prompts') ? batchDenseVideo.value : false,
+          dense_frame_prompt: batchSteps.value.includes('prompts') ? batchDenseFrame.value : false,
+          dense_prompt: batchSteps.value.includes('prompts') && (batchDenseVideo.value || batchDenseFrame.value),
           video_max_sec: batchVideoMax.value,
           dialogue_extra_sec: batchDialogueExtra.value,
         },
@@ -284,10 +289,10 @@ export function installProjectDetailPart2(box) {
     framePage.value = 1;
     loadShotTab().catch(err => ElMessage.error(err.message || '没有刷新这一章'));
   }
-  async function loadScriptShots(page) {
-    const importId = scriptSnapshot.value?.id;
+  async function loadScriptShots(page, importId) {
+    const id = importId || scriptSnapshot.value?.id;
     const serial = ++box.scriptShotSerial;
-    if (!importId || !projectKey()) {
+    if (!id || !projectKey()) {
       scriptShotRows.value = [];
       scriptShotTotal.value = 0;
       scriptShotCoverage.value = [];
@@ -296,14 +301,14 @@ export function installProjectDetailPart2(box) {
     }
     scriptShotLoading.value = true;
     try {
-      const data = await request(`/projects/${projectKey()}/imports/${importId}/shots`, {
+      const data = await request(`/projects/${projectKey()}/imports/${id}/shots`, {
         params: { page: page || 1, pageSize: scriptPageSize.value },
       });
       if (serial !== box.scriptShotSerial) return;
       scriptShotRows.value = Array.isArray(data?.list) ? data.list : [];
       scriptShotTotal.value = Number(data?.total) || 0;
       scriptShotCoverage.value = Array.isArray(data?.coverage) ? data.coverage : [];
-      shotTotals[String(importId)] = scriptShotTotal.value;
+      shotTotals[String(id)] = scriptShotTotal.value;
       if (data?.page && Number(data.page) !== scriptPage.value) {
         box.scriptShotPaging = true;
         scriptPage.value = Number(data.page) || 1;
@@ -845,7 +850,10 @@ export function installProjectDetailPart2(box) {
     takeRunPulse(seq, props.pipelineRun?.data_kind, refreshForPulse);
   });
   function openScriptCard(key) {
-    loadScriptSnapshot(key);
+    const id = String(key || '');
+    if (!id) return;
+    if (id === String(selectedImportKey.value || '') && String(scriptSnapshot.value?.id || '') === id) return;
+    loadScriptSnapshot(id);
   }
   function ensureScriptSnapshot() {
     const items = scriptBoardItems.value;
@@ -871,14 +879,13 @@ export function installProjectDetailPart2(box) {
       scriptSnapshotLoading.value = false;
       return;
     }
-    if (String(scriptSnapshot.value?.id || '') !== id) scriptSnapshot.value = null;
     selectedImportKey.value = id;
     scriptSnapshotLoading.value = true;
     try {
       const row = await request(`/projects/${projectKey()}/imports/${id}`);
       if (serial !== box.scriptFetchSerial) return;
       scriptSnapshot.value = row && typeof row === 'object' ? row : null;
-      await loadScriptShots(scriptPage.value);
+      await loadScriptShots(scriptPage.value, id);
     } catch (err) {
       if (serial !== box.scriptFetchSerial) return;
       scriptSnapshot.value = null;

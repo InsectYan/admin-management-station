@@ -112,6 +112,14 @@ class ProjectController extends Controller {
     }
   }
 
+  async listPreviewShots() {
+    try {
+      ok(this.ctx, await this.ctx.service.project.listPreviewShots(this.ctx.params.id, this.ctx.query));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
   async templates() {
     ok(this.ctx, listVideoTemplates(this.ctx.query || {}));
   }
@@ -756,6 +764,18 @@ class ProjectController extends Controller {
   async stopGenerate() {
     try {
       ok(this.ctx, await this.ctx.service.generate.stopProject(this.ctx.params.id));
+    } catch (err) {
+      fail(this.ctx, err);
+    }
+  }
+
+  async stopShotGenerate() {
+    try {
+      ok(this.ctx, await this.ctx.service.generate.stopShot(
+        this.ctx.params.id,
+        this.ctx.params.shotId,
+        this.ctx.request.body || {},
+      ));
     } catch (err) {
       fail(this.ctx, err);
     }

@@ -82,9 +82,9 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/service/draft.js`
 - **角色**：Service
-- **作用**：草稿与 LLM 提示词生成，经 agentProxy 调 Skill。
-- **规模**：约 1910 行
-- **引用了**：`project-sub/cartoon-sub/backend/app/lib/agentProxy.js`、`project-sub/cartoon-sub/backend/app/lib/clientAbort.js`、`project-sub/cartoon-sub/backend/app/lib/productionInput.js`、`project-sub/cartoon-sub/backend/app/lib/cartoonMeta.js`、`project-sub/cartoon-sub/backend/app/lib/storyCoverage.js`、`project-sub/cartoon-sub/backend/app/lib/scriptGate.js`、`project-sub/cartoon-sub/backend/app/lib/rosterNames.js`、`project-sub/cartoon-sub/backend/app/lib/promptText.js`、`project-sub/cartoon-sub/backend/app/lib/promptDuration.js`、`project-sub/cartoon-sub/backend/app/lib/topics.js`、`project-sub/cartoon-sub/backend/app/lib/assetProfile.js`、`project-sub/cartoon-sub/backend/app/lib/sceneSpace.js`、…共 27 项
+- **作用**：草稿与 LLM 提示词生成。人物描述写出面部特写和 16:9 三视图。写提示词时检测出场人物图集并送入 `has_character_refs`。视频高密度和首尾帧高密度分别改走 `cartoon-dense-prompt-skill`。
+- **规模**：约 2085 行
+- **引用了**：`project-sub/cartoon-sub/backend/app/lib/agentProxy.js`、`project-sub/cartoon-sub/backend/app/lib/clientAbort.js`、`project-sub/cartoon-sub/backend/app/lib/productionInput.js`、`project-sub/cartoon-sub/backend/app/lib/cartoonMeta.js`、`project-sub/cartoon-sub/backend/app/lib/storyCoverage.js`、`project-sub/cartoon-sub/backend/app/lib/scriptGate.js`、`project-sub/cartoon-sub/backend/app/lib/rosterNames.js`、`project-sub/cartoon-sub/backend/app/lib/promptText.js`、`project-sub/cartoon-sub/backend/app/lib/promptDuration.js`、`project-sub/cartoon-sub/backend/app/lib/promptSkill.js`、`project-sub/cartoon-sub/backend/app/lib/topics.js`、`project-sub/cartoon-sub/backend/app/lib/assetProfile.js`、`project-sub/cartoon-sub/backend/app/lib/sceneSpace.js`、…共 28 项
 - **被引用**：`project-sub/cartoon-sub/backend/app/controller/project.js`、`project-sub/cartoon-sub/backend/app/service/customNode.js`、`project-sub/cartoon-sub/backend/app/service/fullAuto.js`
 
 ### `edit_export.js`
@@ -120,9 +120,9 @@
 
 - **路径**：`project-sub/cartoon-sub/backend/app/service/fullAuto.js`
 - **角色**：Service
-- **作用**：全自动流水线。首尾帧工作流能接参考图时，有图集就送图集。
-- **规模**：约 2419 行
-- **引用了**：`project-sub/cartoon-sub/backend/app/lib/agentProxy.js`、`project-sub/cartoon-sub/backend/app/lib/activeRuns.js`、`project-sub/cartoon-sub/backend/app/lib/shotList.js`、`project-sub/cartoon-sub/backend/app/lib/mediaPaths.js`、`project-sub/cartoon-sub/backend/app/lib/assetExcerpt.js`、`project-sub/cartoon-sub/backend/app/lib/framePrompt.js`、`project-sub/cartoon-sub/backend/app/lib/galleryRefs.js`、`project-sub/cartoon-sub/backend/app/lib/assetProfile.js`、`project-sub/cartoon-sub/backend/app/lib/scriptGate.js`、`project-sub/cartoon-sub/backend/app/lib/promptDuration.js`、`project-sub/cartoon-sub/backend/app/lib/topics.js`、`project-sub/cartoon-sub/backend/app/lib/shotAssets.js`、…共 31 项
+- **作用**：全自动流水线。人物三视图按 16:9 出图：左侧大幅面部特写，右侧正面、侧面、背面全身。首尾帧工作流能接参考图时，有图集就送图集。全流程和批量生成会分别记下视频高密度提示词和首尾帧高密度提示词。
+- **规模**：约 2551 行
+- **引用了**：`project-sub/cartoon-sub/backend/app/lib/agentProxy.js`、`project-sub/cartoon-sub/backend/app/lib/activeRuns.js`、`project-sub/cartoon-sub/backend/app/lib/shotList.js`、`project-sub/cartoon-sub/backend/app/lib/mediaPaths.js`、`project-sub/cartoon-sub/backend/app/lib/assetExcerpt.js`、`project-sub/cartoon-sub/backend/app/lib/framePrompt.js`、`project-sub/cartoon-sub/backend/app/lib/galleryRefs.js`、`project-sub/cartoon-sub/backend/app/lib/assetProfile.js`、`project-sub/cartoon-sub/backend/app/lib/scriptGate.js`、`project-sub/cartoon-sub/backend/app/lib/promptDuration.js`、`project-sub/cartoon-sub/backend/app/lib/topics.js`、`project-sub/cartoon-sub/backend/app/lib/promptSkill.js`、`project-sub/cartoon-sub/backend/app/lib/shotAssets.js`、…共 32 项
 - **被引用**：`project-sub/cartoon-sub/backend/app.js`、`project-sub/cartoon-sub/backend/app/controller/fullAuto.js`、`project-sub/cartoon-sub/backend/app/service/autoJob.js`、`project-sub/cartoon-sub/backend/app/service/draft.js`、`project-sub/cartoon-sub/backend/app/service/generate.js`、`project-sub/cartoon-sub/backend/app/service/liveWork.js`、`project-sub/cartoon-sub/backend/app/service/project.js`
 - **对应控制器**：`project-sub/cartoon-sub/backend/app/controller/fullAuto.js`
 

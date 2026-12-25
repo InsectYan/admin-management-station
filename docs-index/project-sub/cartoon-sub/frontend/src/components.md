@@ -197,17 +197,17 @@
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/PromptDraftForm.vue`
 - **角色**：前端组件
-- **作用**：分镜提示词草稿表单。
-- **规模**：约 318 行
-- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
+- **作用**：分镜提示词草稿表单。可分别打开视频高密度提示词和首尾帧高密度提示词。
+- **规模**：约 345 行
+- **引用了**：`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`、`project-sub/cartoon-sub/frontend/src/lib/formTips.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/components/project/ProjectDialogs.vue`、`project-sub/cartoon-sub/frontend/src/views/ShotOutputsPage.vue`
 
 ### `PromptTracePanel.vue`
 
 - **路径**：`project-sub/cartoon-sub/frontend/src/components/PromptTracePanel.vue`
 - **角色**：前端组件
-- **作用**：提示词生成轨迹和流水线节点。
-- **规模**：约 373 行
+- **作用**：提示词生成轨迹和流水线节点。视频和首尾帧分别按记录里的高密度技能显示对应判断节点。
+- **规模**：约 390 行
 - **引用了**：`project-sub/cartoon-sub/frontend/src/components/pipeline/PipelineFlowGraph.vue`、`project-sub/cartoon-sub/frontend/src/data/pipelineMap.json`、`project-sub/cartoon-sub/frontend/src/services/apiConfig.js`
 - **被引用**：`project-sub/cartoon-sub/frontend/src/views/ShotOutputsPage.vue`
 

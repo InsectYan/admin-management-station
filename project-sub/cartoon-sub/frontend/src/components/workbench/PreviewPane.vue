@@ -48,7 +48,8 @@ watch(() => api.projectId, loadTakes);
   <section v-else-if="!api.shotQuery && !api.takeQuery" class="cartoon-module cartoon-workbench__note">
     <el-tabs v-model="previewTab" class="cartoon-preview-tabs">
       <el-tab-pane label="镜头" name="shots">
-    <el-empty v-if="!api.shots.length" description="还没有镜头">
+    <div v-loading="api.previewLoading">
+    <el-empty v-if="!api.previewLoading && !api.previewTotal && !Number(api.bundle?.shot_total)" description="还没有镜头">
       <el-button type="primary" @click="api.selectNode('storyboard')">去镜头</el-button>
     </el-empty>
     <div v-else class="cartoon-preview-filter">
@@ -57,7 +58,7 @@ watch(() => api.projectId, loadTakes);
         <el-option v-for="item in api.previewImports" :key="item.id" :label="api.previewImportLabel(item)" :value="String(item.id)" />
       </el-select>
     </div>
-    <el-table v-if="api.previewShots.length" class="cartoon-preview-table" :data="api.previewPageRows" @row-click="api.pickShot">
+    <el-table v-if="api.previewPageRows.length" v-loading="api.previewLoading" class="cartoon-preview-table" :data="api.previewPageRows" @row-click="api.pickShot">
       <el-table-column prop="shot_code" label="镜头" width="130" fixed="left" />
       <el-table-column prop="chapter_title" label="章节" width="220" show-overflow-tooltip />
       <el-table-column label="描述" width="560">
@@ -82,17 +83,19 @@ watch(() => api.projectId, loadTakes);
         </template>
       </el-table-column>
     </el-table>
-    <el-empty v-if="api.shots.length && !api.previewShots.length" description="这个快照还没有镜头" />
+    <el-empty v-if="!api.previewLoading && Number(api.bundle?.shot_total) && !api.previewTotal" description="这个快照还没有镜头" />
     <el-pagination
-      v-if="api.previewShots.length"
+      v-if="api.previewTotal"
       v-model:current-page="api.previewPage"
       v-model:page-size="api.previewPageSize"
       class="cartoon-pager"
       :page-sizes="PAGE_SIZES"
-      :total="api.previewShots.length"
+      :total="api.previewTotal"
       :layout="PAGER_LAYOUT"
-      @size-change="api.previewPage = 1"
+      @current-change="api.loadPreviewShots"
+      @size-change="api.previewPage = 1; api.loadPreviewShots()"
     />
+    </div>
       </el-tab-pane>
       <el-tab-pane label="导演台" name="director">
         <p v-if="!takes.length" class="cartoon-module__hint">还没有导演台组合。</p>
