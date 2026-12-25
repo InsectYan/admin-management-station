@@ -118,6 +118,7 @@ function freezeLock(positive, side) {
       ? '按这一拍结束时的姿态和景别定格。'
       : '按这一拍开头的姿态和景别定格，不要画成这一拍结束时的景别。',
     '场景参考图只锁定房间外观、家具和光线，这一帧的远近按上面的景别。',
+    '脸朝向跟这一拍走。身体侧转时按定格原文写面向镜头或侧脸，不要改成另一面。',
     sizeFamily(size) === 'wide'
       ? '人物参考图只锁定脸、发型、体态和服装。'
       : '人物参考图只锁定脸、发型、体态和服装，按这一帧的景别裁切，不要按三视图把全身画进画面。',
@@ -128,6 +129,10 @@ function freezeLock(positive, side) {
 
 function closeLeak(text) {
   return /鞋|拖鞋|脚踝|裤管|裤脚|脚踩|全身站|全身入画/.test(String(text || ''));
+}
+
+function facingWords(text) {
+  return /面向镜头|正脸|侧脸|背对镜头|四分之三侧脸|脸转向镜头|脸转向对方/.test(String(text || ''));
 }
 
 function frameAlignIssue(positive, frameText, side) {
@@ -147,6 +152,9 @@ function frameAlignIssue(positive, frameText, side) {
   }
   if (wantFamily === 'close' && closeLeak(frame)) {
     return `${label}是特写或近景定格，却写到了鞋、裤脚或全身。只写这一帧看得见的部位，按视频提示词${when}重写。`;
+  }
+  if (facingWords(beat.text) && !facingWords(frame)) {
+    return `${label}没有写出视频提示词${when}的脸朝向。按这一拍写明面向镜头、侧脸或背对，身体侧转时不要只写侧身。`;
   }
   return '';
 }
